@@ -482,10 +482,12 @@ def main() -> int:
     brief: dict[str, Any] = load_json(brief_path) if brief_path.exists() else {}
 
     preset_id = args.preset or brief.get("preset") or "general_clean"
-    preset_path = root / "04_assets_and_elements" / "presets" / f"{preset_id}.json"
+    preset_path = root / "presets" / f"{preset_id}.json"
+    if not preset_path.exists():
+        preset_path = root / "04_assets_and_elements" / "presets" / f"{preset_id}.json"
     if not preset_path.exists():
         print(f"WARNING: Preset '{preset_id}' not found, falling back to 'general_clean'.", file=sys.stderr)
-        preset_path = root / "04_assets_and_elements" / "presets" / "general_clean.json"
+        preset_path = (root / "presets" / "general_clean.json") if (root / "presets" / "general_clean.json").exists() else (root / "04_assets_and_elements" / "presets" / "general_clean.json")
     preset = load_json(preset_path)
 
     aspect = args.aspect or brief.get("aspect_ratio") or "auto"

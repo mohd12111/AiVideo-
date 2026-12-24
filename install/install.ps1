@@ -109,27 +109,16 @@ if (-not $CheckOnly) {
   if ($WithVad)   { & $VenvPy -m pip install "silero-vad>=5.1" }
 }
 
-# Step 4: Scaffold blank working folders
-$folders = @(
-  "01_raw_uploads\video_01",
-  "02_merged_rough_cuts",
-  "03_analysis_and_scripts",
-  "04_assets_and_elements\audio\music",
-  "04_assets_and_elements\audio\sfx",
-  "04_assets_and_elements\broll",
-  "04_assets_and_elements\hdri",
-  "04_assets_and_elements\models",
-  "04_assets_and_elements\models_3d",
-  "05_project_scenes",
-  "06_previews",
-  "07_final_exports"
-)
+# Step 4: Scaffold clean client-first working folders (NO root 01..07 clutter!)
 if (-not $CheckOnly) {
-  foreach ($f in $folders) { New-Item -ItemType Directory -Force -Path (Join-Path $RepoRoot $f) | Out-Null }
-  Copy-Item -Force "$RepoRoot\workspace_template\01_raw_uploads\brief.template.json" "$RepoRoot\01_raw_uploads\brief.template.json" -ErrorAction SilentlyContinue
-  Copy-Item -Force "$RepoRoot\workspace_template\01_raw_uploads\README.md" "$RepoRoot\01_raw_uploads\README.md" -ErrorAction SilentlyContinue
+  New-Item -ItemType Directory -Force -Path (Join-Path $RepoRoot "clients") | Out-Null
+  New-Item -ItemType Directory -Force -Path (Join-Path $RepoRoot "assets\models") | Out-Null
+  New-Item -ItemType Directory -Force -Path (Join-Path $RepoRoot "assets\hdri") | Out-Null
+  New-Item -ItemType Directory -Force -Path (Join-Path $RepoRoot "assets\audio\music") | Out-Null
+  New-Item -ItemType Directory -Force -Path (Join-Path $RepoRoot "assets\audio\sfx") | Out-Null
+  & $VenvPy (Join-Path $RepoRoot "src\agency\brand_kit.py") init template_client --name "Template Client" --preset general_clean
 
-  # Step 5: Auto-fetch CC0 models & HDRIs
+  # Step 5: Auto-fetch CC0 models & HDRIs into assets/
   $dlArgs = @()
   if ($Minimal) { $dlArgs += "--minimal" }
   & $VenvPy (Join-Path $RepoRoot "src\core\download_assets.py") @dlArgs
@@ -143,4 +132,4 @@ if ($WithQualityAI -and -not $CheckOnly) {
 # Step 7: Doctor verification
 $DocPy = if (Test-Path $VenvPy) { $VenvPy } else { "python" }
 & $DocPy (Join-Path $RepoRoot "src\core\doctor.py") $(if ($CheckOnly) { "--no-write-profile" })
-Write-Host "`nDone! Drop clips into 01_raw_uploads\video_01\ and double-click Start_Video_Studio.bat." -ForegroundColor Green
+Write-Host "`nDone! Run 'python ovs.py client init <name>' or double-click Start_Video_Studio.bat." -ForegroundColor Green

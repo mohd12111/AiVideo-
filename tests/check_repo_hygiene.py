@@ -23,6 +23,7 @@ SKIP_DIRS = {".git", ".venv", "venv", "__pycache__", "node_modules", ".pytest_ca
 SKIP_PREFIXES = (
     "01_raw_uploads/", "02_merged_rough_cuts/", "03_analysis_and_scripts/",
     "04_assets_and_elements/", "05_project_scenes/", "06_previews/", "07_final_exports/",
+    "assets/models/", "assets/hdri/", "assets/audio/", "tools/",
     "clients/", "deliveries/", "invoices/",
 )
 MAX_BYTES = 2 * 1024 * 1024

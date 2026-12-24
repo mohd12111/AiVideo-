@@ -24,7 +24,8 @@ import bpy
 from mathutils import Vector
 
 ROOT = Path(__file__).resolve().parents[2]
-DEFAULT_HDRI = ROOT / "04_assets_and_elements" / "hdri" / "studio_small_09_2k.hdr"
+_HDRI_NEW = ROOT / "assets" / "hdri" / "studio_small_09_2k.hdr"
+DEFAULT_HDRI = _HDRI_NEW if _HDRI_NEW.exists() else (ROOT / "04_assets_and_elements" / "hdri" / "studio_small_09_2k.hdr")
 
 
 def parse_args():

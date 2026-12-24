@@ -21,7 +21,7 @@ import urllib.request
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
-BASE = ROOT / "04_assets_and_elements"
+BASE = ROOT / "assets"
 
 CORE_ASSETS = [
     {

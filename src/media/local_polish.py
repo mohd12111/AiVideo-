@@ -58,8 +58,10 @@ def main() -> int:
     dst = Path(args.output).resolve()
     dst.parent.mkdir(parents=True, exist_ok=True)
 
-    lut_path = Path(args.lut).resolve() if args.lut else root / "04_assets_and_elements" / "graphics_and_logos" / "neutral_film_balance.cube"
-    rnn_path = root / "04_assets_and_elements" / "models" / "sh.rnnn"
+    _lut_new = root / "assets" / "luts" / "neutral_film_balance.cube"
+    _rnn_new = root / "assets" / "models" / "sh.rnnn"
+    lut_path = Path(args.lut).resolve() if args.lut else (_lut_new if _lut_new.exists() else root / "04_assets_and_elements" / "graphics_and_logos" / "neutral_film_balance.cube")
+    rnn_path = _rnn_new if _rnn_new.exists() else root / "04_assets_and_elements" / "models" / "sh.rnnn"
 
     vf_parts: list[str] = []
     trf_path: Path | None = None

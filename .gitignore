@@ -10,7 +10,11 @@
 /deliveries/
 /invoices/
 
-# Local downloaded models & caches
+# Downloaded shared CC0 assets inside assets/ (keep assets/luts/ & assets/templates/ tracked!)
+/assets/models/
+/assets/hdri/
+/assets/audio/
+/tools/
 *.onnx
 *.rnnn
 *.hdr

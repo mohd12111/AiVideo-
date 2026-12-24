@@ -54,11 +54,9 @@ python3 -m venv "$REPO_ROOT/.venv"
 [[ "$WITH_STEMS" -eq 1 ]] && "$REPO_ROOT/.venv/bin/pip" install "demucs>=4.0.1"
 [[ "$WITH_VAD" -eq 1 ]] && "$REPO_ROOT/.venv/bin/pip" install "silero-vad>=5.1"
 
-mkdir -p "$REPO_ROOT"/01_raw_uploads/video_01 \
-         "$REPO_ROOT"/02_merged_rough_cuts \
-         "$REPO_ROOT"/03_analysis_and_scripts \
-         "$REPO_ROOT"/04_assets_and_elements/{audio/music,audio/sfx,broll,hdri,models,models_3d} \
-         "$REPO_ROOT"/05_project_scenes "$REPO_ROOT"/06_previews "$REPO_ROOT"/07_final_exports
+mkdir -p "$REPO_ROOT"/clients \
+         "$REPO_ROOT"/assets/{models,hdri,audio/music,audio/sfx}
+"$REPO_ROOT/.venv/bin/python" "$REPO_ROOT/src/agency/brand_kit.py" init template_client --name "Template Client" --preset general_clean
 
 DL_FLAG=""
 [[ "$MINIMAL" -eq 1 ]] && DL_FLAG="--minimal"
