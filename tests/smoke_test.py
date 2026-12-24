@@ -2,12 +2,12 @@
 """
 Zero-internet synthetic smoke test for Open Video Studio.
 Verifies:
-  1. All Python scripts compile cleanly
-  2. All 6 preset JSON files are valid & contain required keys
+  1. All Python files compile cleanly (ovs.py, src/*, tests/*)
+  2. All 6 preset JSON files are valid & point to existing LUTs/scripts
   3. All 5 .cube LUT files exist and declare LUT_3D_SIZE
-  4. captions_builder.py generates valid HyperFrames HTML from a fake transcript
-  5. auto_edit.py --dry-run runs cleanly
-  6. FFmpeg can synthesize, grade with cool_industrial.cube, and inspect a 2s clip
+  4. `python ovs.py captions` generates valid HyperFrames HTML
+  5. `python ovs.py edit --dry-run` plans all 8 steps cleanly
+  6. FFmpeg can synthesize, grade with cool_industrial.cube, and inspect a 1s clip
 """
 from __future__ import annotations
 
@@ -23,7 +23,7 @@ ROOT = Path(__file__).resolve().parent.parent
 
 
 def test_compile_all() -> None:
-    targets = list((ROOT / "scripts").glob("*.py")) + list((ROOT / "studio").glob("*.py")) + list((ROOT / "tests").glob("*.py"))
+    targets = [ROOT / "ovs.py"] + list((ROOT / "src").rglob("*.py")) + list((ROOT / "tests").glob("*.py"))
     assert targets, "No Python files found"
     for p in targets:
         py_compile.compile(str(p), doraise=True)
@@ -39,6 +39,8 @@ def test_presets() -> None:
             assert key in d, f"{p.name} missing key '{key}'"
         lut = ROOT / d["look_and_motion"]["lut_file"]
         assert lut.exists(), f"{p.name} points to missing LUT: {lut}"
+        mixer = ROOT / d["audio_design"]["mixer_script"]
+        assert mixer.exists(), f"{p.name} points to missing mixer: {mixer}"
     print(f"PASS presets ({len(presets)} validated)")
 
 
@@ -46,12 +48,11 @@ def test_luts() -> None:
     luts = sorted((ROOT / "assets" / "luts").glob("*.cube"))
     assert len(luts) >= 5, f"Expected >=5 LUTs, got {len(luts)}"
     for lut in luts:
-        txt = lut.read_text(encoding="utf-8")
-        assert "LUT_3D_SIZE" in txt, f"{lut.name} missing LUT_3D_SIZE"
+        assert "LUT_3D_SIZE" in lut.read_text(encoding="utf-8")
     print(f"PASS luts ({len(luts)} valid .cube files)")
 
 
-def test_captions_builder() -> None:
+def test_ovs_cli_and_captions() -> None:
     with tempfile.TemporaryDirectory() as td:
         tr = Path(td) / "transcript.json"
         out = Path(td) / "captions.html"
@@ -67,16 +68,16 @@ def test_captions_builder() -> None:
                 ],
             }]
         }), encoding="utf-8")
-        subprocess.run([sys.executable, str(ROOT / "scripts" / "captions_builder.py"), "--transcript", str(tr), "--out", str(out), "--keywords", "precision,trust"], check=True)
+        subprocess.run([sys.executable, str(ROOT / "ovs.py"), "captions", "--transcript", str(tr), "--out", str(out), "--keywords", "precision,trust"], check=True)
         html = out.read_text(encoding="utf-8")
         assert "data-composition-id=" in html and "window.__timelines" in html
-    print("PASS captions_builder")
+    print("PASS ovs_captions")
 
 
 def test_auto_edit_dry_run() -> None:
-    r = subprocess.run([sys.executable, str(ROOT / "scripts" / "auto_edit.py"), "demo_video", "--preset", "industrial_mechanical", "--dry-run"], capture_output=True, text=True, check=True)
+    r = subprocess.run([sys.executable, str(ROOT / "ovs.py"), "edit", "demo_video", "--preset", "industrial_mechanical", "--dry-run"], capture_output=True, text=True, check=True)
     assert "AUTO_EDIT_PLAN_COMPLETE" in r.stdout
-    print("PASS auto_edit --dry-run")
+    print("PASS ovs_edit --dry-run")
 
 
 def test_ffmpeg_lut_render() -> None:
@@ -101,7 +102,7 @@ def main() -> None:
     test_compile_all()
     test_presets()
     test_luts()
-    test_captions_builder()
+    test_ovs_cli_and_captions()
     test_auto_edit_dry_run()
     test_ffmpeg_lut_render()
     print("\nSMOKE_TEST_ALL_PASSED")

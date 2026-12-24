@@ -9,11 +9,12 @@ Usage:
 import argparse
 import json
 import os
+from pathlib import Path
 import cv2
 
-MODEL_PATH = os.path.join(
-    os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
-    "04_assets_and_elements", "models", "face_detection_yunet_2023mar.onnx",
+MODEL_PATH = str(
+    Path(__file__).resolve().parents[2]
+    / "04_assets_and_elements" / "models" / "face_detection_yunet_2023mar.onnx"
 )
 
 

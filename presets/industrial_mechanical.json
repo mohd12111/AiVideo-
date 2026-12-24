@@ -74,7 +74,7 @@
     "music_tail_boost": 1.65,
     "sfx_pack": "mechanical_foley",
     "sfx_dir": "04_assets_and_elements/audio/sfx",
-    "mixer_script": "scripts/sfx_mixer.py"
+    "mixer_script": "src/audio/sfx_mixer.py"
   },
   "look_and_motion": {
     "caption_style": "kinetic_dual_weight_editorial",
@@ -86,10 +86,10 @@
     "lut_file": "assets/luts/cool_industrial.cube",
     "grain_method": "ffmpeg_noise_master_pass",
     "scripts": {
-      "captions": "scripts/captions_builder.py",
-      "face_safe_zones": "scripts/face_safe_zones.py",
-      "beat_sync": "scripts/beat_sync.py",
-      "cutout": "scripts/local_cutout.py",
+      "captions": "src/graphics/captions_builder.py",
+      "face_safe_zones": "src/graphics/face_safe_zones.py",
+      "beat_sync": "src/audio/beat_sync.py",
+      "cutout": "src/media/local_cutout.py",
       "auto_cut": "python -m auto_editor"
     }
   }

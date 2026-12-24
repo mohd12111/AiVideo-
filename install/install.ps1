@@ -25,7 +25,7 @@ param(
 )
 
 $ErrorActionPreference = "Continue"
-$RepoRoot = Split-Path -Parent $MyInvocation.MyCommand.Path
+$RepoRoot = Split-Path -Parent (Split-Path -Parent $MyInvocation.MyCommand.Path)
 
 function Test-Tool($Name, $Fallbacks = @()) {
   if (Get-Command $Name -ErrorAction SilentlyContinue) { return $true }
@@ -131,10 +131,10 @@ if (-not $CheckOnly) {
   # Step 5: Auto-fetch CC0 models & HDRIs
   $dlArgs = @()
   if ($Minimal) { $dlArgs += "--minimal" }
-  & $VenvPy (Join-Path $RepoRoot "scripts\download_assets.py") @dlArgs
+  & $VenvPy (Join-Path $RepoRoot "src\core\download_assets.py") @dlArgs
 }
 
 # Step 6: Doctor verification
 $DocPy = if (Test-Path $VenvPy) { $VenvPy } else { "python" }
-& $DocPy (Join-Path $RepoRoot "scripts\doctor.py") $(if ($CheckOnly) { "--no-write-profile" })
+& $DocPy (Join-Path $RepoRoot "src\core\doctor.py") $(if ($CheckOnly) { "--no-write-profile" })
 Write-Host "`nDone! Drop clips into 01_raw_uploads\video_01\ and double-click Start_Video_Studio.bat." -ForegroundColor Green

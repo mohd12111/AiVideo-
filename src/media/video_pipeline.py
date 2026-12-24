@@ -461,7 +461,7 @@ def main() -> int:
     parser.add_argument("--analyze-only", action="store_true", help="Only analyze clips and generate contact sheets")
     args = parser.parse_args()
 
-    root = Path(__file__).resolve().parent.parent
+    root = Path(__file__).resolve().parents[2]
     raw_dir = Path(args.video_folder)
     if not raw_dir.is_absolute():
         raw_dir = root / "01_raw_uploads" / args.video_folder

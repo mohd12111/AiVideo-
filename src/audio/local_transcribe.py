@@ -132,7 +132,7 @@ def main() -> int:
         print(f"ERROR: File not found: {media_path}", file=sys.stderr)
         return 1
 
-    root = Path(__file__).resolve().parent.parent
+    root = Path(__file__).resolve().parents[2]
     out_dir = Path(args.out_dir) if args.out_dir else root / "03_analysis_and_scripts" / media_path.stem
     out_dir.mkdir(parents=True, exist_ok=True)
 

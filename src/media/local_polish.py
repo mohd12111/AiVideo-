@@ -52,7 +52,7 @@ def main() -> int:
     parser.add_argument("--grain", type=int, default=2, help="Subtle grain strength 0..6 (default: 2)")
     args = parser.parse_args()
 
-    root = Path(__file__).resolve().parent.parent
+    root = Path(__file__).resolve().parents[2]
     ffmpeg = resolve_ffmpeg()
     src = Path(args.input).resolve()
     dst = Path(args.output).resolve()

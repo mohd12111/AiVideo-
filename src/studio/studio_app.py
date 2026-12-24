@@ -31,12 +31,12 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any
 
-ROOT = Path(__file__).resolve().parent.parent
+ROOT = Path(__file__).resolve().parents[2]
 UPLOADS = ROOT / "01_raw_uploads"
 PREVIEWS = ROOT / "06_previews"
 ANALYSIS = ROOT / "03_analysis_and_scripts"
 PRESETS_DIR = ROOT / "presets" if (ROOT / "presets").exists() else (ROOT / "04_assets_and_elements" / "presets")
-SCRIPTS = ROOT / "scripts"
+SRC = ROOT / "src"
 UI_HTML = Path(__file__).resolve().parent / "studio_ui.html"
 
 JOBS: dict[str, dict[str, Any]] = {}
@@ -84,7 +84,7 @@ def run_job(folder: str, opts: dict[str, Any]) -> None:
 
         # 1. Analyze + Merge (1 -> 2 -> 3) + Preview
         cmd1 = [
-            sys.executable, str(SCRIPTS / "video_pipeline.py"), folder,
+            sys.executable, str(SRC / "media" / "video_pipeline.py"), folder,
             "--preset", opts.get("preset", "general_clean"),
             "--aspect", opts.get("aspect", "auto"),
             "--transition", opts.get("transition", "cut"),
@@ -104,7 +104,7 @@ def run_job(folder: str, opts: dict[str, Any]) -> None:
         if opts.get("transcribe"):
             log("Step 2/4: Running offline faster-whisper transcription...")
             cmd2 = [
-                sys.executable, str(SCRIPTS / "local_transcribe.py"), str(merged_path),
+                sys.executable, str(SRC / "audio" / "local_transcribe.py"), str(merged_path),
                 "--out-dir", str(ANALYSIS / folder),
                 "--model", opts.get("whisper_model", "base"),
             ]
@@ -124,7 +124,7 @@ def run_job(folder: str, opts: dict[str, Any]) -> None:
         if opts.get("polish", True):
             log("Step 3/4: Applying RNNoise + Neutral Film LUT + grain + -14 LUFS...")
             polished_out = PREVIEWS / f"{folder}_polished_preview.mp4"
-            cmd3 = [sys.executable, str(SCRIPTS / "local_polish.py"), str(merged_path), str(polished_out)]
+            cmd3 = [sys.executable, str(SRC / "media" / "local_polish.py"), str(merged_path), str(polished_out)]
             if ass_path:
                 cmd3 += ["--ass", str(ass_path)]
             p3 = subprocess.run(cmd3, capture_output=True, text=True)
@@ -136,7 +136,7 @@ def run_job(folder: str, opts: dict[str, Any]) -> None:
 
         # 4. Export universal editable EDL timeline (opens in DaVinci Resolve / Kdenlive / Premiere)
         log("Step 4/4: Exporting editable .edl timeline...")
-        p4 = subprocess.run([sys.executable, str(SCRIPTS / "export_otio.py"), folder], capture_output=True, text=True)
+        p4 = subprocess.run([sys.executable, str(SRC / "media" / "export_otio.py"), folder], capture_output=True, text=True)
         edl_out = ANALYSIS / folder / f"{folder}.edl"
         edl_name = edl_out.name if (p4.returncode == 0 and edl_out.exists()) else None
         if edl_name:

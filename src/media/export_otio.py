@@ -90,7 +90,7 @@ def main() -> int:
     parser.add_argument("video_folder", help="Folder name inside 01_raw_uploads/ (e.g., video_01)")
     args = parser.parse_args()
 
-    root = Path(__file__).resolve().parent.parent
+    root = Path(__file__).resolve().parents[2]
     report_path = root / "03_analysis_and_scripts" / args.video_folder / "analysis_report.json"
     if not report_path.exists():
         print(f"ERROR: Run video_pipeline.py {args.video_folder} --analyze-only first (missing {report_path}).", file=sys.stderr)

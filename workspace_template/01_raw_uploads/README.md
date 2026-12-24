@@ -30,7 +30,7 @@ Drop each video's raw clips into its own subfolder. The pipeline merges them in 
 
 ## Quick Run
 ```bash
-python scripts/auto_edit.py video_01 --preset industrial_mechanical
+python ovs.py edit video_01 --preset industrial_mechanical
 ```
 Add `--dry-run`, `--aspect 16:9|9:16|1:1`, `--music path/to/track.mp3`, or `--from-step captions` as needed.
 

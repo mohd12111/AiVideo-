@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 MINIMAL=0
 WITH_NLE=0
 WITH_STEMS=0
@@ -60,6 +60,6 @@ mkdir -p "$REPO_ROOT"/01_raw_uploads/video_01 \
 
 DL_FLAG=""
 [[ "$MINIMAL" -eq 1 ]] && DL_FLAG="--minimal"
-"$REPO_ROOT/.venv/bin/python" "$REPO_ROOT/scripts/download_assets.py" $DL_FLAG
-"$REPO_ROOT/.venv/bin/python" "$REPO_ROOT/scripts/doctor.py"
+"$REPO_ROOT/.venv/bin/python" "$REPO_ROOT/src/core/download_assets.py" $DL_FLAG
+"$REPO_ROOT/.venv/bin/python" "$REPO_ROOT/src/core/doctor.py"
 echo "Done! Launch Web Studio via ./start_studio.sh"

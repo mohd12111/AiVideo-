@@ -6,20 +6,20 @@
 - **Internet:** Required once during setup to install packages and download CC0 models/HDRIs. Afterward, editing runs **100% offline**.
 
 ## Modes
-- **Default:** `.\install.ps1` / `./install.sh`
-- **Minimal:** `.\install.ps1 -Minimal` / `./install.sh --minimal`
-- **Full Editor Desk:** `.\install.ps1 -WithNle` / `./install.sh --with-nle`
-- **Check Only (Windows):** `.\install.ps1 -CheckOnly`
+- **Default:** `.\install\install.ps1` / `install.bat` / `./install/install.sh`
+- **Minimal:** `.\install\install.ps1 -Minimal` / `./install/install.sh --minimal`
+- **Full Editor Desk:** `.\install\install.ps1 -WithNle` / `./install/install.sh --with-nle`
+- **Check Only (Windows):** `.\install\install.ps1 -CheckOnly`
 
 ## Verifying Your Install
 ```bash
-python scripts/doctor.py
+python ovs.py doctor
 ```
 `doctor.py` writes `profile.local.json` with recommended Whisper model, FFmpeg encoder, and Blender sample counts matched to your hardware.
 
 ## Re-running Model Downloads
 ```bash
-python scripts/download_assets.py
+python ovs.py download
 ```
 Downloads:
 - `04_assets_and_elements/models/sh.rnnn` (RNNoise BSD-3-Clause)

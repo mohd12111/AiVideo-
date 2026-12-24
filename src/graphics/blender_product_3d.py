@@ -23,7 +23,7 @@ from pathlib import Path
 import bpy
 from mathutils import Vector
 
-ROOT = Path(__file__).resolve().parent.parent
+ROOT = Path(__file__).resolve().parents[2]
 DEFAULT_HDRI = ROOT / "04_assets_and_elements" / "hdri" / "studio_small_09_2k.hdr"
 
 

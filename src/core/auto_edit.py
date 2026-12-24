@@ -24,8 +24,8 @@ import subprocess
 import sys
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parent.parent
-SCRIPTS = ROOT / "scripts"
+ROOT = Path(__file__).resolve().parents[2]
+SRC = ROOT / "src"
 PRESETS_DIR = ROOT / "presets"
 STEPS = ["merge", "transcribe", "face_safe", "beat_sync", "captions", "audio_mix", "polish", "export_edl"]
 
@@ -79,14 +79,14 @@ def main() -> None:
     lut_abs = ROOT / lut_rel
 
     plan = [
-        ("merge", [py, str(SCRIPTS / "video_pipeline.py"), args.folder, "--preset", args.preset, "--aspect", args.aspect]),
-        ("transcribe", [py, str(SCRIPTS / "local_transcribe.py"), str(merged), "--model", "small"] + (["--vertical"] if args.aspect == "9:16" else [])),
-        ("face_safe", [py, str(SCRIPTS / "face_safe_zones.py"), "--video", str(merged), "--out", str(safe_json)]),
-        ("beat_sync", [py, str(SCRIPTS / "beat_sync.py"), "--audio", args.music, "--out", str(beats_json)] if args.music else None),
-        ("captions", [py, str(SCRIPTS / "captions_builder.py"), "--transcript", str(transcript), "--out", str(cap_html)] + (["--keywords", args.keywords] if args.keywords else [])),
-        ("audio_mix", [py, str(SCRIPTS / "sfx_mixer.py"), "--voice", str(merged), "--music", args.music, "--duration", "60", "--out", str(audio_out)] if args.music else None),
-        ("polish", [py, str(SCRIPTS / "local_polish.py"), str(merged), str(polished_out), "--lut", str(lut_abs)] + (["--ass", str(cap_ass)] if cap_ass.exists() or not args.dry_run else [])),
-        ("export_edl", [py, str(SCRIPTS / "export_otio.py"), args.folder]),
+        ("merge", [py, str(SRC / "media" / "video_pipeline.py"), args.folder, "--preset", args.preset, "--aspect", args.aspect]),
+        ("transcribe", [py, str(SRC / "audio" / "local_transcribe.py"), str(merged), "--model", "small"] + (["--vertical"] if args.aspect == "9:16" else [])),
+        ("face_safe", [py, str(SRC / "graphics" / "face_safe_zones.py"), "--video", str(merged), "--out", str(safe_json)]),
+        ("beat_sync", [py, str(SRC / "audio" / "beat_sync.py"), "--audio", args.music, "--out", str(beats_json)] if args.music else None),
+        ("captions", [py, str(SRC / "graphics" / "captions_builder.py"), "--transcript", str(transcript), "--out", str(cap_html)] + (["--keywords", args.keywords] if args.keywords else [])),
+        ("audio_mix", [py, str(SRC / "audio" / "sfx_mixer.py"), "--voice", str(merged), "--music", args.music, "--duration", "60", "--out", str(audio_out)] if args.music else None),
+        ("polish", [py, str(SRC / "media" / "local_polish.py"), str(merged), str(polished_out), "--lut", str(lut_abs)] + (["--ass", str(cap_ass)] if cap_ass.exists() or not args.dry_run else [])),
+        ("export_edl", [py, str(SRC / "media" / "export_otio.py"), args.folder]),
     ]
 
     print(f"Open Video Studio — Orchestrator | folder={args.folder} | preset={args.preset} | lut={lut_rel}")
