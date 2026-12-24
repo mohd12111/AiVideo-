@@ -1,0 +1,24 @@
+<template>
+  <style>
+    #root { position: absolute; inset: 0; overflow: hidden; background: #0d1117; display: flex; flex-direction: column; justify-content: center; align-items: center; gap: 38px; text-align: center; padding: 0 96px; }
+    .brand { font-family: "Inter", sans-serif; font-weight: 900; font-size: 72px; color: #f8fafc; letter-spacing: -0.03em; }
+    .offer { font-family: "Inter", sans-serif; font-weight: 800; font-size: 46px; color: #f5c96a; }
+    .trust { font-family: "Inter", sans-serif; font-weight: 600; font-size: 30px; color: #cbd5e1; letter-spacing: 0.08em; }
+    .btn { margin-top: 20px; padding: 26px 72px; background: #f5c96a; color: #0c0f14; font-family: "Inter", sans-serif; font-weight: 900; font-size: 38px; letter-spacing: 0.12em; text-transform: uppercase; border-radius: 12px; }
+  </style>
+  <div id="root" data-composition-id="ad-cta-endcard" data-width="1080" data-height="1920">
+    <div id="ac-b" class="brand" data-var-text="brandName">Your Brand</div>
+    <div id="ac-o" class="offer" data-var-text="offerText">SPECIAL OFFER</div>
+    <div id="ac-t" class="trust" data-var-text="trustFact">Verified Quality</div>
+    <div id="ac-btn" class="btn" data-var-text="ctaText">SHOP NOW</div>
+  </div>
+  <script>
+    const tl = gsap.timeline({ paused: true });
+    tl.fromTo("#ac-b", { opacity: 0, y: 16 }, { opacity: 1, y: 0, duration: 0.36, ease: "power4.out" }, 0.05);
+    tl.fromTo("#ac-o", { opacity: 0 }, { opacity: 1, duration: 0.32, ease: "power2.out" }, 0.25);
+    tl.fromTo("#ac-t", { opacity: 0 }, { opacity: 1, duration: 0.30, ease: "power2.out" }, 0.42);
+    tl.fromTo("#ac-btn", { opacity: 0, scale: 0.90 }, { opacity: 1, scale: 1.0, duration: 0.38, ease: "back.out(1.6)" }, 0.58);
+    window.__timelines = window.__timelines || {};
+    window.__timelines["ad-cta-endcard"] = tl;
+  </script>
+</template>

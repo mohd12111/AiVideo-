@@ -1,19 +1,32 @@
 #!/usr/bin/env python3
 """
-Open Video Studio — Unified Cross-Platform CLI Entrypoint.
+Open Video Studio v2.0 — Unified Cross-Platform CLI Entrypoint.
 Works identically in CMD, PowerShell, VS Code, Antigravity, Cursor, Git Bash, macOS & Linux.
 
-Examples:
-  python ovs.py doctor
-  python ovs.py download
-  python ovs.py edit video_01 --preset industrial_mechanical --aspect 9:16
-  python ovs.py studio
-  python ovs.py test
-  python ovs.py hygiene
-  python ovs.py captions --transcript path/to/transcript.json --out out.html
-  python ovs.py face-safe --video input.mp4 --out safe_zones.json
-  python ovs.py beats --audio music.mp3 --out beats.json
-  python ovs.py edl video_01
+Core:
+  python ovs.py doctor          # Tools, GPU profile, FFmpeg filters & CC0 assets
+  python ovs.py download        # Auto-fetch CC0 models & 2K studio HDRIs
+  python ovs.py studio          # Launch local Web Studio v2 (Film + Ads modes)
+  python ovs.py test            # Compile check + synthetic smoke + multi-format ad test
+  python ovs.py hygiene         # Privacy, binary, secret & path-leak scan
+
+Film & Movie Pipeline:
+  python ovs.py edit <folder> [--preset ...] [--aspect 9:16|16:9|1:1]
+  python ovs.py color-match --ref a.mp4 --src b.mp4 --out b_matched.mp4
+  python ovs.py film-look --input in.mp4 --out out.mp4 --lut assets/luts/teal_orange_cinema.cube
+  python ovs.py scopes --input in.mp4 --at 2.0 --out scopes.png
+  python ovs.py speed-ramp --input in.mp4 --out out.mp4 --slow-factor 1.8
+  python ovs.py transition --a a.mp4 --b b.mp4 --type whip_left --out joined.mp4
+  python ovs.py cinema-mix --voice v.wav --music m.mp3 --duration 30 --target cinema --out out.wav
+  python ovs.py parallax --bg bg.jpg --fg cut.png --title "PRECISION" --out scene.html
+  python ovs.py qa --video final.mp4 --out-dir 03_analysis_and_scripts/qa
+
+Universal Business Ads Engine:
+  python ovs.py ad-analyze <campaign> [--cutouts]
+  python ovs.py ad-make <campaign> [--blueprint product_showcase_offer] [--formats 9:16,1:1,16:9] [--variants 2]
+
+Building Blocks:
+  merge | polish | cutout | edl | transcribe | beats | mix | captions | face-safe
 """
 from __future__ import annotations
 
@@ -25,21 +38,36 @@ ROOT = Path(__file__).resolve().parent
 SRC = ROOT / "src"
 
 COMMANDS: dict[str, Path] = {
-    "doctor":     SRC / "core" / "doctor.py",
-    "download":   SRC / "core" / "download_assets.py",
-    "edit":       SRC / "core" / "auto_edit.py",
-    "merge":      SRC / "media" / "video_pipeline.py",
-    "polish":     SRC / "media" / "local_polish.py",
-    "cutout":     SRC / "media" / "local_cutout.py",
-    "edl":        SRC / "media" / "export_otio.py",
-    "transcribe": SRC / "audio" / "local_transcribe.py",
-    "beats":      SRC / "audio" / "beat_sync.py",
-    "mix":        SRC / "audio" / "sfx_mixer.py",
-    "captions":   SRC / "graphics" / "captions_builder.py",
-    "face-safe":  SRC / "graphics" / "face_safe_zones.py",
-    "studio":     SRC / "studio" / "studio_app.py",
-    "test":       ROOT / "tests" / "smoke_test.py",
-    "hygiene":    ROOT / "tests" / "check_repo_hygiene.py",
+    # Core & QA
+    "doctor":      SRC / "core" / "doctor.py",
+    "download":    SRC / "core" / "download_assets.py",
+    "edit":        SRC / "core" / "auto_edit.py",
+    "qa":          SRC / "core" / "qa_report.py",
+    "studio":      SRC / "studio" / "studio_app.py",
+    "test":        ROOT / "tests" / "smoke_test.py",
+    "hygiene":     ROOT / "tests" / "check_repo_hygiene.py",
+    # Media & Movie Color/Motion
+    "merge":       SRC / "media" / "video_pipeline.py",
+    "color-match": SRC / "media" / "color_match.py",
+    "film-look":   SRC / "media" / "film_emulation.py",
+    "scopes":      SRC / "media" / "scopes_qc.py",
+    "speed-ramp":  SRC / "media" / "speed_ramp.py",
+    "transition":  SRC / "media" / "cinema_transitions.py",
+    "polish":      SRC / "media" / "local_polish.py",
+    "cutout":      SRC / "media" / "local_cutout.py",
+    "edl":         SRC / "media" / "export_otio.py",
+    # Audio & Sound Design
+    "transcribe":  SRC / "audio" / "local_transcribe.py",
+    "beats":       SRC / "audio" / "beat_sync.py",
+    "mix":         SRC / "audio" / "sfx_mixer.py",
+    "cinema-mix":  SRC / "audio" / "cinema_audio.py",
+    # Graphics & Depth
+    "captions":    SRC / "graphics" / "captions_builder.py",
+    "face-safe":   SRC / "graphics" / "face_safe_zones.py",
+    "parallax":    SRC / "graphics" / "parallax_depth.py",
+    # Universal Converting Ads Engine
+    "ad-analyze":  SRC / "ads" / "ad_analyzer.py",
+    "ad-make":     SRC / "ads" / "ad_builder.py",
 }
 
 
@@ -56,7 +84,7 @@ def pick_python() -> str:
 def main() -> None:
     if len(sys.argv) < 2 or sys.argv[1] in ("-h", "--help", "help"):
         print(__doc__.strip())
-        print("\nAvailable commands:")
+        print(f"\nAll {len(COMMANDS)} commands:")
         for name, target in COMMANDS.items():
             print(f"  {name:<12} -> {target.relative_to(ROOT).as_posix()}")
         return
@@ -67,8 +95,7 @@ def main() -> None:
         sys.exit(2)
 
     py = pick_python()
-    target = COMMANDS[cmd_name]
-    res = subprocess.run([py, str(target), *sys.argv[2:]])
+    res = subprocess.run([py, str(COMMANDS[cmd_name]), *sys.argv[2:]])
     sys.exit(res.returncode)
 
 

@@ -1,0 +1,21 @@
+<template>
+  <style>
+    #root { position: absolute; inset: 0; overflow: hidden; background: radial-gradient(circle at 50% 45%, #232b36 0%, #0d1117 70%); }
+    .sheen { position: absolute; top: -20%; left: -60%; width: 55%; height: 140%; background: linear-gradient(105deg, transparent 0%, rgba(255,255,255,0.12) 50%, transparent 100%); }
+    .prod { position: absolute; left: 50%; top: 50%; width: 780px; height: 780px; margin-left: -390px; margin-top: -390px; object-fit: contain; filter: drop-shadow(0 36px 52px rgba(0,0,0,0.72)); }
+    .lbl { position: absolute; bottom: 210px; left: 72px; right: 72px; text-align: center; font-family: "Inter", sans-serif; font-weight: 800; font-size: 46px; color: #f8fafc; letter-spacing: 0.04em; text-transform: uppercase; }
+  </style>
+  <div id="root" data-composition-id="ad-photo-hero-25d" data-width="1080" data-height="1920">
+    <div id="ph-sh" class="sheen"></div>
+    <img id="ph-img" class="prod" data-var-src="cutoutImage" src="assets/product_cutout.png" alt="Product" />
+    <div id="ph-lbl" class="lbl" data-var-text="benefitText">PRECISION ENGINEERED</div>
+  </div>
+  <script>
+    const tl = gsap.timeline({ paused: true });
+    tl.fromTo("#ph-img", { scale: 0.90, y: 26, opacity: 0 }, { scale: 1.04, y: -6, opacity: 1, duration: 2.8, ease: "power2.out" }, 0);
+    tl.fromTo("#ph-sh", { x: 0 }, { x: 1850, duration: 2.1, ease: "power2.inOut" }, 0.35);
+    tl.fromTo("#ph-lbl", { opacity: 0, y: 14 }, { opacity: 1, y: 0, duration: 0.4, ease: "power3.out" }, 0.3);
+    window.__timelines = window.__timelines || {};
+    window.__timelines["ad-photo-hero-25d"] = tl;
+  </script>
+</template>

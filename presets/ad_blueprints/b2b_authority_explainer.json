@@ -1,0 +1,13 @@
+{
+  "id": "b2b_authority_explainer",
+  "name": "B2B Authority & Lead-Gen Ad (25s — Industrial / SaaS / Services)",
+  "total_duration_sec": 25,
+  "lut": "assets/luts/cool_industrial.cube",
+  "beats": [
+    { "role": "hook", "duration_sec": 3.0, "goal": "Industry pain point or engineering claim" },
+    { "role": "benefit", "duration_sec": 6.0, "goal": "Process, reliability, or precision proof" },
+    { "role": "proof", "duration_sec": 6.0, "goal": "Real facility / team / client specs" },
+    { "role": "offer", "duration_sec": 5.0, "goal": "Quote, consultation, or catalog offer" },
+    { "role": "cta", "duration_sec": 5.0, "goal": "Book Demo / Request Quote end card" }
+  ]
+}

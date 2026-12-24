@@ -1,18 +1,27 @@
-# Universal Industry Presets & LUTs
+# Presets, LUTs, Story Arcs & Ad Blueprints
 
-Presets live in `presets/` and are 100% product-agnostic:
+## 1. Universal Industry Presets (`presets/*.json`)
+`general_clean`, `industrial_mechanical`, `ecommerce_product`, `food_beverage`, `real_estate_local`, `software_saas`.
 
-| Preset ID | Default LUT | Best For |
-| --- | --- | --- |
-| `general_clean` | `assets/luts/neutral_film_balance.cube` | Talking head, explainers, interviews |
-| `industrial_mechanical` | `assets/luts/cool_industrial.cube` | Bearings, motors, CNC, automotive, tools |
-| `ecommerce_product` | `assets/luts/golden_product.cube` | Hero product reels, packaging, unboxings |
-| `food_beverage` | `assets/luts/warm_commercial.cube` | Cafes, restaurants, packaged foods |
-| `real_estate_local` | `assets/luts/warm_commercial.cube` | Interiors, walk-throughs, local services |
-| `software_saas` | `assets/luts/high_contrast_doc.cube` | Demos, tutorials, founders, walkthroughs |
+## 2. Original 3D Cinema LUT Pack (`assets/luts/*.cube`)
+1. `neutral_film_balance.cube` — clean neutral documentary balance
+2. `warm_commercial.cube` — warm skin-friendly commercial look
+3. `cool_industrial.cube` — crisp steel & machinery contrast
+4. `high_contrast_doc.cube` — punchy editorial / SaaS contrast
+5. `golden_product.cube` — warm hero product & ecommerce pop
+6. `teal_orange_cinema.cube` — theatrical teal shadows / warm highlights
+7. `bleach_bypass.cube` — gritty high-contrast desaturated drama
+8. `kodak_warm_print.cube` — soft lifted toe nostalgic film print
 
-## Creating a Custom Preset
-Copy any file in `presets/`, update `id`, `name`, `color_tokens`, `audio_design`, and `look_and_motion.lut_file`, then validate with:
-```bash
-python tests/smoke_test.py
-```
+## 3. Story Arcs (`presets/story_arcs/*.json`)
+- `reel_hook_proof_cta` (30–45 s vertical Reel)
+- `cinema_trailer_3beat` (15–30 s launch trailer)
+- `mini_documentary` (2–5 min brand film)
+- `luxury_product_reveal` (20 s slow hero reveal)
+
+## 4. Direct-Response Ad Blueprints (`presets/ad_blueprints/*.json`)
+- `product_showcase_offer` (15 s D2C / ecommerce offer)
+- `hook_problem_solution_cta` (20 s Reels / Shorts / Meta)
+- `social_proof_trust_ad` (22 s verified proof & trust)
+- `b2b_authority_explainer` (25 s industrial / SaaS / services)
+- `local_walkthrough_promo` (18 s cafes / real estate / clinics)

@@ -1,0 +1,14 @@
+{
+  "id": "mini_documentary",
+  "name": "Mini Documentary / Brand Film (2–5 min)",
+  "target_duration_sec": 150,
+  "avg_shot_sec": 4.2,
+  "lut": "assets/luts/kodak_warm_print.cube",
+  "loudness_target": "youtube",
+  "beats": [
+    { "role": "opening_image", "start_pct": 0.0, "end_pct": 0.12, "goal": "Atmospheric visual & ambient sound" },
+    { "role": "story", "start_pct": 0.12, "end_pct": 0.50, "goal": "Human voice + real location B-roll" },
+    { "role": "turning_point", "start_pct": 0.50, "end_pct": 0.78, "goal": "Craft, engineering or challenge overcome" },
+    { "role": "resolution", "start_pct": 0.78, "end_pct": 1.0, "goal": "Calm payoff + credits/brand mark" }
+  ]
+}

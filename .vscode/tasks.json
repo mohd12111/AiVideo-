@@ -1,39 +1,10 @@
 {
   "version": "2.0.0",
   "tasks": [
-    {
-      "label": "OVS: Doctor Check",
-      "type": "shell",
-      "command": "python ovs.py doctor",
-      "group": "test",
-      "problemMatcher": []
-    },
-    {
-      "label": "OVS: Start Web Studio",
-      "type": "shell",
-      "command": "python ovs.py studio",
-      "isBackground": true,
-      "problemMatcher": []
-    },
-    {
-      "label": "OVS: Run Smoke Test",
-      "type": "shell",
-      "command": "python ovs.py test",
-      "group": "test",
-      "problemMatcher": []
-    },
-    {
-      "label": "OVS: Repo Hygiene Scan",
-      "type": "shell",
-      "command": "python ovs.py hygiene",
-      "group": "test",
-      "problemMatcher": []
-    },
-    {
-      "label": "OVS: Download CC0 Models & HDRIs",
-      "type": "shell",
-      "command": "python ovs.py download",
-      "problemMatcher": []
-    }
+    { "label": "OVS: Doctor Check", "type": "shell", "command": "python ovs.py doctor", "group": "test", "problemMatcher": [] },
+    { "label": "OVS: Start Web Studio v2", "type": "shell", "command": "python ovs.py studio", "isBackground": true, "problemMatcher": [] },
+    { "label": "OVS: Run Full Smoke & Ad Test", "type": "shell", "command": "python ovs.py test", "group": "test", "problemMatcher": [] },
+    { "label": "OVS: Repo Hygiene Scan", "type": "shell", "command": "python ovs.py hygiene", "group": "test", "problemMatcher": [] },
+    { "label": "OVS: Download CC0 Models & HDRIs", "type": "shell", "command": "python ovs.py download", "problemMatcher": [] }
   ]
 }

@@ -1,0 +1,23 @@
+<template>
+  <style>
+    #root { position: absolute; inset: 0; overflow: hidden; background: #080a0e; }
+    .roll { position: absolute; left: 160px; right: 160px; top: 1080px; text-align: center; font-family: "Inter", sans-serif; color: #e2e8f0; }
+    .role { font-size: 24px; font-weight: 600; letter-spacing: 0.24em; color: #94a3b8; text-transform: uppercase; margin-top: 44px; }
+    .name { font-size: 46px; font-weight: 800; letter-spacing: 0.04em; color: #f8fafc; margin-top: 8px; }
+  </style>
+  <div id="root" data-composition-id="credits-roll" data-width="1920" data-height="1080">
+    <div id="cr-roll" class="roll">
+      <div class="role">PRESENTED BY</div>
+      <div class="name" data-var-text="brandName">Your Brand</div>
+      <div class="role">PRODUCED WITH</div>
+      <div class="name">Open Video Studio</div>
+      <div class="role">THANK YOU FOR WATCHING</div>
+    </div>
+  </div>
+  <script>
+    const tl = gsap.timeline({ paused: true });
+    tl.fromTo("#cr-roll", { y: 0 }, { y: -1550, duration: 7.0, ease: "none" }, 0);
+    window.__timelines = window.__timelines || {};
+    window.__timelines["credits-roll"] = tl;
+  </script>
+</template>

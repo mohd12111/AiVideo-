@@ -3,249 +3,135 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Local Video Studio — Zero-Token Pipeline</title>
+  <title>Open Video Studio v2.0 — Cinema &amp; Ads Studio</title>
   <style>
-    :root {
-      --bg: #0c0f14;
-      --surface: #151a22;
-      --surface-2: #1c232e;
-      --border: rgba(255,255,255,0.10);
-      --text: #f1f5f9;
-      --muted: #94a3b8;
-      --accent: #e5a03b;
-      --ok: #22c55e;
-      --err: #ef4444;
-    }
     * { box-sizing: border-box; margin: 0; padding: 0; }
-    body {
-      font-family: Inter, system-ui, -apple-system, sans-serif;
-      background: var(--bg);
-      color: var(--text);
-      min-height: 100vh;
-      padding: 28px;
-    }
-    .wrap { max-width: 1120px; margin: 0 auto; display: grid; gap: 20px; }
-    header { display: flex; justify-content: space-between; align-items: baseline; border-bottom: 1px solid var(--border); padding-bottom: 16px; }
-    header h1 { font-size: 22px; font-weight: 700; letter-spacing: -0.02em; }
-    header span { font-size: 13px; color: var(--muted); }
-    .grid { display: grid; grid-template-columns: 380px 1fr; gap: 20px; align-items: start; }
-    @media (max-width: 860px) { .grid { grid-template-columns: 1fr; } }
-    .card { background: var(--surface); border: 1px solid var(--border); border-radius: 14px; padding: 20px; display: grid; gap: 16px; }
-    .label { font-size: 12px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.08em; color: var(--muted); margin-bottom: 6px; }
-    select, input[type="text"] {
-      width: 100%; background: var(--surface-2); color: var(--text);
-      border: 1px solid var(--border); border-radius: 8px; padding: 10px 12px; font-size: 14px;
-    }
-    .row { display: flex; gap: 8px; }
-    .btn {
-      background: var(--surface-2); color: var(--text); border: 1px solid var(--border);
-      border-radius: 8px; padding: 10px 14px; font-size: 14px; font-weight: 600; cursor: pointer;
-    }
-    .btn:hover { border-color: rgba(255,255,255,0.28); }
-    .btn-primary { background: var(--accent); color: #0b0e12; border: none; width: 100%; padding: 12px; font-size: 15px; }
-    .btn-primary:hover { filter: brightness(1.06); }
-    .btn-primary:disabled { opacity: 0.5; cursor: not-allowed; }
-    .drop {
-      border: 1.5px dashed rgba(255,255,255,0.22); border-radius: 10px;
-      padding: 20px; text-align: center; font-size: 14px; color: var(--muted); cursor: pointer;
-    }
-    .drop.over { border-color: var(--accent); color: var(--text); background: rgba(229,160,59,0.08); }
-    .chips { display: flex; flex-wrap: wrap; gap: 6px; }
-    .chip { background: var(--surface-2); border: 1px solid var(--border); border-radius: 6px; padding: 5px 10px; font-size: 12px; font-family: ui-monospace, monospace; }
-    .checks { display: grid; gap: 8px; font-size: 13px; color: var(--text); }
-    .checks label { display: flex; align-items: center; gap: 8px; cursor: pointer; }
-    .log {
-      background: #090b0f; border: 1px solid var(--border); border-radius: 8px;
-      padding: 12px; font-family: ui-monospace, monospace; font-size: 12px;
-      color: #cbd5e1; max-height: 180px; overflow-y: auto; white-space: pre-wrap;
-    }
-    video { width: 100%; max-height: 560px; border-radius: 10px; background: #000; }
-    a.dl { color: var(--accent); text-decoration: none; font-size: 13px; font-weight: 600; }
+    body { font-family: system-ui, -apple-system, sans-serif; background: #0c0f14; color: #e2e8f0; min-height: 100vh; padding: 28px; }
+    .wrap { max-width: 980px; margin: 0 auto; }
+    h1 { font-size: 26px; font-weight: 800; letter-spacing: -0.02em; }
+    .sub { color: #94a3b8; font-size: 14px; margin-top: 4px; margin-bottom: 22px; }
+    .tabs { display: flex; gap: 10px; margin-bottom: 20px; }
+    .tab { padding: 10px 20px; border-radius: 8px; border: 1px solid #26303d; background: #141921; color: #cbd5e1; cursor: pointer; font-weight: 700; }
+    .tab.active { background: #d9a441; color: #0c0f14; border-color: #d9a441; }
+    .card { background: #131820; border: 1px solid #242d3a; border-radius: 12px; padding: 20px; margin-bottom: 18px; }
+    .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+    label { display: block; font-size: 12px; font-weight: 700; color: #94a3b8; text-transform: uppercase; letter-spacing: 0.08em; margin-bottom: 6px; }
+    input, select { width: 100%; padding: 10px 12px; border-radius: 8px; border: 1px solid #2a3444; background: #0d1117; color: #f8fafc; font-size: 14px; }
+    .btn { padding: 12px 22px; border-radius: 8px; border: none; background: #d9a441; color: #0c0f14; font-weight: 800; cursor: pointer; font-size: 14px; margin-top: 14px; }
+    .btn:hover { background: #f0be5c; }
+    .drop { border: 2px dashed #2e3b4e; border-radius: 10px; padding: 18px; text-align: center; color: #94a3b8; margin-top: 10px; cursor: pointer; }
+    pre { background: #090b0f; border: 1px solid #1f2733; border-radius: 8px; padding: 14px; color: #a7f3d0; font-size: 12px; max-height: 240px; overflow: auto; white-space: pre-wrap; margin-top: 12px; }
+    .hide { display: none; }
   </style>
 </head>
 <body>
   <div class="wrap">
-    <header>
-      <h1>Local Video Studio</h1>
-      <span>100% offline · 0 AI tokens · works for any product or business</span>
-    </header>
+    <h1>Open Video Studio v2.0</h1>
+    <div class="sub">100% local · Zero AI tokens · Movie-Level Cinema Editor &amp; Universal Business Ads Maker</div>
 
-    <div class="grid">
-      <div class="card">
+    <div class="tabs">
+      <button class="tab active" onclick="setMode('film', this)">Film &amp; Story Edit</button>
+      <button class="tab" onclick="setMode('ad', this)">Converting Ads Maker</button>
+    </div>
+
+    <div class="card">
+      <div class="grid">
         <div>
-          <div class="label">1. Video Folder</div>
-          <div class="row">
-            <select id="folderSel"></select>
-            <button class="btn" id="newFolderBtn">+ New</button>
-          </div>
+          <label>Project / Campaign Folder</label>
+          <input id="folder" value="video_01" />
         </div>
-
         <div>
-          <div class="label">2. Upload Clips (1.mp4, 2.mp4, 3.mp4…)</div>
-          <div class="drop" id="dropZone">Drop raw video files here or click to select</div>
-          <input type="file" id="fileInput" multiple accept="video/*" hidden />
-          <div class="chips" id="clipsList" style="margin-top:10px;"></div>
-        </div>
-
-        <div>
-          <div class="label">3. Product / Business Preset</div>
-          <select id="presetSel"></select>
-        </div>
-
-        <div class="row">
-          <div style="flex:1;">
-            <div class="label">Aspect Ratio</div>
-            <select id="aspectSel">
-              <option value="auto">Auto (match clip 1)</option>
-              <option value="9:16">9:16 Vertical (Reels / Shorts)</option>
-              <option value="16:9">16:9 Landscape (YouTube)</option>
-              <option value="1:1">1:1 Square</option>
-            </select>
-          </div>
-          <div style="flex:1;">
-            <div class="label">Merge Transition</div>
-            <select id="transSel">
-              <option value="cut">Clean Cut</option>
-              <option value="fade">Soft Crossfade</option>
-            </select>
-          </div>
-        </div>
-
-        <div class="checks">
-          <label><input type="checkbox" id="optPolish" checked /> Human-grade polish (RNNoise + Film LUT + Grain + -14 LUFS)</label>
-          <label><input type="checkbox" id="optTranscribe" checked /> Offline frameless captions (faster-whisper)</label>
-          <label><input type="checkbox" id="optStab" /> Camera stabilization (vid.stab)</label>
-        </div>
-
-        <button class="btn btn-primary" id="runBtn">Analyze, Merge &amp; Build Preview</button>
-      </div>
-
-      <div class="card">
-        <div class="label">Preview &amp; Export</div>
-        <div id="previewEmpty" style="color:var(--muted);font-size:14px;">Select a folder, upload clips, and click run to generate a preview and editable .edl timeline.</div>
-        <video id="previewPlayer" controls hidden></video>
-        <div id="linksBar" class="row" style="justify-content:space-between;"></div>
-        <div>
-          <div class="label">Pipeline Log</div>
-          <div class="log" id="logBox">Ready.</div>
+          <label>Upload Mixed Photos, Videos or Logo</label>
+          <input id="fileInput" type="file" multiple accept="video/*,image/*" />
         </div>
       </div>
+      <div class="drop" id="uploadStatus">Select files above to upload straight into 01_raw_uploads/&lt;folder&gt;/</div>
+    </div>
+
+    <div id="filmPanel" class="card">
+      <div class="grid">
+        <div><label>Industry Preset</label><select id="preset"></select></div>
+        <div><label>Aspect Ratio</label><select id="aspect"><option>9:16</option><option>16:9</option><option>1:1</option></select></div>
+        <div><label>Cinema 3D LUT</label><select id="lut"></select></div>
+        <div><label>35mm Halation Strength</label><input id="halation" type="number" step="0.05" min="0" max="0.4" value="0.18" /></div>
+      </div>
+      <label style="margin-top:12px;"><input id="filmLook" type="checkbox" checked style="width:auto;margin-right:8px;" /> Apply 35mm Film Look + Automated QA Report</label>
+      <button class="btn" onclick="runFilm()">Run Cinema Pipeline</button>
+    </div>
+
+    <div id="adPanel" class="card hide">
+      <div class="grid">
+        <div><label>Business Name</label><input id="adBiz" placeholder="Acme Goods" /></div>
+        <div><label>Ad Blueprint</label><select id="blueprint"></select></div>
+        <div><label>Hook Headline A</label><input id="hookA" placeholder="STOP SETTLING FOR LESS" /></div>
+        <div><label>Hook Headline B (A/B Test)</label><input id="hookB" placeholder="MEET THE UPGRADE" /></div>
+        <div><label>Key Benefit</label><input id="benefit" placeholder="BUILT FOR DAILY PERFORMANCE" /></div>
+        <div><label>Offer / Price</label><input id="offer" placeholder="20% OFF TODAY" /></div>
+        <div><label>Real Trust Fact (Optional)</label><input id="trust" placeholder="2-Year Warranty" /></div>
+        <div><label>CTA Button</label><input id="cta" value="SHOP NOW" /></div>
+        <div><label>Formats (comma-separated)</label><input id="formats" value="9:16,1:1,16:9" /></div>
+        <div><label>A/B Variants</label><select id="variants"><option value="1">1</option><option value="2" selected>2</option></select></div>
+      </div>
+      <button class="btn" onclick="runAd()">Generate Converting Ads</button>
+    </div>
+
+    <div class="card">
+      <label>Live Job Log</label>
+      <pre id="logs">Ready. Choose a mode and run your project.</pre>
     </div>
   </div>
-
   <script>
-    const folderSel = document.getElementById('folderSel');
-    const presetSel = document.getElementById('presetSel');
-    const clipsList = document.getElementById('clipsList');
-    const dropZone = document.getElementById('dropZone');
-    const fileInput = document.getElementById('fileInput');
-    const runBtn = document.getElementById('runBtn');
-    const logBox = document.getElementById('logBox');
-    const player = document.getElementById('previewPlayer');
-    const previewEmpty = document.getElementById('previewEmpty');
-    const linksBar = document.getElementById('linksBar');
-
-    let state = { presets: [], folders: [], jobs: {} };
-
-    async function refresh() {
-      const res = await fetch('/api/state');
-      state = await res.json();
-      const prevFolder = folderSel.value;
-      folderSel.innerHTML = state.folders.map(f => `<option value="${f.name}">${f.name} (${f.clips.length} clips)</option>`).join('');
-      if (prevFolder && state.folders.some(f => f.name === prevFolder)) folderSel.value = prevFolder;
-      if (!presetSel.options.length) {
-        presetSel.innerHTML = state.presets.map(p => `<option value="${p.id}">${p.name}</option>`).join('');
-      }
-      renderFolderDetails();
+    let pollTimer = null;
+    function setMode(m, btn) {
+      document.querySelectorAll('.tab').forEach(b => b.classList.remove('active'));
+      btn.classList.add('active');
+      document.getElementById('filmPanel').classList.toggle('hide', m !== 'film');
+      document.getElementById('adPanel').classList.toggle('hide', m !== 'ad');
     }
-
-    function renderFolderDetails() {
-      const name = folderSel.value;
-      const f = state.folders.find(x => x.name === name);
-      if (!f) return;
-      clipsList.innerHTML = f.clips.length ? f.clips.map(c => `<span class="chip">${c}</span>`).join('') : '<span style="color:var(--muted);font-size:12px;">No clips yet</span>';
-      const job = state.jobs[name];
-      if (job) {
-        logBox.textContent = job.logs.join('\n');
-        runBtn.disabled = job.status === 'running';
-        runBtn.textContent = job.status === 'running' ? 'Processing locally…' : 'Analyze, Merge & Build Preview';
-      } else {
-        logBox.textContent = 'Ready.';
-        runBtn.disabled = false;
-        runBtn.textContent = 'Analyze, Merge & Build Preview';
-      }
-      if (f.preview) {
-        previewEmpty.hidden = true;
-        player.hidden = false;
-        const src = `/media/preview/${encodeURIComponent(f.preview)}?t=${Date.now()}`;
-        if (!player.dataset.file || player.dataset.file !== f.preview) {
-          player.src = src;
-          player.dataset.file = f.preview;
-        }
-        let html = `<a class="dl" href="/media/preview/${encodeURIComponent(f.preview)}" download>Download Preview MP4</a>`;
-        if (f.has_edl) {
-          html += `<a class="dl" href="/media/edl/${encodeURIComponent(name)}/${encodeURIComponent(name + '.edl')}" download>Download Editable .EDL (Resolve / Kdenlive)</a>`;
-        }
-        linksBar.innerHTML = html;
-      } else {
-        previewEmpty.hidden = false;
-        player.hidden = true;
-        linksBar.innerHTML = '';
-      }
+    async function loadMeta() {
+      const r = await fetch('/api/meta'); const d = await r.json();
+      const fill = (id, arr, valKey='id', lblKey='name') => {
+        const el = document.getElementById(id); el.innerHTML = '';
+        arr.forEach(x => { const o = document.createElement('option'); o.value = typeof x==='string'?x:x[valKey]; o.textContent = typeof x==='string'?x:x[lblKey]; el.appendChild(o); });
+      };
+      fill('preset', d.presets); fill('blueprint', d.blueprints); fill('lut', d.luts);
     }
-
-    async function uploadFiles(files) {
-      const folder = folderSel.value;
-      if (!folder || !files.length) return;
-      for (const file of files) {
-        logBox.textContent = `Uploading ${file.name}…`;
-        await fetch(`/api/upload?folder=${encodeURIComponent(folder)}&filename=${encodeURIComponent(file.name)}`, {
-          method: 'POST', body: file
-        });
+    document.getElementById('fileInput').addEventListener('change', async (e) => {
+      const folder = document.getElementById('folder').value.trim() || 'video_01';
+      let ok = 0;
+      for (const f of e.target.files) {
+        const buf = await f.arrayBuffer();
+        const r = await fetch(`/api/upload?folder=${encodeURIComponent(folder)}&file=${encodeURIComponent(f.name)}`, { method:'POST', body: buf });
+        if (r.ok) ok++;
       }
-      await refresh();
-      logBox.textContent = `Uploaded ${files.length} file(s) to 01_raw_uploads/${folder}/`;
-    }
-
-    folderSel.addEventListener('change', () => { player.dataset.file = ''; renderFolderDetails(); });
-    document.getElementById('newFolderBtn').addEventListener('click', async () => {
-      const name = prompt('New video folder name (e.g., video_04):');
-      if (!name) return;
-      const r = await fetch('/api/folder', { method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({name}) });
-      const d = await r.json();
-      await refresh();
-      folderSel.value = d.name;
-      renderFolderDetails();
+      document.getElementById('uploadStatus').textContent = `Uploaded ${ok} file(s) to 01_raw_uploads/${folder}/`;
     });
-
-    dropZone.addEventListener('click', () => fileInput.click());
-    fileInput.addEventListener('change', e => uploadFiles(e.target.files));
-    dropZone.addEventListener('dragover', e => { e.preventDefault(); dropZone.classList.add('over'); });
-    dropZone.addEventListener('dragleave', () => dropZone.classList.remove('over'));
-    dropZone.addEventListener('drop', e => { e.preventDefault(); dropZone.classList.remove('over'); uploadFiles(e.dataTransfer.files); });
-
-    runBtn.addEventListener('click', async () => {
-      const folder = folderSel.value;
-      await fetch('/api/process', {
-        method: 'POST',
-        headers: {'Content-Type': 'application/json'},
-        body: JSON.stringify({
-          folder,
-          preset: presetSel.value,
-          aspect: document.getElementById('aspectSel').value,
-          transition: document.getElementById('transSel').value,
-          polish: document.getElementById('optPolish').checked,
-          transcribe: document.getElementById('optTranscribe').checked,
-          stabilize: document.getElementById('optStab').checked,
-        })
-      });
-      setTimeout(refresh, 400);
-    });
-
-    refresh();
-    setInterval(() => {
-      if (Object.values(state.jobs).some(j => j.status === 'running')) refresh();
-    }, 1500);
+    function startPoll(folder) {
+      clearInterval(pollTimer);
+      pollTimer = setInterval(async () => {
+        const r = await fetch('/api/status/' + encodeURIComponent(folder));
+        const d = await r.json();
+        document.getElementById('logs').textContent = `[${d.status.toUpperCase()}]\n` + (d.logs || []).join('\n');
+        if (d.status === 'done' || d.status === 'error') clearInterval(pollTimer);
+      }, 1500);
+    }
+    async function runFilm() {
+      const folder = document.getElementById('folder').value.trim() || 'video_01';
+      await fetch('/api/run-film', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({
+        folder, preset: preset.value, aspect: aspect.value, lut: lut.value, halation: +halation.value, film_look: filmLook.checked
+      })});
+      startPoll(folder);
+    }
+    async function runAd() {
+      const folder = document.getElementById('folder').value.trim() || 'ad_campaign_01';
+      await fetch('/api/run-ad', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({
+        folder, business_name: adBiz.value, blueprint: blueprint.value, hook_a: hookA.value, hook_b: hookB.value,
+        key_benefit: benefit.value, offer: offer.value, trust_fact: trust.value, cta: cta.value,
+        formats: formats.value, variants: +variants.value
+      })});
+      startPoll(folder);
+    }
+    loadMeta();
   </script>
 </body>
 </html>

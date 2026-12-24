@@ -1,0 +1,23 @@
+<template>
+  <style>
+    #root { position: absolute; inset: 0; overflow: hidden; background: #0c0f14; }
+    .bg { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+    .scrim { position: absolute; inset: 0; background: linear-gradient(180deg, rgba(10,14,20,0.72) 0%, rgba(10,14,20,0.08) 42%, rgba(10,14,20,0.82) 100%); }
+    .hook { position: absolute; top: 150px; left: 72px; right: 72px; text-align: center; font-family: "Inter", sans-serif; font-weight: 900; font-size: 74px; line-height: 1.02; letter-spacing: -0.03em; color: #f8fafc; text-transform: uppercase; }
+    .offer { position: absolute; bottom: 260px; left: 96px; right: 96px; text-align: center; font-family: "Inter", sans-serif; font-weight: 800; font-size: 42px; letter-spacing: 0.08em; color: #f5c96a; text-transform: uppercase; }
+  </style>
+  <div id="root" data-composition-id="ad-hook-product" data-width="1080" data-height="1920">
+    <img id="ah-bg" class="bg" data-var-src="heroImage" src="assets/hero.jpg" alt="Hero Product" />
+    <div class="scrim"></div>
+    <div id="ah-h" class="hook" data-var-text="hookHeadline">YOUR HOOK HERE</div>
+    <div id="ah-o" class="offer" data-var-text="offerText">LIMITED OFFER</div>
+  </div>
+  <script>
+    const tl = gsap.timeline({ paused: true });
+    tl.fromTo("#ah-bg", { scale: 1.0 }, { scale: 1.12, duration: 2.5, ease: "power1.out" }, 0);
+    tl.fromTo("#ah-h", { opacity: 0, y: 24 }, { opacity: 1, y: 0, duration: 0.35, ease: "power4.out" }, 0.06);
+    tl.fromTo("#ah-o", { opacity: 0, y: 12 }, { opacity: 1, y: 0, duration: 0.35, ease: "power3.out" }, 0.55);
+    window.__timelines = window.__timelines || {};
+    window.__timelines["ad-hook-product"] = tl;
+  </script>
+</template>

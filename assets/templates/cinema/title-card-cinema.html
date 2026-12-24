@@ -1,0 +1,22 @@
+<template>
+  <style>
+    #root { position: absolute; inset: 0; overflow: hidden; background: #090b0f; display: flex; flex-direction: column; justify-content: center; align-items: center; }
+    .tc-sub { font-family: "Inter", sans-serif; font-weight: 600; font-size: 28px; letter-spacing: 0.34em; color: #f5c96a; text-transform: uppercase; margin-bottom: 22px; }
+    .tc-main { font-family: "Inter", sans-serif; font-weight: 300; font-size: 86px; letter-spacing: 0.18em; color: #f8fafc; text-transform: uppercase; text-align: center; }
+    .tc-rule { width: 160px; height: 1px; background: rgba(248,250,252,0.45); margin-top: 30px; }
+  </style>
+  <div id="root" data-composition-id="title-card-cinema" data-width="1920" data-height="1080">
+    <div id="tc-s" class="tc-sub" data-var-text="eyebrow">A STUDIO PRODUCTION</div>
+    <div id="tc-m" class="tc-main" data-var-text="filmTitle">PRECISION</div>
+    <div id="tc-r" class="tc-rule"></div>
+  </div>
+  <script>
+    const tl = gsap.timeline({ paused: true });
+    tl.fromTo("#tc-s", { opacity: 0, y: 8 }, { opacity: 1, y: 0, duration: 0.9, ease: "power2.out" }, 0.25);
+    tl.fromTo("#tc-m", { opacity: 0, letterSpacing: "0.34em" }, { opacity: 1, letterSpacing: "0.18em", duration: 1.4, ease: "power3.out" }, 0.35);
+    tl.fromTo("#tc-r", { scaleX: 0 }, { scaleX: 1, duration: 0.9, ease: "power2.out" }, 0.8);
+    tl.to(["#tc-s","#tc-m","#tc-r"], { opacity: 0, duration: 0.8, ease: "power2.inOut" }, 3.4);
+    window.__timelines = window.__timelines || {};
+    window.__timelines["title-card-cinema"] = tl;
+  </script>
+</template>

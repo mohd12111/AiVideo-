@@ -1,0 +1,15 @@
+{
+  "id": "reel_hook_proof_cta",
+  "name": "Vertical Reel — Hook / Proof / CTA (30–45s)",
+  "target_duration_sec": 35,
+  "avg_shot_sec": 2.2,
+  "lut": "assets/luts/warm_commercial.cube",
+  "loudness_target": "social",
+  "beats": [
+    { "role": "hook", "start_pct": 0.0, "end_pct": 0.14, "goal": "Pattern interrupt + bold question" },
+    { "role": "context", "start_pct": 0.14, "end_pct": 0.28, "goal": "Introduce topic & brand" },
+    { "role": "proof", "start_pct": 0.28, "end_pct": 0.72, "goal": "Real B-roll, 3D cutaway & benefits" },
+    { "role": "tease", "start_pct": 0.72, "end_pct": 0.88, "goal": "Curiosity bridge to next video" },
+    { "role": "cta", "start_pct": 0.88, "end_pct": 1.0, "goal": "Clean brand end card + follow/CTA" }
+  ]
+}

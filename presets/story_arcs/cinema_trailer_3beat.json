@@ -1,0 +1,13 @@
+{
+  "id": "cinema_trailer_3beat",
+  "name": "Cinema Trailer — 3-Beat Launch (15–30s)",
+  "target_duration_sec": 22,
+  "avg_shot_sec": 1.4,
+  "lut": "assets/luts/teal_orange_cinema.cube",
+  "loudness_target": "cinema",
+  "beats": [
+    { "role": "cold_open", "start_pct": 0.0, "end_pct": 0.28, "goal": "Low riser, minimal text, tension" },
+    { "role": "escalation", "start_pct": 0.28, "end_pct": 0.74, "goal": "Beat-synced cuts, speed ramps & impacts" },
+    { "role": "reveal_lock", "start_pct": 0.74, "end_pct": 1.0, "goal": "Sub-bass drop + theatrical title lock" }
+  ]
+}

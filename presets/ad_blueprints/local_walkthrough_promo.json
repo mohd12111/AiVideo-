@@ -1,0 +1,13 @@
+{
+  "id": "local_walkthrough_promo",
+  "name": "Local Business Walkthrough Promo (18s — Cafes / Real Estate / Clinics)",
+  "total_duration_sec": 18,
+  "lut": "assets/luts/teal_orange_cinema.cube",
+  "beats": [
+    { "role": "hook", "duration_sec": 2.5, "goal": "Signature inviting hero shot" },
+    { "role": "benefit", "duration_sec": 4.5, "goal": "Atmosphere & top offering" },
+    { "role": "proof", "duration_sec": 4.0, "goal": "Location, craft, or real team moment" },
+    { "role": "offer", "duration_sec": 3.5, "goal": "Visit offer / booking highlight" },
+    { "role": "cta", "duration_sec": 3.5, "goal": "Visit Store / Call / Book Now" }
+  ]
+}

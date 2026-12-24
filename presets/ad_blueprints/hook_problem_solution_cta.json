@@ -1,0 +1,13 @@
+{
+  "id": "hook_problem_solution_cta",
+  "name": "Hook -> Problem -> Solution -> CTA (20s — Reels / Shorts / Meta)",
+  "total_duration_sec": 20,
+  "lut": "assets/luts/warm_commercial.cube",
+  "beats": [
+    { "role": "hook", "duration_sec": 2.5, "goal": "Stop-the-scroll question or bold statement" },
+    { "role": "proof", "duration_sec": 4.0, "goal": "Relatable problem / context visual" },
+    { "role": "benefit", "duration_sec": 5.0, "goal": "Product or service solution in action" },
+    { "role": "offer", "duration_sec": 4.5, "goal": "Key reason to act now / offer" },
+    { "role": "cta", "duration_sec": 4.0, "goal": "Direct CTA + brand mark" }
+  ]
+}

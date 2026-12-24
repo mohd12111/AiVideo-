@@ -1,0 +1,13 @@
+{
+  "id": "product_showcase_offer",
+  "name": "Product Showcase & Offer (15s — D2C / Ecommerce)",
+  "total_duration_sec": 15,
+  "lut": "assets/luts/golden_product.cube",
+  "beats": [
+    { "role": "hook", "duration_sec": 2.5, "goal": "Sharpest hero product shot + bold pattern-interrupt hook" },
+    { "role": "benefit", "duration_sec": 3.5, "goal": "Primary value proposition with smooth Ken Burns / motion" },
+    { "role": "offer", "duration_sec": 3.5, "goal": "Clear price, bundle, or limited offer callout" },
+    { "role": "proof", "duration_sec": 2.5, "goal": "User-supplied trust fact (warranty, rating, spec)" },
+    { "role": "cta", "duration_sec": 3.0, "goal": "Brand end card + bold action button" }
+  ]
+}

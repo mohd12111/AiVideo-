@@ -1,0 +1,12 @@
+{
+  "business_name": "Your Brand Name",
+  "business_type": "ecommerce_product",
+  "hook_a": "STOP SETTLING FOR LESS",
+  "hook_b": "MEET THE UPGRADE",
+  "key_benefit": "BUILT FOR DAILY PERFORMANCE",
+  "offer": "20% OFF FIRST ORDER",
+  "trust_fact": "Only enter real verified facts (e.g. 2-Year Warranty)",
+  "cta": "SHOP NOW",
+  "brand_color": "",
+  "notes": "Leave brand_color blank to auto-extract dominant accent from your logo/photos."
+}

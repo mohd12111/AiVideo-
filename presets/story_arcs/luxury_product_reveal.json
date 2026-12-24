@@ -1,0 +1,13 @@
+{
+  "id": "luxury_product_reveal",
+  "name": "Luxury Hero Product Reveal (20s)",
+  "target_duration_sec": 20,
+  "avg_shot_sec": 2.8,
+  "lut": "assets/luts/golden_product.cube",
+  "loudness_target": "social",
+  "beats": [
+    { "role": "macro_tease", "start_pct": 0.0, "end_pct": 0.30, "goal": "Slow macro sheen & light sweep" },
+    { "role": "hero_reveal", "start_pct": 0.30, "end_pct": 0.70, "goal": "Full HDRI 3D / 2.5D product parallax" },
+    { "role": "signature_lock", "start_pct": 0.70, "end_pct": 1.0, "goal": "Minimal letterspaced title & logo" }
+  ]
+}

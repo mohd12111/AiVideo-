@@ -1,0 +1,13 @@
+{
+  "id": "social_proof_trust_ad",
+  "name": "Social Proof & Trust Ad (22s — High Conversion)",
+  "total_duration_sec": 22,
+  "lut": "assets/luts/kodak_warm_print.cube",
+  "beats": [
+    { "role": "hook", "duration_sec": 3.0, "goal": "Lead with real verified customer stat or headline" },
+    { "role": "proof", "duration_sec": 5.0, "goal": "Customer experience / before-after / real product" },
+    { "role": "benefit", "duration_sec": 5.5, "goal": "Why customers choose this brand" },
+    { "role": "offer", "duration_sec": 4.5, "goal": "Risk reducer (warranty / trial / offer)" },
+    { "role": "cta", "duration_sec": 4.0, "goal": "Confident brand CTA end card" }
+  ]
+}
