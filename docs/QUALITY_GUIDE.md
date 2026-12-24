@@ -69,3 +69,16 @@ python ovs.py actor-restore --input raw_actor.mp4 --out actor_restored.mp4 --tar
 2. **Transfer method:** Send raw files via **Google Drive**, **WeTransfer**, or **WhatsApp → Document** *(never send as normal WhatsApp Video — it crushes `1080p`/`4K` down to blurry `480p`!)*.
 3. **Lighting & lock:** Face a soft window/key light, clean the lens, and tap-hold to lock focus & exposure on the speaker's face.
 4. **Audio:** Record in a quiet room with a clip-on mic ~15 cm from the chin.
+
+## Clarity-First Normal Edit Flow (`v3.3.0`)
+```bash
+# 1. Pinpoint where softness starts (raw -> merged -> final)
+python ovs.py trace-quality --raw raw.mp4 --merged merged.mp4 --final final.mp4 --compare trace_check.png
+
+# 2. Fast 3-second gentle clarity preview BEFORE rendering the full video
+python ovs.py polish merged.mp4 preview_3s.mp4 --clarity 0.14 --preview-sec 3 --compare polish_check.png
+
+# 3. Automated QA report with visible sharpness retention % + BEFORE_AFTER_CLARITY.png
+python ovs.py qa --video final.mp4 --ref raw.mp4 --out-dir qa_out
+```
+- **Defaults protect sharpness:** `video_pipeline.py` keeps native/4K previews (use `--fast-preview` for 720p drafts), preserves source FPS, sets grain to `0`, and refuses to silently upscale weak footage (`--allow-upscale` opt-in).

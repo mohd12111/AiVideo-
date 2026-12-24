@@ -16,20 +16,24 @@ import json
 from datetime import datetime
 from pathlib import Path
 
+import sys
+
 ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT / "src" / "core"))
+from paths import resolve_project  # noqa: E402
 
 
-def _path(project: str) -> Path:
-    return ROOT / "03_analysis_and_scripts" / project / "revisions.json"
+def _path(project: str, client: str | None = None) -> Path:
+    return resolve_project(project, client=client, must_exist=False).analysis_dir / "revisions.json"
 
 
-def _load(project: str) -> list[dict]:
-    p = _path(project)
+def _load(project: str, client: str | None = None) -> list[dict]:
+    p = _path(project, client)
     return json.loads(p.read_text(encoding="utf-8")) if p.exists() else []
 
 
-def _save(project: str, items: list[dict]) -> None:
-    p = _path(project)
+def _save(project: str, items: list[dict], client: str | None = None) -> None:
+    p = _path(project, client)
     p.parent.mkdir(parents=True, exist_ok=True)
     p.write_text(json.dumps(items, indent=2) + "\n", encoding="utf-8")
     md = [f"# Revisions — {project}", ""]
@@ -45,26 +49,30 @@ def main() -> None:
     pa = sub.add_parser("add")
     pa.add_argument("project")
     pa.add_argument("note")
+    pa.add_argument("--client", default="")
     pl = sub.add_parser("list")
     pl.add_argument("project")
+    pl.add_argument("--client", default="")
     pd = sub.add_parser("done")
     pd.add_argument("project")
     pd.add_argument("id", type=int)
+    pd.add_argument("--client", default="")
 
     args = ap.parse_args()
-    items = _load(args.project)
+    cli = args.client or None
+    items = _load(args.project, cli)
     if args.cmd == "add":
         nid = (max((x["id"] for x in items), default=0) + 1)
         items.append({"id": nid, "note": args.note, "done": False, "created": datetime.now().strftime("%Y-%m-%d %H:%M")})
-        _save(args.project, items)
-        print(f"REVISION_ADDED: #{nid}")
+        _save(args.project, items, cli)
+        print(f"REVISION_ADDED: #{nid} -> {_path(args.project, cli)}")
     elif args.cmd == "list":
         print(json.dumps(items, indent=2))
     elif args.cmd == "done":
         for x in items:
             if x["id"] == args.id:
                 x["done"] = True
-        _save(args.project, items)
+        _save(args.project, items, cli)
         print(f"REVISION_DONE: #{args.id}")
 
 

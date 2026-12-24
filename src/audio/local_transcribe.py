@@ -120,7 +120,7 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
 def main() -> int:
     parser = argparse.ArgumentParser(description="Offline zero-token word-level transcription (faster-whisper).")
     parser.add_argument("media", help="Path to input video or audio file")
-    parser.add_argument("--out-dir", help="Output folder (default: 03_analysis_and_scripts/<stem>/)")
+    parser.add_argument("--out-dir", help="Output folder (default: client 02_auto_workspace/analysis_and_scripts/<stem>/)")
     parser.add_argument("--model", default="base", help="Whisper model size: tiny, base, small, medium (default: base)")
     parser.add_argument("--lang", default=None, help="Optional language code (e.g., en, hi)")
     parser.add_argument("--max-words", type=int, default=5, help="Max words per caption phrase (default: 5)")
@@ -132,11 +132,19 @@ def main() -> int:
         print(f"ERROR: File not found: {media_path}", file=sys.stderr)
         return 1
 
-    root = Path(__file__).resolve().parents[2]
-    out_dir = Path(args.out_dir) if args.out_dir else root / "03_analysis_and_scripts" / media_path.stem
+    if args.out_dir:
+        out_dir = Path(args.out_dir)
+    else:
+        sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "core"))
+        from paths import resolve_project
+        out_dir = resolve_project(str(media_path), must_exist=False).analysis_dir
     out_dir.mkdir(parents=True, exist_ok=True)
 
-    from faster_whisper import WhisperModel
+    try:
+        from faster_whisper import WhisperModel
+    except ImportError:
+        print("ERROR: Optional package 'faster-whisper' is not installed. Run: pip install -r requirements-transcribe.txt", file=sys.stderr)
+        return 1
 
     print(f"Decoding audio via FFmpeg & loading local faster-whisper '{args.model}' (CPU int8, zero API tokens)...")
     audio_np = decode_audio_ffmpeg(media_path, sample_rate=16000)

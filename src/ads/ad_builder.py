@@ -30,9 +30,63 @@ FORMATS = {
     "1:1":     (1080, 1080),
     "16:9":    (1920, 1080),
     "9:16-4k": (2160, 3840),
+    "1:1-4k":  (2160, 2160),
     "16:9-4k": (3840, 2160),
 }
 FPS = 30
+
+
+def validate_and_resolve_copy(brief: dict, fallback_name: str, variants: int, allow_placeholders: bool = False) -> dict:
+    """
+    Strict zero-fabricated-claims guard.
+    Never silently invents headlines, benefits, offers, proof, or CTAs!
+    """
+    missing: list[str] = []
+    business = str(brief.get("business_name") or "").strip()
+    hook_a = str(brief.get("hook_a") or "").strip()
+    hook_b = str(brief.get("hook_b") or "").strip()
+    cta = str(brief.get("cta") or "").strip()
+    benefit = str(brief.get("key_benefit") or "").strip()
+    offer = str(brief.get("offer") or "").strip()
+    trust = str(brief.get("trust_fact") or "").strip()
+
+    if not business:
+        missing.append("business_name")
+    if not hook_a:
+        missing.append("hook_a")
+    if variants >= 2 and not hook_b:
+        missing.append("hook_b (required when --variants >= 2)")
+    if not cta:
+        missing.append("cta")
+
+    used_placeholders = False
+    if missing:
+        if not allow_placeholders:
+            raise ValueError(
+                "Missing required field(s) in ad_brief.json: "
+                + ", ".join(missing)
+                + ". Fill them honestly in ad_brief.json (or pass --allow-placeholders for a clearly marked DRAFT preview)."
+            )
+        used_placeholders = True
+        if not business:
+            business = f"[DRAFT PLACEHOLDER: {fallback_name}]"
+        if not hook_a:
+            hook_a = "[DRAFT PLACEHOLDER: HOOK A]"
+        if variants >= 2 and not hook_b:
+            hook_b = "[DRAFT PLACEHOLDER: HOOK B]"
+        if not cta:
+            cta = "[DRAFT: CTA]"
+
+    return {
+        "business": business,
+        "hook_a": hook_a,
+        "hook_b": hook_b or hook_a,
+        "benefit": benefit,
+        "offer": offer,
+        "trust": trust,
+        "cta": cta,
+        "used_placeholders": used_placeholders,
+    }
 
 
 def _esc_drawtext(s: str) -> str:
@@ -134,7 +188,8 @@ def _render_cta_card(business: str, offer: str, cta: str, trust: str, accent_hex
 
 
 def build_ads(campaign_dir: Path, blueprint_id: str, formats: list[str], variants: int,
-              music_path: Path | None, out_root: Path) -> dict:
+              music_path: Path | None, out_root: Path,
+              allow_placeholders: bool = False, preview_copy: bool = False) -> dict:
     bp_path = ROOT / "presets" / "ad_blueprints" / f"{blueprint_id}.json"
     if not bp_path.exists():
         raise FileNotFoundError(f"Unknown ad blueprint '{blueprint_id}' ({bp_path})")
@@ -142,20 +197,48 @@ def build_ads(campaign_dir: Path, blueprint_id: str, formats: list[str], variant
 
     analysis = analyze_campaign(campaign_dir, make_cutouts=False)
     assets = analysis["ranked_assets"]
-    if not assets:
-        raise RuntimeError(f"No photos or videos found in {campaign_dir}")
-
     brief = analysis.get("brief", {})
-    business = brief.get("business_name") or analysis["business_name"]
-    hook_a = brief.get("hook_a") or f"MEET {business.upper()}"
-    hook_b = brief.get("hook_b") or brief.get("offer") or f"UPGRADE WITH {business.upper()}"
-    offer = brief.get("offer", "")
-    trust = brief.get("trust_fact", "")
-    cta = brief.get("cta", "LEARN MORE")
-    benefit = brief.get("key_benefit", "")
+    copy = validate_and_resolve_copy(brief, campaign_dir.name, variants, allow_placeholders=allow_placeholders)
+
+    business = copy["business"]
+    hook_a = copy["hook_a"]
+    hook_b = copy["hook_b"]
+    offer = copy["offer"]
+    trust = copy["trust"]
+    cta = copy["cta"]
+    benefit = copy["benefit"]
     accent = analysis["recommended_accent"]
     lut_rel = bp.get("lut", "assets/luts/warm_commercial.cube")
     lut_path = ROOT / lut_rel
+
+    # Preview every headline/CTA/claim line BEFORE spending time rendering video
+    copy_lines = []
+    if copy["used_placeholders"]:
+        copy_lines.append("WARNING: CONTAINS DRAFT PLACEHOLDERS — DO NOT PUBLISH")
+    copy_lines += [
+        f"Campaign: {business}",
+        f"Blueprint: {blueprint_id}",
+        f"Formats: {', '.join(formats)}",
+        f"Headline A: {hook_a}",
+    ]
+    if variants >= 2:
+        copy_lines.append(f"Headline B: {hook_b}")
+    if benefit:
+        copy_lines.append(f"Primary Benefit: {benefit}")
+    if offer:
+        copy_lines.append(f"Offer: {offer}")
+    if trust:
+        copy_lines.append(f"Proof / Trust: {trust}")
+    copy_lines.append(f"CTA Button: {cta}")
+
+    if preview_copy:
+        print("AD_COPY_PREVIEW:")
+        for line in copy_lines:
+            print(f"  {line}")
+        return {"campaign": campaign_dir.name, "blueprint": blueprint_id, "preview_only": True, "copy": copy, "lines": copy_lines}
+
+    if not assets:
+        raise RuntimeError(f"No photos or videos found in {campaign_dir}")
 
     out_root.mkdir(parents=True, exist_ok=True)
     exported: list[str] = []
@@ -205,42 +288,38 @@ def build_ads(campaign_dir: Path, blueprint_id: str, formats: list[str], variant
                 print(f"AD_EXPORT_OK: {out_mp4.name} ({out_mp4.stat().st_size:,} bytes)")
 
     # Grounded ad copy sidecar (strictly from user's brief — zero fabricated claims!)
-    copy_lines = [
-        f"Campaign: {business}",
-        f"Blueprint: {blueprint_id}",
-        f"Headline A: {hook_a}",
-        f"Headline B: {hook_b}",
-    ]
-    if benefit:
-        copy_lines.append(f"Primary Benefit: {benefit}")
-    if offer:
-        copy_lines.append(f"Offer: {offer}")
-    if trust:
-        copy_lines.append(f"Proof / Trust: {trust}")
-    copy_lines.append(f"CTA Button: {cta}")
     copy_path = out_root / f"{campaign_dir.name}_ad_copy.txt"
     copy_path.write_text("\n".join(copy_lines) + "\n", encoding="utf-8")
 
-    summary = {"campaign": campaign_dir.name, "blueprint": blueprint_id, "exports": exported, "copy_file": str(copy_path), "accent": accent}
+    summary = {"campaign": campaign_dir.name, "blueprint": blueprint_id, "exports": exported, "copy_file": str(copy_path), "accent": accent, "used_placeholders": copy["used_placeholders"]}
     print(f"AD_MAKE_DONE: {len(exported)} video(s) + {copy_path.name}")
     return summary
 
 
 def main() -> None:
     ap = argparse.ArgumentParser()
-    ap.add_argument("campaign", help="Folder name inside 01_raw_uploads/ OR full folder path")
+    ap.add_argument("campaign", help="Campaign name, '<client>/<campaign>', or full folder path")
+    ap.add_argument("--client", default="", help="Client slug inside clients/")
     ap.add_argument("--blueprint", default="product_showcase_offer")
-    ap.add_argument("--formats", default="9:16,1:1,16:9")
+    ap.add_argument("--formats", default="9:16-4k,1:1-4k,16:9-4k", help="Comma-separated formats (default: 4K masters)")
     ap.add_argument("--variants", type=int, default=2)
     ap.add_argument("--music", default="")
     ap.add_argument("--out-dir", default="")
+    ap.add_argument("--allow-placeholders", action="store_true", help="Allow visibly marked [DRAFT PLACEHOLDER] text if brief fields are missing")
+    ap.add_argument("--preview-copy", action="store_true", help="Validate & print all ad copy lines without rendering video")
     args = ap.parse_args()
-    cdir = Path(args.campaign)
-    if not cdir.exists():
-        cdir = ROOT / "01_raw_uploads" / args.campaign
-    out_dir = Path(args.out_dir) if args.out_dir else (ROOT / "06_previews" / "ads" / cdir.name)
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "core"))
+    from paths import resolve_project
+    proj = resolve_project(args.campaign, client=args.client or None, must_exist=True)
+    out_dir = Path(args.out_dir) if args.out_dir else (proj.previews_dir / "ads" / proj.project)
     fmts = [x.strip() for x in args.formats.split(",") if x.strip()]
-    build_ads(cdir, args.blueprint, fmts, args.variants, Path(args.music) if args.music else None, out_dir)
+    try:
+        build_ads(proj.raw_dir, args.blueprint, fmts, args.variants,
+                  Path(args.music) if args.music else None, out_dir,
+                  allow_placeholders=args.allow_placeholders, preview_copy=args.preview_copy)
+    except ValueError as exc:
+        print(f"AD_BRIEF_ERROR: {exc}", file=sys.stderr)
+        sys.exit(2)
 
 
 if __name__ == "__main__":

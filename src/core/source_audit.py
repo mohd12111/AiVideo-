@@ -49,8 +49,6 @@ def _face_sharpness(video: Path, samples: int = 6) -> float | None:
     root = Path(__file__).resolve().parents[2]
     m = root / "assets" / "models" / "face_detection_yunet_2023mar.onnx"
     if not m.exists():
-        m = root / "04_assets_and_elements" / "models" / "face_detection_yunet_2023mar.onnx"
-    if not m.exists():
         return None
     cap = cv2.VideoCapture(str(video))
     if not cap.isOpened():

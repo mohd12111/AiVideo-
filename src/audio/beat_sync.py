@@ -13,7 +13,11 @@ import sys
 
 
 def analyze_beats(audio_path, duration=None, out_json=None):
-    import librosa
+    try:
+        import librosa
+    except ImportError:
+        print("ERROR: Optional package 'librosa' is not installed. Run: pip install -r requirements-audio.txt", file=sys.stderr)
+        sys.exit(1)
     import numpy as np
 
     y, sr = librosa.load(audio_path, sr=22050, mono=True, duration=duration)

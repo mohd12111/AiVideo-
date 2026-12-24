@@ -1,29 +1,33 @@
 ﻿<#
 .SYNOPSIS
-  Open Video Studio — One-Command Windows Installer (zero paid APIs, idempotent).
+  Open Video Studio v3.3.0 — Lightweight, Modular Windows Installer (zero paid APIs, idempotent).
 .DESCRIPTION
-  Checks existing tools, installs missing free open-source video editing tools via winget/npm/pip,
-  creates an isolated Python venv (.venv), downloads CC0 models & studio HDRIs, scaffolds blank
-  workspace folders, and runs scripts/doctor.py.
-.PARAMETER Minimal
-  Install only core editing engine (FFmpeg, Python, Node, HyperFrames, CC0 speech/face models).
-.PARAMETER WithNle
-  Also install Kdenlive and Audacity for manual NLE & waveform audio mastering.
-.PARAMETER WithStems
-  Also install demucs (audio vocal/music separation).
-.PARAMETER WithVad
-  Also install silero-vad (neural voice-activity detection).
-.PARAMETER CheckOnly
-  Audit existing tools without installing or modifying anything.
+  Default install is fast and small: FFmpeg, Python, Node/HyperFrames, requirements-core.txt,
+  and lightweight offline speech/face models (RNNoise + YuNet).
+  Add optional feature flags only for the tools you actually need — or -WithAll for everything.
 #>
 param(
-  [switch]$Minimal,
+  [switch]$WithTranscribe,
+  [switch]$WithCutout,
+  [switch]$WithAudio,
+  [switch]$WithGraphics,
   [switch]$WithNle,
   [switch]$WithStems,
   [switch]$WithVad,
   [switch]$WithQualityAI,
+  [switch]$WithAll,
+  [switch]$SkipDownloads,
+  [switch]$Minimal,
   [switch]$CheckOnly
 )
+
+if ($WithAll) {
+  $WithTranscribe = $true
+  $WithCutout = $true
+  $WithAudio = $true
+  $WithGraphics = $true
+  $WithNle = $true
+}
 
 $ErrorActionPreference = "Continue"
 $RepoRoot = Split-Path -Parent (Split-Path -Parent $MyInvocation.MyCommand.Path)
@@ -50,7 +54,7 @@ function Install-WingetPkg($Label, $Id, $CheckCmd, $Fallbacks = @()) {
   }
 }
 
-Write-Host "`n=== Open Video Studio — Windows Installer ===" -ForegroundColor Cyan
+Write-Host "`n=== Open Video Studio v3.3.0 — Windows Installer ===" -ForegroundColor Cyan
 Write-Host "Repo: $RepoRoot"
 if ($CheckOnly) { Write-Host "Mode: CHECK ONLY (no changes will be made)`n" -ForegroundColor Yellow }
 
@@ -59,12 +63,13 @@ if (-not (Get-Command winget -ErrorAction SilentlyContinue)) {
   exit 1
 }
 
-# Step 1: Core CLI binaries
+# Step 1: Core CLI binaries (always lightweight)
 Install-WingetPkg "FFmpeg (full build)" "Gyan.FFmpeg" "ffmpeg"
 Install-WingetPkg "Python 3.12" "Python.Python.3.12" "python"
 Install-WingetPkg "Node.js LTS" "OpenJS.NodeJS.LTS" "node"
 
-if (-not $Minimal) {
+# Optional heavy desktop graphics tools
+if ($WithGraphics -and -not $Minimal) {
   Install-WingetPkg "Blender 3D" "BlenderFoundation.Blender" "blender" @("C:\Program Files\Blender Foundation\Blender 5.3\blender.exe")
   Install-WingetPkg "ImageMagick" "ImageMagick.ImageMagick" "magick"
   Install-WingetPkg "Inkscape" "Inkscape.Inkscape" "inkscape" @("C:\Program Files\Inkscape\bin\inkscape.exe")
@@ -95,21 +100,24 @@ if (Test-Tool "hyperframes") {
   npm install -g hyperframes
 }
 
-# Step 3: Isolated Python venv + dependencies
+# Step 3: Isolated Python venv + modular requirements
 $VenvPy = Join-Path $RepoRoot ".venv\Scripts\python.exe"
 if (-not $CheckOnly) {
   if (-not (Test-Path $VenvPy)) {
     Write-Host "[INST] Creating isolated Python .venv..." -ForegroundColor Cyan
     python -m venv (Join-Path $RepoRoot ".venv")
   }
-  Write-Host "[INST] Installing core Python dependencies..." -ForegroundColor Cyan
+  Write-Host "[INST] Installing core Python dependencies (requirements-core.txt)..." -ForegroundColor Cyan
   & $VenvPy -m pip install --upgrade pip
-  & $VenvPy -m pip install -r (Join-Path $RepoRoot "requirements.txt")
-  if ($WithStems) { & $VenvPy -m pip install "demucs>=4.0.1" }
-  if ($WithVad)   { & $VenvPy -m pip install "silero-vad>=5.1" }
+  & $VenvPy -m pip install -r (Join-Path $RepoRoot "requirements-core.txt")
+  if ($WithTranscribe) { & $VenvPy -m pip install -r (Join-Path $RepoRoot "requirements-transcribe.txt") }
+  if ($WithCutout)     { & $VenvPy -m pip install -r (Join-Path $RepoRoot "requirements-cutout.txt") }
+  if ($WithAudio)      { & $VenvPy -m pip install -r (Join-Path $RepoRoot "requirements-audio.txt") }
+  if ($WithStems)      { & $VenvPy -m pip install "demucs>=4.0.1" }
+  if ($WithVad)        { & $VenvPy -m pip install "silero-vad>=5.1" }
 }
 
-# Step 4: Scaffold clean client-first working folders (NO root 01..07 clutter!)
+# Step 4: Scaffold clean client-first folders (NO root 01..07 clutter!)
 if (-not $CheckOnly) {
   New-Item -ItemType Directory -Force -Path (Join-Path $RepoRoot "clients") | Out-Null
   New-Item -ItemType Directory -Force -Path (Join-Path $RepoRoot "assets\models") | Out-Null
@@ -118,13 +126,15 @@ if (-not $CheckOnly) {
   New-Item -ItemType Directory -Force -Path (Join-Path $RepoRoot "assets\audio\sfx") | Out-Null
   & $VenvPy (Join-Path $RepoRoot "src\agency\brand_kit.py") init template_client --name "Template Client" --preset general_clean
 
-  # Step 5: Auto-fetch CC0 models & HDRIs into assets/
-  $dlArgs = @()
-  if ($Minimal) { $dlArgs += "--minimal" }
-  & $VenvPy (Join-Path $RepoRoot "src\core\download_assets.py") @dlArgs
+  # Step 5: Auto-fetch CC0 models (lightweight by default; HDRIs only with -WithGraphics)
+  if (-not $SkipDownloads) {
+    $dlArgs = @()
+    if (-not $WithGraphics) { $dlArgs += "--minimal" }
+    & $VenvPy (Join-Path $RepoRoot "src\core\download_assets.py") @dlArgs
+  }
 }
 
-# Step 6: Optional device-aware AI quality tools (Real-ESRGAN / RIFE if GPU/Vulkan supports it)
+# Step 6: Optional device-aware AI quality tools
 if ($WithQualityAI -and -not $CheckOnly) {
   & (Join-Path $RepoRoot "install\install_ai_quality.ps1")
 }
@@ -132,4 +142,4 @@ if ($WithQualityAI -and -not $CheckOnly) {
 # Step 7: Doctor verification
 $DocPy = if (Test-Path $VenvPy) { $VenvPy } else { "python" }
 & $DocPy (Join-Path $RepoRoot "src\core\doctor.py") $(if ($CheckOnly) { "--no-write-profile" })
-Write-Host "`nDone! Run 'python ovs.py client init <name>' or double-click Start_Video_Studio.bat." -ForegroundColor Green
+Write-Host "`nDone! Optional extras: -WithTranscribe -WithCutout -WithAudio -WithGraphics -WithNle -WithAll" -ForegroundColor Green

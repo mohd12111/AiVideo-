@@ -86,14 +86,17 @@ def export_otio_file(report: dict, out_otio: Path) -> bool:
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="Export analyzed video_XX folder to .edl and .otio timeline.")
-    parser.add_argument("video_folder", help="Folder name inside 01_raw_uploads/ (e.g., video_01)")
+    parser = argparse.ArgumentParser(description="Export analyzed project folder to .edl and .otio timeline.")
+    parser.add_argument("video_folder", help="Project name, '<client>/<project>', or path to analysis_report.json")
+    parser.add_argument("--client", default="", help="Client slug inside clients/")
     args = parser.parse_args()
 
-    root = Path(__file__).resolve().parents[2]
-    report_path = root / "03_analysis_and_scripts" / args.video_folder / "analysis_report.json"
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "core"))
+    from paths import resolve_analysis_file
+
+    report_path = resolve_analysis_file(args.video_folder, "analysis_report.json", client=args.client or None)
     if not report_path.exists():
-        print(f"ERROR: Run video_pipeline.py {args.video_folder} --analyze-only first (missing {report_path}).", file=sys.stderr)
+        print(f"ERROR: Run 'python ovs.py merge {args.video_folder} --analyze-only' first (missing {report_path}).", file=sys.stderr)
         return 1
 
     report = json.loads(report_path.read_text(encoding="utf-8"))

@@ -1,28 +1,36 @@
-# Installation Guide
+# Installation Guide (v3.3.0)
 
 ## Requirements
-- **OS:** Windows 10/11 (with `winget`), macOS (with Homebrew), or Ubuntu/Debian Linux (`apt`).
-- **Disk:** ~1.5 GB for `-Minimal`, ~4–6 GB for default (with Blender/Inkscape/ImageMagick), ~8 GB with `-WithNle`.
-- **Internet:** Required once during setup to install packages and download CC0 models/HDRIs. Afterward, editing runs **100% offline**.
+- **OS:** Windows 10/11 (`winget`), macOS (Homebrew), or Ubuntu/Debian Linux (`apt`).
+- **Disk:** ~1.0–1.5 GB for lightweight default, ~5–6 GB with `-WithGraphics` (Blender, Inkscape, ImageMagick, 2K HDRIs), ~8 GB with `-WithAll`.
+- **Internet:** Needed once during setup; editing runs **100% offline** afterward.
 
-## Modes
-- **Default:** `.\install\install.ps1` / `install.bat` / `./install/install.sh`
-- **Minimal:** `.\install\install.ps1 -Minimal` / `./install/install.sh --minimal`
-- **Full Editor Desk:** `.\install\install.ps1 -WithNle` / `./install/install.sh --with-nle`
+## Modular Install Modes
+Default install is fast and lightweight (`FFmpeg`, `Python`, `Node`, `HyperFrames`, `requirements-core.txt`, plus lightweight `sh.rnnn` & `face_detection_yunet_2023mar.onnx`).
+
+- **Light Default:** `.\install\install.ps1` / `install.bat` / `./install/install.sh`
+- **Add Whisper Captions:** `-WithTranscribe` / `--with-transcribe` *(or `pip install -r requirements-transcribe.txt`)*
+- **Add Product Cutouts:** `-WithCutout` / `--with-cutout` *(or `pip install -r requirements-cutout.txt`)*
+- **Add Beat-Sync Audio:** `-WithAudio` / `--with-audio` *(or `pip install -r requirements-audio.txt`)*
+- **Add Heavy Graphics (Blender, Inkscape, ImageMagick, `yt-dlp`, 2K HDRIs):** `-WithGraphics` / `--with-graphics`
+- **Add NLE Desk (Kdenlive, Audacity):** `-WithNle` / `--with-nle`
+- **Full Studio Workstation:** `-WithAll` / `--with-all`
+- **Skip Model Downloads:** `-SkipDownloads` / `--skip-downloads`
 - **Check Only (Windows):** `.\install\install.ps1 -CheckOnly`
 
 ## Verifying Your Install
 ```bash
 python ovs.py doctor
 ```
-`doctor.py` writes `profile.local.json` with recommended Whisper model, FFmpeg encoder, and Blender sample counts matched to your hardware.
+`doctor.py` probes your GPU/encoders and writes `profile.local.json`.
 
-## Re-running Model Downloads
+## Re-running Model & HDRI Downloads
 ```bash
-python ovs.py download
+python ovs.py download            # Full CC0 models + 2K studio HDRIs
+python ovs.py download --minimal  # Lightweight RNNoise + YuNet only
 ```
-Downloads:
-- `04_assets_and_elements/models/sh.rnnn` (RNNoise BSD-3-Clause)
-- `04_assets_and_elements/models/face_detection_yunet_2023mar.onnx` (YuNet MIT)
-- `04_assets_and_elements/hdri/studio_small_09_2k.hdr` (Poly Haven CC0)
-- `04_assets_and_elements/hdri/photo_studio_loft_hall_2k.hdr` (Poly Haven CC0)
+Downloads into `assets/`:
+- `assets/models/sh.rnnn` (RNNoise BSD-3-Clause)
+- `assets/models/face_detection_yunet_2023mar.onnx` (YuNet MIT)
+- `assets/hdri/studio_small_09_2k.hdr` (Poly Haven CC0, full mode)
+- `assets/hdri/photo_studio_loft_hall_2k.hdr` (Poly Haven CC0, full mode)

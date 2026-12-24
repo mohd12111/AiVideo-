@@ -27,7 +27,11 @@ def main() -> int:
         return 1
     dst.parent.mkdir(parents=True, exist_ok=True)
 
-    from rembg import remove
+    try:
+        from rembg import remove
+    except ImportError:
+        print("ERROR: Optional package 'rembg' is not installed. Run: pip install -r requirements-cutout.txt", file=sys.stderr)
+        return 1
 
     data = src.read_bytes()
     out = remove(data)

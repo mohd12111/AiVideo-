@@ -175,7 +175,12 @@ def analyze_campaign(campaign_dir: Path, make_cutouts: bool = False, out_json: P
         "cutouts": cutouts,
         "brief": brief,
     }
-    target = out_json or (ROOT / "03_analysis_and_scripts" / campaign_dir.name / "ad_analysis.json")
+    if out_json:
+        target = out_json
+    else:
+        sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "core"))
+        from paths import resolve_project
+        target = resolve_project(str(campaign_dir), must_exist=False).analysis_dir / "ad_analysis.json"
     target.parent.mkdir(parents=True, exist_ok=True)
     target.write_text(json.dumps(analysis, indent=2), encoding="utf-8")
     print(f"AD_ANALYZE_OK: {len(media_assets)} assets, hero={analysis['best_hook_asset']}, accent={accent} -> {target}")
@@ -184,14 +189,16 @@ def analyze_campaign(campaign_dir: Path, make_cutouts: bool = False, out_json: P
 
 def main() -> None:
     ap = argparse.ArgumentParser()
-    ap.add_argument("campaign", help="Folder name inside 01_raw_uploads/ OR full folder path")
+    ap.add_argument("campaign", help="Campaign name, '<client>/<campaign>', or full folder path")
+    ap.add_argument("--client", default="", help="Client slug inside clients/")
     ap.add_argument("--cutouts", action="store_true", help="Generate rembg product cutouts for top 3 images")
     ap.add_argument("--out", default="")
     args = ap.parse_args()
-    p = Path(args.campaign)
-    if not p.exists():
-        p = ROOT / "01_raw_uploads" / args.campaign
-    analyze_campaign(p, args.cutouts, Path(args.out) if args.out else None)
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "core"))
+    from paths import resolve_project
+    proj = resolve_project(args.campaign, client=args.client or None, must_exist=True)
+    out_p = Path(args.out) if args.out else (proj.analysis_dir / "ad_analysis.json")
+    analyze_campaign(proj.raw_dir, args.cutouts, out_p)
 
 
 if __name__ == "__main__":

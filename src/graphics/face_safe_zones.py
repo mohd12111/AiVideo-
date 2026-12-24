@@ -13,8 +13,7 @@ from pathlib import Path
 import cv2
 
 _ROOT = Path(__file__).resolve().parents[2]
-_MODEL_NEW = _ROOT / "assets" / "models" / "face_detection_yunet_2023mar.onnx"
-MODEL_PATH = str(_MODEL_NEW if _MODEL_NEW.exists() else (_ROOT / "04_assets_and_elements" / "models" / "face_detection_yunet_2023mar.onnx"))
+MODEL_PATH = str(_ROOT / "assets" / "models" / "face_detection_yunet_2023mar.onnx")
 
 
 def detect_safe_zones(video_path, out_json, samples=16, model_path=MODEL_PATH):

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """
 Universal Product & Business Video Pipeline
-Works for any product or business (configurable via 04_assets_and_elements/presets/*.json).
+Works for any product or business (configurable via presets/*.json).
 
 Pipeline steps:
   1. Discover raw clips inside 01_raw_uploads/<video_folder>/ sorted naturally (1, 2, 3, ..., 10).
@@ -258,21 +258,44 @@ def detect_scenes(path: Path) -> list[dict[str, float]]:
         return []
 
 
-def choose_target_size(clips: list[dict[str, Any]], aspect: str) -> tuple[int, int]:
-    if aspect in ASPECT_MAP:
-        return ASPECT_MAP[aspect]
+def choose_target_size(clips: list[dict[str, Any]], aspect: str, allow_upscale: bool = False) -> tuple[int, int]:
     first = clips[0]
-    if first["width"] > 0 and first["height"] > 0:
+    sw, sh = int(first["width"] or 0), int(first["height"] or 0)
+    if aspect in ASPECT_MAP:
+        tw, th = ASPECT_MAP[aspect]
+        if not allow_upscale and sw > 0 and sh > 0 and min(sw, sh) < min(tw, th):
+            # Never silently stretch low-res footage up to 1080p/4K (makes soft clips blurrier!)
+            nw, nh = (sw // 2) * 2, (sh // 2) * 2
+            print(f"INFO: Source is {sw}x{sh}; keeping native {nw}x{nh} (pass --allow-upscale to enlarge).")
+            return (nw, nh)
+        return (tw, th)
+    if sw > 0 and sh > 0:
         # Preserve TRUE native resolution (e.g. 4K 2160x3840 stays 4K — never silently downscale!)
-        w = max(2, (int(first["width"]) // 2) * 2)
-        h = max(2, (int(first["height"]) // 2) * 2)
-        return (w, h)
-    return (1920, 1080)
+        return (max(2, (sw // 2) * 2), max(2, (sh // 2) * 2))
+    return (2160, 3840)
 
 
-def build_normalize_filter(width: int, height: int, fps: int, grain: float, stabilize_trf: Path | None, auto_eq: bool) -> str:
+_HAS_ZSCALE: bool | None = None
+
+
+def _has_zscale() -> bool:
+    global _HAS_ZSCALE
+    if _HAS_ZSCALE is None:
+        r = subprocess.run([FFMPEG, "-hide_banner", "-filters"], capture_output=True, text=True)
+        _HAS_ZSCALE = " zscale " in r.stdout
+    return _HAS_ZSCALE
+
+
+def build_normalize_filter(width: int, height: int, fps: int, grain: float, stabilize_trf: Path | None, auto_eq: bool, src_w: int = 0, src_h: int = 0) -> str:
+    if _has_zscale() and src_w > 0 and src_h > 0:
+        ratio = min(width / src_w, height / src_h)
+        fw = max(2, int(round((src_w * ratio) / 2.0)) * 2)
+        fh = max(2, int(round((src_h * ratio) / 2.0)) * 2)
+        scale_flt = f"zscale=w={fw}:h={fh}:filter=spline36:dither=error_diffusion"
+    else:
+        scale_flt = f"scale={width}:{height}:force_original_aspect_ratio=decrease:flags=lanczos"
     filters = [
-        f"zscale=w={width}:h={height}:filter=spline36:dither=error_diffusion" if False else f"scale={width}:{height}:force_original_aspect_ratio=decrease:flags=lanczos",
+        scale_flt,
         f"pad={width}:{height}:(ow-iw)/2:(oh-ih)/2:color=#0F1216",
         f"fps={fps}",
         "setsar=1",
@@ -313,7 +336,7 @@ def normalize_clip(
         run_cmd(detect_cmd)
 
     auto_eq = "flat_low_contrast" in clip.get("visual", {}).get("quality_flags", [])
-    vf = build_normalize_filter(width, height, fps, grain, trf_path, auto_eq)
+    vf = build_normalize_filter(width, height, fps, grain, trf_path, auto_eq, src_w=int(clip.get("width") or 0), src_h=int(clip.get("height") or 0))
 
     cmd = [FFMPEG, "-y", "-hide_banner", "-i", str(src)]
     if clip["has_audio"]:
@@ -399,20 +422,22 @@ def merge_clips(
     run_cmd(cmd)
 
 
-def render_preview(merged_path: Path, preview_path: Path, width: int, height: int, normalize_loudness: bool, target_lufs: float) -> None:
-    scale_factor = min(1.0, 1280.0 / max(width, height))
-    pw = int(round((width * scale_factor) / 2)) * 2
-    ph = int(round((height * scale_factor) / 2)) * 2
+def render_preview(merged_path: Path, preview_path: Path, width: int, height: int, normalize_loudness: bool, target_lufs: float, fast_preview: bool = False) -> None:
+    if fast_preview:
+        scale_factor = min(1.0, 1280.0 / max(width, height))
+        pw = int(round((width * scale_factor) / 2)) * 2
+        ph = int(round((height * scale_factor) / 2)) * 2
+        vf = f"scale={pw}:{ph},format=yuv420p"
+    else:
+        # Keep FULL native / 4K resolution on previews by default — never silently blur to 720p!
+        vf = "format=yuv420p"
 
-    cmd = [FFMPEG, "-y", "-hide_banner", "-i", str(merged_path)]
-    vf = f"scale={pw}:{ph},format=yuv420p"
-    cmd += ["-vf", vf]
+    cmd = [FFMPEG, "-y", "-hide_banner", "-i", str(merged_path), "-vf", vf]
     if normalize_loudness:
         cmd += ["-af", f"loudnorm=I={target_lufs}:TP=-1.5:LRA=11"]
-    # Preserve native full resolution on HQ preview; crisp high-profile CRF 14 encode
     cmd += [
         "-c:v", "libx264", "-profile:v", "high", "-preset", "slow", "-crf", "14",
-        "-c:a", "aac", "-b:a", "192k", "-ar", "48000",
+        "-c:a", "aac", "-b:a", "256k", "-ar", "48000",
         "-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc", "bt709",
         "-movflags", "+faststart",
         str(preview_path),
@@ -455,25 +480,32 @@ def write_summary_md(report: dict[str, Any], out_md: Path) -> None:
 
 def main() -> int:
     parser = argparse.ArgumentParser(description="Universal product & business video analyze/merge/preview pipeline.")
-    parser.add_argument("video_folder", help="Folder name inside 01_raw_uploads/ (e.g., video_01) or full path")
-    parser.add_argument("--preset", help="Preset id from 04_assets_and_elements/presets/ (overrides brief.json)")
-    parser.add_argument("--aspect", choices=["auto", "16:9", "9:16", "1:1", "4:5"], help="Output aspect ratio")
-    parser.add_argument("--fps", type=int, help="Target FPS (default 30)")
+    parser.add_argument("video_folder", help="Project name, '<client>/<project>', or full folder path")
+    parser.add_argument("--client", default="", help="Client slug inside clients/ (auto-inferred if unambiguous)")
+    parser.add_argument("--preset", help="Preset id from presets/ (overrides brief.json)")
+    parser.add_argument("--aspect", choices=["auto", "16:9", "9:16", "1:1", "4:5"], help="Output aspect ratio (default: auto native)")
+    parser.add_argument("--fps", type=int, help="Target FPS (default: preserve primary source clip FPS)")
     parser.add_argument("--transition", choices=["cut", "fade"], help="Transition between merged clips")
     parser.add_argument("--stabilize", action="store_true", help="Enable two-pass vid.stab stabilization")
-    parser.add_argument("--no-grain", action="store_true", help="Disable subtle film grain unification")
+    parser.add_argument("--grain", type=float, default=0.0, help="Optional film grain amount (default: 0.0 crisp)")
+    parser.add_argument("--no-grain", action="store_true", help="Explicitly disable film grain")
+    parser.add_argument("--allow-upscale", action="store_true", help="Allow enlarging sub-target source clips")
+    parser.add_argument("--fast-preview", action="store_true", help="Downscale preview to 1280px max for quick draft checks")
     parser.add_argument("--analyze-only", action="store_true", help="Only analyze clips and generate contact sheets")
     args = parser.parse_args()
 
-    root = Path(__file__).resolve().parents[2]
-    raw_dir = Path(args.video_folder)
-    if not raw_dir.is_absolute():
-        raw_dir = root / "01_raw_uploads" / args.video_folder
-    if not raw_dir.exists() or not raw_dir.is_dir():
-        print(f"ERROR: Upload folder not found: {raw_dir}", file=sys.stderr)
-        return 1
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "core"))
+    from paths import resolve_project
 
-    video_name = raw_dir.name
+    root = Path(__file__).resolve().parents[2]
+    try:
+        proj = resolve_project(args.video_folder, client=args.client or None, must_exist=True)
+    except (FileNotFoundError, ValueError) as exc:
+        print(f"ERROR: {exc}", file=sys.stderr)
+        return 1
+    proj.ensure()
+    raw_dir = proj.raw_dir
+    video_name = proj.project
     clips_paths = sorted(
         [p for p in raw_dir.iterdir() if p.is_file() and p.suffix.lower() in VIDEO_EXTS],
         key=natural_sort_key,
@@ -488,29 +520,27 @@ def main() -> int:
     preset_id = args.preset or brief.get("preset") or "general_clean"
     preset_path = root / "presets" / f"{preset_id}.json"
     if not preset_path.exists():
-        preset_path = root / "04_assets_and_elements" / "presets" / f"{preset_id}.json"
-    if not preset_path.exists():
         print(f"WARNING: Preset '{preset_id}' not found, falling back to 'general_clean'.", file=sys.stderr)
-        preset_path = (root / "presets" / "general_clean.json") if (root / "presets" / "general_clean.json").exists() else (root / "04_assets_and_elements" / "presets" / "general_clean.json")
+        preset_path = root / "presets" / "general_clean.json"
     preset = load_json(preset_path)
 
     aspect = args.aspect or brief.get("aspect_ratio") or "auto"
-    fps = args.fps or int(brief.get("target_fps") or 30)
     transition = args.transition or brief.get("transition") or "cut"
     transition_dur = float(brief.get("transition_duration_sec") or 0.35)
     stabilize = args.stabilize or bool(brief.get("stabilize", False))
     denoise = brief.get("audio_denoise") or "light"
     normalize_loudness = bool(brief.get("normalize_loudness", True))
     target_lufs = float(preset.get("editing", {}).get("target_lufs", -14))
-    grain = 0.0 if args.no_grain or not brief.get("add_subtle_grain", True) else float(preset.get("editing", {}).get("grain_amount", 1.0))
+    want_grain = (not args.no_grain) and (args.grain > 0 or bool(brief.get("add_subtle_grain", False)))
+    grain = float(args.grain if args.grain > 0 else preset.get("editing", {}).get("grain_amount", 0.0)) if want_grain else 0.0
 
-    analysis_dir = root / "03_analysis_and_scripts" / video_name
+    analysis_dir = proj.analysis_dir
     contact_dir = analysis_dir / "contact_sheets"
     work_dir = analysis_dir / "_work"
     analysis_dir.mkdir(parents=True, exist_ok=True)
     work_dir.mkdir(parents=True, exist_ok=True)
 
-    print(f"[{video_name}] Found {len(clips_paths)} clips in order: {[p.name for p in clips_paths]}")
+    print(f"[{proj.client}/{video_name}] Found {len(clips_paths)} clips in order: {[p.name for p in clips_paths]}")
     clips_info: list[dict[str, Any]] = []
     for p in clips_paths:
         print(f"  Analyzing {p.name}...")
@@ -520,8 +550,18 @@ def main() -> int:
         info["scene_cuts"] = detect_scenes(p)
         clips_info.append(info)
 
-    width, height = choose_target_size(clips_info, aspect)
+    # Preserve native FPS of primary clip unless user/brief explicitly overrides it
+    src_fps = int(round(clips_info[0]["fps"])) if clips_info[0]["fps"] > 0 else 30
+    fps = args.fps or int(brief.get("target_fps") or src_fps)
+
+    # Never add grain to already-soft footage
+    if grain > 0 and any("soft_or_blurry" in c.get("visual", {}).get("quality_flags", []) for c in clips_info):
+        print("INFO: Soft footage detected — skipping film grain to keep image clean.")
+        grain = 0.0
+
+    width, height = choose_target_size(clips_info, aspect, allow_upscale=args.allow_upscale)
     report: dict[str, Any] = {
+        "client": proj.client,
         "video_folder": video_name,
         "preset": {"id": preset["id"], "name": preset["name"]},
         "target_width": width,
@@ -543,15 +583,15 @@ def main() -> int:
             norm_paths.append(norm_out)
             durations.append(c["duration_sec"])
 
-        merged_out = root / "02_merged_rough_cuts" / f"{video_name}_merged.mp4"
+        merged_out = proj.merged_video
         merged_out.parent.mkdir(parents=True, exist_ok=True)
         print(f"  Merging {len(norm_paths)} clips ({transition}) -> {merged_out.name}...")
         merge_clips(norm_paths, durations, merged_out, transition, transition_dur, work_dir)
 
-        preview_out = root / "06_previews" / f"{video_name}_preview.mp4"
+        preview_out = proj.preview_video
         preview_out.parent.mkdir(parents=True, exist_ok=True)
-        print(f"  Rendering preview -> {preview_out.name}...")
-        render_preview(merged_out, preview_out, width, height, normalize_loudness, target_lufs)
+        print(f"  Rendering {'fast 720p' if args.fast_preview else 'full-res'} preview -> {preview_out.name}...")
+        render_preview(merged_out, preview_out, width, height, normalize_loudness, target_lufs, fast_preview=args.fast_preview)
 
         report["merged_output"] = str(merged_out)
         report["preview_output"] = str(preview_out)

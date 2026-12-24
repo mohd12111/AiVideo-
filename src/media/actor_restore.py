@@ -34,9 +34,7 @@ import cv2
 import numpy as np
 
 ROOT = Path(__file__).resolve().parents[2]
-_YUNET_NEW = ROOT / "assets" / "models" / "face_detection_yunet_2023mar.onnx"
-_YUNET_OLD = ROOT / "04_assets_and_elements" / "models" / "face_detection_yunet_2023mar.onnx"
-YUNET_MODEL = _YUNET_NEW if _YUNET_NEW.exists() else _YUNET_OLD
+YUNET_MODEL = ROOT / "assets" / "models" / "face_detection_yunet_2023mar.onnx"
 
 RES_LADDER = {
     "native": None,

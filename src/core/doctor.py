@@ -116,15 +116,11 @@ def _check_python_pkgs() -> dict[str, bool]:
 
 
 def _check_models() -> dict[str, bool]:
-    def _pick(rel_a: str, rel_b: str) -> Path:
-        pa = ROOT / "assets" / rel_a
-        return pa if pa.exists() else (ROOT / "04_assets_and_elements" / rel_b)
-
     files = {
-        "rnnoise_sh.rnnn": _pick("models/sh.rnnn", "models/sh.rnnn"),
-        "yunet_face.onnx": _pick("models/face_detection_yunet_2023mar.onnx", "models/face_detection_yunet_2023mar.onnx"),
-        "hdri_studio_small_09": _pick("hdri/studio_small_09_2k.hdr", "hdri/studio_small_09_2k.hdr"),
-        "hdri_photo_studio_loft": _pick("hdri/photo_studio_loft_hall_2k.hdr", "hdri/photo_studio_loft_hall_2k.hdr"),
+        "rnnoise_sh.rnnn": ROOT / "assets" / "models" / "sh.rnnn",
+        "yunet_face.onnx": ROOT / "assets" / "models" / "face_detection_yunet_2023mar.onnx",
+        "hdri_studio_small_09": ROOT / "assets" / "hdri" / "studio_small_09_2k.hdr",
+        "hdri_photo_studio_loft": ROOT / "assets" / "hdri" / "photo_studio_loft_hall_2k.hdr",
     }
     return {k: (p.exists() and p.stat().st_size > 10_000) for k, p in files.items()}
 

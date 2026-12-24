@@ -1,56 +1,61 @@
-# Open Video Studio v3.2
+# Open Video Studio v3.3.0
 
-**Paid-Client Agency Video Editor, Movie-Level Finishing Engine & Universal Business Ads Studio** — one command installs every free, offline tool you need, with **zero paid APIs and zero AI tokens**.
+**Clarity-First 4K Video Editor, Paid-Client Agency Suite & Universal Business Ads Studio** — 100% local, zero paid APIs, zero AI tokens.
 
-Works identically in **PowerShell, Windows CMD, VS Code, Antigravity, Cursor, Git Bash, macOS, and Linux** — or double-click with no terminal at all.
+Works identically in **PowerShell, Windows CMD, VS Code, Antigravity, Cursor, Git Bash, macOS, and Linux** — or double-click `Start_Video_Studio.bat` / `./start_studio.sh` with no terminal at all.
 
-## One-Command Install
+## One-Command Modular Install
+The default install is **lightweight & fast** (`FFmpeg`, `Python`, `Node`, `HyperFrames`, `requirements-core.txt`, lightweight speech/face models). Add optional heavy tools only when you need them:
 
 | Platform | Command |
 | --- | --- |
-| **Windows (PowerShell / CMD / Double-click)** | `.\install.bat` *(or `.\install\install.ps1`)* |
-| **macOS / Linux / Git Bash** | `chmod +x install/install.sh start_studio.sh && ./install/install.sh` |
+| **Windows (Light Default)** | `.\install.bat` *(or `.\install\install.ps1`)* |
+| **macOS / Linux (Light Default)** | `chmod +x install/install.sh start_studio.sh && ./install/install.sh` |
 
-Optional flags: `-Minimal` / `--minimal`, `-WithNle` / `--with-nle` (+ Kdenlive & Audacity), `-WithStems` / `--with-stems` (+ `demucs`), `-WithVad` / `--with-vad` (+ `silero-vad`), `-WithQualityAI` / `--with-quality-ai` (device-aware `Real-ESRGAN` / `RIFE` check & install), `-CheckOnly` (Windows audit).
+**Optional feature flags:** `-WithTranscribe` (`--with-transcribe`), `-WithCutout` (`--with-cutout`), `-WithAudio` (`--with-audio`), `-WithGraphics` (`--with-graphics`: Blender/ImageMagick/Inkscape/`yt-dlp`/2K HDRIs), `-WithNle` (`--with-nle`: Kdenlive/Audacity), `-WithQualityAI` (`--with-quality-ai`), `-WithAll` (`--with-all`), `-SkipDownloads` (`--skip-downloads`), `-CheckOnly` (Windows audit).
 
-## What's Inside (38 Unified Commands via `python ovs.py`)
-
-### 1. Movie-Level Post-Production
-- **Color Science:** Shot-to-shot LAB matching (`color-match`), 35mm optical halation & Pro-Mist bloom with tunable LUT strength (`film-look`), Waveform/Vectorscope/RGB Parade proofs (`scopes`), **8 original `.cube` LUTs** (`neutral_film_balance`, `warm_commercial`, `cool_industrial`, `high_contrast_doc`, `golden_product`, `teal_orange_cinema`, `bleach_bypass`, `kodak_warm_print`).
-- **Sound & Motion:** 4-stem cinema audio bus (`cinema-mix`: dialogue, room tone, ducked score, stereo/reverb foley; `-14` / `-16` / `-24 LUFS` targets), optical-flow speed ramps (`speed-ramp`), physical whip/iris/luma transitions (`transition`), **2.5D text-behind-subject parallax** (`parallax`).
-- **Story & Theatrical Templates:** 4 `presets/story_arcs/` + 9 HyperFrames templates (`assets/templates/general|cinema|ads`).
-- **720p → 4K / 8K & 24p → 60p / 120p Mastering (`export-master`, `audit-source`, `actor-restore`, `vmaf`):** Pre-edit source & face-sharpness gate (`audit-source`), face-masked zoom-safe actor restoration (`actor-restore`, `natural_cpu` + optional AI fallback), auto-detected hardware encoding (`NVENC`, `VideoToolbox`, `QSV`, `AMF`) or studio CPU `libx264` / `libx265 10-bit` / `libsvtav1` / `ProRes 422 HQ` / `DNxHR` with objective **VMAF/SSIM/PSNR** scoring.
-- **Automated Broadcast QA Gate:** `qa` scans for loudness/clipping, frozen frames, caption CPS reading speed & specs → outputs `QA_REPORT.md`.
-
-### 2. Universal Business Converting Ads Engine
-Drop **mixed photos, videos, logo & `ad_brief.json`** into `01_raw_uploads/my_campaign/` (works even with **photos only**!):
-```bash
-python ovs.py ad-analyze my_campaign --cutouts
-python ovs.py ad-make my_campaign --blueprint product_showcase_offer --formats 9:16,1:1,16:9 --variants 2
+## Canonical Workspace Layout (`clients/`)
+Every CLI tool and the Web Studio share **`src/core/paths.py`** — zero legacy root `01..07` clutter:
+```text
+clients/<client>/
+  01_raw_uploads/<project>/        # Drop raw videos, photos & brief/ad_brief here
+  assets/logos/                    # Client logos & brand B-roll
+  02_auto_workspace/               # Auto-created merged cuts, analysis, scenes & previews
+  03_final_deliveries/<project>/   # Final 4K masters, covers & Delivery ZIP
 ```
-- Auto-extracts brand colors from your logo/photos, scores every asset for sharpness & exposure, picks the sharpest hero shot for the `0–2 s` hook, builds **A/B hook variants** in **3 formats (`9:16`, `1:1`, `16:9`)** + grounded **`ad_copy.txt`** (zero fabricated claims!).
-- **5 direct-response blueprints:** `product_showcase_offer`, `hook_problem_solution_cta`, `social_proof_trust_ad`, `b2b_authority_explainer`, `local_walkthrough_promo`.
 
-### 3. Paid-Client Agency Suite (`v3.0` — Strictly Private & Gitignored)
-- **Multi-Client Brand Kits (`client`):** Saved logos, hex colors, LUTs, loudness & CTA per client in gitignored `clients/`.
-- **Fast `720p` Edit Proxies (`proxy`):** Hardware-accelerated editing proxies for heavy 4K shoots.
-- **Protected Approval Drafts (`draft-review`):** Subtle `"DRAFT — APPROVAL COPY"` watermark + burned-in timecode (`HH:MM:SS:FF`).
-- **Revision Tracker (`revisions`):** Timecoded feedback checklist (`v1 → v2 → FINAL`).
-- **Safe-Zone Proofs & Auto-Thumbnails (`safezone`, `thumbnail`):** Reels/Shorts/TikTok UI danger overlay + sharpest-frame `16:9` & `9:16` covers.
-- **One-Command Delivery Pack ZIP (`deliver`):** Master MP4 + thumbnails + safe-zone proof + scopes + QA report + license manifest + handover summary in one ZIP!
+## What's Inside (39 Unified Commands via `python ovs.py`)
 
-### 4. Quick Commands
+### 1. Clarity-First 4K Film & Post-Production
+- **Find & Stop Softness:** `trace-quality` compares raw → merged → final (resolution, bitrate, FPS, Laplacian sharpness + zoomed Before/After PNG), `audit-source` catches weak clips before editing, `local_polish.py` adds gentle adjustable CAS clarity (`--clarity 0.14`, `--preview-sec 3 --compare`), and `qa` prints sharpness retention % + `BEFORE_AFTER_CLARITY.png` in `QA_REPORT.md`.
+- **Native / 4K Default Protection:** Never silently downscales previews to `720p`, preserves source FPS, defaults film grain to `0`, and refuses to silently upscale low-res clips (`--allow-upscale` opt-in).
+- **Zoom-Safe Actor Restoration (`actor-restore`):** OpenCV YuNet face-masked luma sharpening + chroma de-block + CRF 10 mezzanine + optional CUDA/Vulkan AI check (`install_face_restore.{ps1,sh}`).
+- **Color, Sound & Motion:** `color-match`, `film-look` (8 original `.cube` LUTs), `scopes`, `cinema-mix` (4-stem bus, `-14/-16/-24 LUFS`), `speed-ramp`, `transition`, `parallax`, `export-master` (HW-probed 720p–8K, ProRes 422 HQ, HEVC/AV1 10-bit), `vmaf`.
+
+### 2. Strict Zero-Fabricated-Claims Ads Engine
 ```bash
-python ovs.py doctor                                       # Check tools, GPU auto-profile & filters
-python ovs.py download                                     # Fetch CC0 models & 2K HDRIs
-python ovs.py edit video_01 --preset industrial_mechanical # Full resumable film/reel pipeline
-python ovs.py studio                                       # Launch local Web Studio v2
-python ovs.py test                                         # Full compile + synthetic + ad smoke test
-python ovs.py hygiene                                      # Privacy, binary & path-leak scan
+python ovs.py ad-analyze my_campaign --client acme_cafe --cutouts
+python ovs.py ad-make my_campaign --client acme_cafe --preview-copy
+python ovs.py ad-make my_campaign --client acme_cafe --blueprint product_showcase_offer --formats 9:16-4k,1:1-4k,16:9-4k
+```
+- Refuses to invent headlines, benefits, offers, proof, or CTAs when `ad_brief.json` is incomplete (`--allow-placeholders` marks drafts explicitly).
+
+### 3. Paid-Client Agency Suite & Safe Web Studio (`v3.3.0`)
+- Multi-client brand kits (`client`), fast `720p` edit proxies (`proxy`), watermarked drafts (`draft-review`), timecoded revisions (`revisions`), safe-zone proofs (`safezone`), thumbnails (`thumbnail`), license manifest (`license-manifest`), one-command Delivery ZIP (`deliver`).
+- **Web Studio (`python ovs.py studio`):** Canonical `clients/` picker, 4K master defaults, clarity control, Ad Copy Preview button, streaming **2 GB** uploads (extension allowlist + path-traversal safety), and active-job lock (`HTTP 409`).
+
+### Quick Commands
+```bash
+python ovs.py doctor                                                # Tools, GPU & assets check
+python ovs.py trace-quality --raw raw.mp4 --final out.mp4 --compare q.png
+python ovs.py edit promo_01 --client acme_cafe --clarity 0.14       # Full resumable 4K pipeline
+python ovs.py studio                                                # Local Web Studio UI
+python ovs.py hygiene                                               # Git-backed privacy & leak scan
+python ovs.py test                                                  # Automated smoke test
 ```
 
 ## Documentation
-- [Installation Guide](docs/INSTALL.md) · [Agency Workflow](docs/AGENCY_WORKFLOW.md) · [Quality 4K/60p Guide](docs/QUALITY_GUIDE.md) · [Presets, LUTs & Blueprints](docs/PRESETS.md) · [Hardware Guide](docs/HARDWARE_GUIDE.md) · [Troubleshooting](docs/TROUBLESHOOTING.md) · [Agent Guide](AGENTS.md)
+- [Folder Guide](docs/FOLDER_GUIDE.md) · [Installation Guide](docs/INSTALL.md) · [Quality 4K & Clarity Guide](docs/QUALITY_GUIDE.md) · [Agency Workflow](docs/AGENCY_WORKFLOW.md) · [Presets, LUTs & Blueprints](docs/PRESETS.md) · [Hardware Guide](docs/HARDWARE_GUIDE.md) · [Troubleshooting](docs/TROUBLESHOOTING.md) · [Agent Guide](AGENTS.md)
 
 ## License
 MIT — see [LICENSE](LICENSE). External open-source tools and CC0 assets remain under their own licenses.

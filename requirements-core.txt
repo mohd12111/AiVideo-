@@ -1,0 +1,9 @@
+# Lightweight core dependencies (fast install, CPU-friendly on Windows, macOS, Linux)
+numpy>=1.26
+pillow>=10.0
+opencv-python>=4.9
+scipy>=1.11
+scenedetect>=0.6.4
+auto-editor>=24.0
+rich>=13.7
+jsonschema>=4.21
