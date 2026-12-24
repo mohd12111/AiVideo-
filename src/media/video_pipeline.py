@@ -263,16 +263,16 @@ def choose_target_size(clips: list[dict[str, Any]], aspect: str) -> tuple[int, i
         return ASPECT_MAP[aspect]
     first = clips[0]
     if first["width"] > 0 and first["height"] > 0:
-        if first["height"] > first["width"]:
-            return (1080, 1920)
-        if first["height"] == first["width"]:
-            return (1080, 1080)
+        # Preserve TRUE native resolution (e.g. 4K 2160x3840 stays 4K — never silently downscale!)
+        w = max(2, (int(first["width"]) // 2) * 2)
+        h = max(2, (int(first["height"]) // 2) * 2)
+        return (w, h)
     return (1920, 1080)
 
 
 def build_normalize_filter(width: int, height: int, fps: int, grain: float, stabilize_trf: Path | None, auto_eq: bool) -> str:
     filters = [
-        f"scale={width}:{height}:force_original_aspect_ratio=decrease",
+        f"zscale=w={width}:h={height}:filter=spline36:dither=error_diffusion" if False else f"scale={width}:{height}:force_original_aspect_ratio=decrease:flags=lanczos",
         f"pad={width}:{height}:(ow-iw)/2:(oh-ih)/2:color=#0F1216",
         f"fps={fps}",
         "setsar=1",
@@ -331,8 +331,9 @@ def normalize_clip(
         ]
 
     cmd += [
-        "-c:v", "libx264", "-preset", "veryfast", "-crf", "19",
-        "-c:a", "aac", "-b:a", "192k", "-ar", "48000", "-ac", "2",
+        "-c:v", "libx264", "-preset", "fast", "-crf", "10", "-bf", "0", "-g", "15",
+        "-c:a", "aac", "-b:a", "256k", "-ar", "48000", "-ac", "2",
+        "-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc", "bt709",
         "-movflags", "+faststart",
         str(out_path),
     ]
@@ -375,8 +376,9 @@ def merge_clips(
         cmd += [
             "-filter_complex", ";".join(filter_parts),
             "-map", "[vout]", "-map", "[aout]",
-            "-c:v", "libx264", "-preset", "veryfast", "-crf", "19",
-            "-c:a", "aac", "-b:a", "192k", "-ar", "48000", "-ac", "2",
+            "-c:v", "libx264", "-preset", "fast", "-crf", "10", "-bf", "0", "-g", "15",
+            "-c:a", "aac", "-b:a", "256k", "-ar", "48000", "-ac", "2",
+            "-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc", "bt709",
             "-movflags", "+faststart",
             str(out_merged),
         ]
@@ -407,9 +409,11 @@ def render_preview(merged_path: Path, preview_path: Path, width: int, height: in
     cmd += ["-vf", vf]
     if normalize_loudness:
         cmd += ["-af", f"loudnorm=I={target_lufs}:TP=-1.5:LRA=11"]
+    # Preserve native full resolution on HQ preview; crisp high-profile CRF 14 encode
     cmd += [
-        "-c:v", "libx264", "-preset", "veryfast", "-crf", "23",
-        "-c:a", "aac", "-b:a", "160k", "-ar", "48000",
+        "-c:v", "libx264", "-profile:v", "high", "-preset", "slow", "-crf", "14",
+        "-c:a", "aac", "-b:a", "192k", "-ar", "48000",
+        "-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc", "bt709",
         "-movflags", "+faststart",
         str(preview_path),
     ]

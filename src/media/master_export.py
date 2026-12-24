@@ -30,15 +30,15 @@ RES_LADDER = {
 }
 
 BITRATE_MBPS = {
-    # (30p_mbps, 60p_mbps)
-    "720p":  (5, 8),
-    "1080p": (12, 18),
-    "1440p": (24, 35),
-    "2k":    (24, 35),
-    "4k":    (45, 68),
-    "2160p": (45, 68),
-    "8k":    (110, 160),
-    "4320p": (110, 160),
+    # (30p_mbps, 60p_mbps) — high-quality studio floors
+    "720p":  (8, 12),
+    "1080p": (18, 26),
+    "1440p": (32, 48),
+    "2k":    (32, 48),
+    "4k":    (55, 82),
+    "2160p": (55, 82),
+    "8k":    (130, 190),
+    "4320p": (130, 190),
 }
 
 
@@ -72,11 +72,11 @@ def _pick_auto_encoder() -> tuple[str, list[str], str]:
     ]:
         if _encoder_works(enc):
             return enc, args, ".mp4"
-    return "libx264", ["-c:v", "libx264", "-profile:v", "high", "-preset", "slow", "-crf", "16", "-pix_fmt", "yuv420p"], ".mp4"
+    return "libx264", ["-c:v", "libx264", "-profile:v", "high", "-preset", "slow", "-crf", "14", "-pix_fmt", "yuv420p"], ".mp4"
 
 
 def _encoder_args(profile: str, res_key: str, fps: int) -> tuple[str, list[str], str]:
-    b30, b60 = BITRATE_MBPS.get(res_key, (12, 18))
+    b30, b60 = BITRATE_MBPS.get(res_key, (18, 26))
     tgt_mbps = b60 if fps >= 50 else b30
 
     if profile == "auto":
@@ -84,17 +84,17 @@ def _encoder_args(profile: str, res_key: str, fps: int) -> tuple[str, list[str],
     if profile == "draft_qsv":
         if _encoder_works("h264_qsv"):
             return "h264_qsv", ["-c:v", "h264_qsv", "-b:v", f"{tgt_mbps}M", "-pix_fmt", "nv12"], ".mp4"
-        return "libx264", ["-c:v", "libx264", "-preset", "veryfast", "-crf", "21", "-pix_fmt", "yuv420p"], ".mp4"
+        return "libx264", ["-c:v", "libx264", "-preset", "veryfast", "-crf", "20", "-pix_fmt", "yuv420p"], ".mp4"
     if profile == "social_h264":
-        return "libx264", ["-c:v", "libx264", "-profile:v", "high", "-preset", "slow", "-crf", "16", "-pix_fmt", "yuv420p"], ".mp4"
+        return "libx264", ["-c:v", "libx264", "-profile:v", "high", "-preset", "slow", "-crf", "14", "-pix_fmt", "yuv420p"], ".mp4"
     if profile == "master_hevc10":
         if _encoder_works("hevc_nvenc"):
-            return "hevc_nvenc", ["-c:v", "hevc_nvenc", "-preset", "p6", "-cq", "19", "-pix_fmt", "p010le"], ".mp4"
-        return "libx265", ["-c:v", "libx265", "-preset", "medium", "-crf", "17", "-pix_fmt", "yuv420p10le", "-tag:v", "hvc1"], ".mp4"
+            return "hevc_nvenc", ["-c:v", "hevc_nvenc", "-preset", "p6", "-cq", "17", "-pix_fmt", "p010le"], ".mp4"
+        return "libx265", ["-c:v", "libx265", "-preset", "medium", "-crf", "15", "-pix_fmt", "yuv420p10le", "-tag:v", "hvc1"], ".mp4"
     if profile == "av1_compact":
         if _encoder_works("av1_nvenc"):
-            return "av1_nvenc", ["-c:v", "av1_nvenc", "-preset", "p5", "-cq", "24", "-pix_fmt", "p010le"], ".mp4"
-        return "libsvtav1", ["-c:v", "libsvtav1", "-preset", "6", "-crf", "24", "-pix_fmt", "yuv420p10le"], ".mp4"
+            return "av1_nvenc", ["-c:v", "av1_nvenc", "-preset", "p5", "-cq", "20", "-pix_fmt", "p010le"], ".mp4"
+        return "libsvtav1", ["-c:v", "libsvtav1", "-preset", "5", "-crf", "20", "-pix_fmt", "yuv420p10le"], ".mp4"
     if profile == "cinema_prores":
         return "prores_ks", ["-c:v", "prores_ks", "-profile:v", "3", "-pix_fmt", "yuv422p10le"], ".mov"
     if profile == "broadcast_dnxhr":
@@ -110,8 +110,8 @@ def export_master(
     profile: str = "social_h264",
     interp_mode: str = "fast",
     denoise: bool = False,
-    deband: bool = True,
-    sharpen: float = 0.20,
+    deband: bool = False,
+    sharpen: float = 0.18,
 ) -> dict:
     sw, sh, sfps = _probe_video(src)
     res_key = res.lower()
@@ -177,12 +177,12 @@ def main() -> None:
     ap.add_argument("--profile", default="auto", choices=["auto", "draft_qsv", "social_h264", "master_hevc10", "av1_compact", "cinema_prores", "broadcast_dnxhr"])
     ap.add_argument("--interp-mode", default="fast", choices=["fast", "optical_flow"])
     ap.add_argument("--denoise", action="store_true")
-    ap.add_argument("--no-deband", action="store_true")
-    ap.add_argument("--sharpen", type=float, default=0.20)
+    ap.add_argument("--deband", action="store_true", help="Opt-in debanding only if dark gradients band (OFF by default for max crispness)")
+    ap.add_argument("--sharpen", type=float, default=0.18)
     args = ap.parse_args()
     export_master(
         Path(args.input), Path(args.out), args.res, args.fps, args.profile,
-        args.interp_mode, args.denoise, not args.no_deband, args.sharpen,
+        args.interp_mode, args.denoise, args.deband, args.sharpen,
     )
 
 

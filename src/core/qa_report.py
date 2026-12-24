@@ -68,7 +68,29 @@ def check_srt_cps(srt_path: Path | None, max_cps: float = 21.0) -> list[str]:
         return []
 
 
-def run_qa(video: Path, out_dir: Path, target_lufs: float = -14.0, srt: Path | None = None) -> dict:
+def _median_sharpness(video: Path, samples: int = 6) -> float | None:
+    try:
+        import cv2
+        import numpy as np
+        cap = cv2.VideoCapture(str(video))
+        if not cap.isOpened():
+            return None
+        total = max(1, int(cap.get(cv2.CAP_PROP_FRAME_COUNT)))
+        step = max(1, total // max(1, samples))
+        vals = []
+        for idx in range(0, total, step):
+            cap.set(cv2.CAP_PROP_POS_FRAMES, idx)
+            ok, frame = cap.read()
+            if not ok:
+                continue
+            vals.append(float(cv2.Laplacian(cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY), cv2.CV_64F).var()))
+        cap.release()
+        return round(float(np.median(vals)), 1) if vals else None
+    except Exception:
+        return None
+
+
+def run_qa(video: Path, out_dir: Path, target_lufs: float = -14.0, srt: Path | None = None, ref: Path | None = None) -> dict:
     out_dir.mkdir(parents=True, exist_ok=True)
     info = probe_media(video)
     vstream = next((s for s in info.get("streams", []) if s.get("codec_type") == "video"), {})
@@ -78,8 +100,13 @@ def run_qa(video: Path, out_dir: Path, target_lufs: float = -14.0, srt: Path | N
     loud = check_loudness(video) if astream else {"integrated_lufs": None, "lra_lu": None, "true_peak_dbfs": None}
     freezes = check_freezes(video)
     cps_warns = check_srt_cps(srt)
+    sharp_out = _median_sharpness(video)
+    sharp_ref = _median_sharpness(ref) if (ref and ref.exists()) else None
+    sharp_retention = round(100.0 * sharp_out / max(1e-3, sharp_ref), 1) if (sharp_out and sharp_ref) else None
 
     issues: list[str] = []
+    if sharp_retention is not None and sharp_retention < 85.0:
+        issues.append(f"Sharpness drop detected: {sharp_retention}% of source ({sharp_out} vs {sharp_ref}) — check upscale/CRF/blur filters!")
     if loud["true_peak_dbfs"] is not None and loud["true_peak_dbfs"] > -0.8:
         issues.append(f"Audio true peak hot: {loud['true_peak_dbfs']} dBFS (target <= -1.0 dBFS)")
     if loud["integrated_lufs"] is not None and abs(loud["integrated_lufs"] - target_lufs) > 2.5:
@@ -99,6 +126,8 @@ def run_qa(video: Path, out_dir: Path, target_lufs: float = -14.0, srt: Path | N
         "audio_codec": astream.get("codec_name", "none"),
         "loudness": loud,
         "freezes_sec": [float(x) for x in freezes],
+        "sharpness_laplacian": sharp_out,
+        "sharpness_retention_pct": sharp_retention,
         "caption_cps_warnings": cps_warns,
         "status": "PASS" if not issues else "WARN",
         "issues": issues,
@@ -126,8 +155,9 @@ def main() -> None:
     ap.add_argument("--out-dir", required=True)
     ap.add_argument("--target-lufs", type=float, default=-14.0)
     ap.add_argument("--srt", default="")
+    ap.add_argument("--ref", default="", help="Optional raw source video to measure sharpness retention pct")
     args = ap.parse_args()
-    run_qa(Path(args.video), Path(args.out_dir), args.target_lufs, Path(args.srt) if args.srt else None)
+    run_qa(Path(args.video), Path(args.out_dir), args.target_lufs, Path(args.srt) if args.srt else None, Path(args.ref) if args.ref else None)
 
 
 if __name__ == "__main__":

@@ -19,7 +19,8 @@ Film & Movie Pipeline:
   python ovs.py transition --a a.mp4 --b b.mp4 --type whip_left --out joined.mp4
   python ovs.py cinema-mix --voice v.wav --music m.mp3 --duration 30 --target cinema --out out.wav
   python ovs.py parallax --bg bg.jpg --fg cut.png --title "PRECISION" --out scene.html
-  python ovs.py qa --video final.mp4 --out-dir 03_analysis_and_scripts/qa
+  python ovs.py audit-source input.mp4 [--target-res 4k --target-fps 60]
+  python ovs.py qa --video final.mp4 --out-dir qa [--ref source.mp4]
 
 Universal Business Ads Engine:
   python ovs.py ad-analyze <campaign> [--cutouts]
@@ -52,8 +53,9 @@ COMMANDS: dict[str, Path] = {
     "doctor":        SRC / "core" / "doctor.py",
     "download":      SRC / "core" / "download_assets.py",
     "edit":          SRC / "core" / "auto_edit.py",
-    "qa":            SRC / "core" / "qa_report.py",
-    "vmaf":          SRC / "core" / "quality_score.py",
+    "qa":               SRC / "core" / "qa_report.py",
+    "audit-source":     SRC / "core" / "source_audit.py",
+    "vmaf":             SRC / "core" / "quality_score.py",
     "studio":        SRC / "studio" / "studio_app.py",
     "test":          ROOT / "tests" / "smoke_test.py",
     "hygiene":       ROOT / "tests" / "check_repo_hygiene.py",

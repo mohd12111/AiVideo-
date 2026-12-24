@@ -26,9 +26,11 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from ad_analyzer import analyze_campaign  # noqa: E402
 
 FORMATS = {
-    "9:16": (1080, 1920),
-    "1:1":  (1080, 1080),
-    "16:9": (1920, 1080),
+    "9:16":    (1080, 1920),
+    "1:1":     (1080, 1080),
+    "16:9":    (1920, 1080),
+    "9:16-4k": (2160, 3840),
+    "16:9-4k": (3840, 2160),
 }
 FPS = 30
 
@@ -98,7 +100,8 @@ def _render_segment(asset: dict, seg_dur: float, w: int, h: int, text_top: str, 
         "ffmpeg", "-y", "-hide_banner", "-loglevel", "error",
         *in_args, "-vf", ",".join(filters),
         "-an", "-t", f"{seg_dur:.2f}",
-        "-c:v", "libx264", "-preset", "fast", "-crf", "17", "-movflags", "+faststart", str(out_mp4),
+        "-c:v", "libx264", "-preset", "fast", "-crf", "10", "-bf", "0", "-g", "15",
+        "-movflags", "+faststart", str(out_mp4),
     ], check=True)
 
 
@@ -125,7 +128,8 @@ def _render_cta_card(business: str, offer: str, cta: str, trust: str, accent_hex
         "ffmpeg", "-y", "-hide_banner", "-loglevel", "error",
         "-f", "lavfi", "-i", f"color=c=0x0d1117:s={w}x{h}:r={FPS}:d={dur:.2f}",
         "-vf", ",".join(vf_parts) + ",format=yuv420p",
-        "-c:v", "libx264", "-preset", "fast", "-crf", "17", "-movflags", "+faststart", str(out_mp4),
+        "-c:v", "libx264", "-preset", "fast", "-crf", "10", "-bf", "0", "-g", "15",
+        "-movflags", "+faststart", str(out_mp4),
     ], check=True)
 
 
@@ -191,12 +195,11 @@ def build_ads(campaign_dir: Path, blueprint_id: str, formats: list[str], variant
                 cmd = ["ffmpeg", "-y", "-hide_banner", "-loglevel", "error", "-f", "concat", "-safe", "0", "-i", str(list_txt)]
                 if music_path and music_path.exists():
                     cmd += ["-stream_loop", "-1", "-i", str(music_path),
-                            "-vf", "noise=alls=3:allf=t+u",
                             "-af", f"atrim=0:{total_dur:.2f},afade=t=in:st=0:d=0.4,afade=t=out:st={max(0.4,total_dur-1.0):.2f}:d=1.0,loudnorm=I=-14:TP=-1.2:LRA=6",
-                            "-map", "0:v", "-map", "1:a", "-c:a", "aac", "-b:a", "192k", "-ar", "48000"]
+                            "-map", "0:v", "-map", "1:a", "-c:a", "aac", "-b:a", "256k", "-ar", "48000"]
                 else:
-                    cmd += ["-vf", "noise=alls=3:allf=t+u", "-an"]
-                cmd += ["-c:v", "libx264", "-profile:v", "high", "-preset", "fast", "-crf", "16", "-pix_fmt", "yuv420p", "-movflags", "+faststart", str(out_mp4)]
+                    cmd += ["-an"]
+                cmd += ["-c:v", "libx264", "-profile:v", "high", "-preset", "slow", "-crf", "14", "-pix_fmt", "yuv420p", "-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc", "bt709", "-movflags", "+faststart", str(out_mp4)]
                 subprocess.run(cmd, check=True)
                 exported.append(str(out_mp4))
                 print(f"AD_EXPORT_OK: {out_mp4.name} ({out_mp4.stat().st_size:,} bytes)")

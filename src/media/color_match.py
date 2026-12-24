@@ -56,8 +56,10 @@ def match_color(ref_video: Path, src_video: Path, out_video: Path, strength: flo
     subprocess.run([
         "ffmpeg", "-y", "-hide_banner", "-loglevel", "error",
         "-i", str(src_video), "-vf", vf,
-        "-c:v", "libx264", "-preset", "fast", "-crf", "16",
-        "-pix_fmt", "yuv420p", "-c:a", "copy", "-movflags", "+faststart", str(out_video),
+        "-c:v", "libx264", "-preset", "fast", "-crf", "10", "-bf", "0", "-g", "15",
+        "-pix_fmt", "yuv420p", "-c:a", "copy",
+        "-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc", "bt709",
+        "-movflags", "+faststart", str(out_video),
     ], check=True)
     stats = {
         "ref": str(ref_video), "src": str(src_video), "out": str(out_video),

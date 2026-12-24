@@ -93,8 +93,10 @@ def apply_film_look(
         "-i", str(src),
         "-filter_complex", ";".join(steps),
         "-map", "[vout]", "-map", "0:a?",
-        "-c:v", "libx264", "-profile:v", "high", "-preset", "fast", "-crf", "16",
-        "-pix_fmt", "yuv420p", "-c:a", "copy", "-movflags", "+faststart", str(out),
+        "-c:v", "libx264", "-profile:v", "high", "-preset", "slow", "-crf", "14",
+        "-pix_fmt", "yuv420p", "-c:a", "copy",
+        "-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc", "bt709",
+        "-movflags", "+faststart", str(out),
     ]
     subprocess.run(cmd, check=True)
     print(f"FILM_LOOK_OK: {out} ({out.stat().st_size:,} bytes)")
@@ -106,9 +108,9 @@ def main() -> None:
     ap.add_argument("--out", required=True)
     ap.add_argument("--lut", default=str(ROOT / "assets" / "luts" / "neutral_film_balance.cube"))
     ap.add_argument("--lut-strength", type=float, default=0.75)
-    ap.add_argument("--halation", type=float, default=0.18)
-    ap.add_argument("--bloom", type=float, default=0.12)
-    ap.add_argument("--grain", type=int, default=4)
+    ap.add_argument("--halation", type=float, default=0.0, help="Opt-in warm film halation (0.0 keeps crisp sharp edges)")
+    ap.add_argument("--bloom", type=float, default=0.0, help="Opt-in Pro-Mist bloom (0.0 keeps crisp sharp edges)")
+    ap.add_argument("--grain", type=int, default=0, help="Opt-in 35mm grain (0 keeps digital sharpness)")
     ap.add_argument("--matte", default="none", choices=["none", "2.00:1", "2.39:1"])
     ap.add_argument("--no-vignette", action="store_true")
     args = ap.parse_args()

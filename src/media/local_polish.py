@@ -49,7 +49,7 @@ def main() -> int:
     parser.add_argument("--lut", help="Optional custom .cube LUT (defaults to neutral_film_balance.cube)")
     parser.add_argument("--stabilize", action="store_true", help="Run two-pass vid.stab stabilization")
     parser.add_argument("--no-rnnoise", action="store_true", help="Use mild afftdn instead of RNNoise")
-    parser.add_argument("--grain", type=int, default=2, help="Subtle grain strength 0..6 (default: 2)")
+    parser.add_argument("--grain", type=int, default=0, help="Optional subtle film grain 0..6 (default: 0 for crisp zero-blur output)")
     args = parser.parse_args()
 
     root = Path(__file__).resolve().parents[2]
@@ -95,8 +95,9 @@ def main() -> int:
             ffmpeg, "-y", "-hide_banner", "-i", str(src),
             "-vf", ",".join(vf_parts),
             "-af", ",".join(af_parts),
-            "-c:v", "libx264", "-preset", "medium", "-crf", "18",
-            "-c:a", "aac", "-b:a", "192k", "-ar", "48000", "-ac", "2",
+            "-c:v", "libx264", "-profile:v", "high", "-preset", "slow", "-crf", "14",
+            "-c:a", "aac", "-b:a", "256k", "-ar", "48000", "-ac", "2",
+            "-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc", "bt709",
             "-movflags", "+faststart",
             str(dst),
         ],
