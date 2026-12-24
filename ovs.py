@@ -39,16 +39,18 @@ SRC = ROOT / "src"
 
 COMMANDS: dict[str, Path] = {
     # Core & QA
-    "doctor":      SRC / "core" / "doctor.py",
-    "download":    SRC / "core" / "download_assets.py",
-    "edit":        SRC / "core" / "auto_edit.py",
-    "qa":          SRC / "core" / "qa_report.py",
-    "studio":      SRC / "studio" / "studio_app.py",
-    "test":        ROOT / "tests" / "smoke_test.py",
-    "hygiene":     ROOT / "tests" / "check_repo_hygiene.py",
-    # Media & Movie Color/Motion
-    "merge":       SRC / "media" / "video_pipeline.py",
-    "color-match": SRC / "media" / "color_match.py",
+    "doctor":        SRC / "core" / "doctor.py",
+    "download":      SRC / "core" / "download_assets.py",
+    "edit":          SRC / "core" / "auto_edit.py",
+    "qa":            SRC / "core" / "qa_report.py",
+    "vmaf":          SRC / "core" / "quality_score.py",
+    "studio":        SRC / "studio" / "studio_app.py",
+    "test":          ROOT / "tests" / "smoke_test.py",
+    "hygiene":       ROOT / "tests" / "check_repo_hygiene.py",
+    # Media & Movie Color/Motion/Mastering
+    "merge":         SRC / "media" / "video_pipeline.py",
+    "export-master": SRC / "media" / "master_export.py",
+    "color-match":   SRC / "media" / "color_match.py",
     "film-look":   SRC / "media" / "film_emulation.py",
     "scopes":      SRC / "media" / "scopes_qc.py",
     "speed-ramp":  SRC / "media" / "speed_ramp.py",

@@ -54,6 +54,9 @@
         <div><label>Aspect Ratio</label><select id="aspect"><option>9:16</option><option>16:9</option><option>1:1</option></select></div>
         <div><label>Cinema 3D LUT</label><select id="lut"></select></div>
         <div><label>35mm Halation Strength</label><input id="halation" type="number" step="0.05" min="0" max="0.4" value="0.18" /></div>
+        <div><label>Export Resolution</label><select id="resolution"><option value="720p">720p (Fast/Web)</option><option value="1080p" selected>1080p (Full HD)</option><option value="1440p">1440p (2K YT)</option><option value="4k">4K (2160p Master)</option></select></div>
+        <div><label>Frame Rate</label><select id="fps"><option value="24">24p (Cinema)</option><option value="30" selected>30p (Standard)</option><option value="60">60p (Ultra-Smooth)</option></select></div>
+        <div><label>Quality Profile</label><select id="qprof"><option value="auto" selected>Auto (Best HW Encoder)</option><option value="draft_qsv">Draft Fast (QSV)</option><option value="social_h264">Social H.264 (CRF 16)</option><option value="master_hevc10">Master HEVC 10-bit</option><option value="av1_compact">AV1 10-bit Compact</option><option value="cinema_prores">Cinema ProRes 422 HQ</option></select></div>
       </div>
       <label style="margin-top:12px;"><input id="filmLook" type="checkbox" checked style="width:auto;margin-right:8px;" /> Apply 35mm Film Look + Automated QA Report</label>
       <button class="btn" onclick="runFilm()">Run Cinema Pipeline</button>
@@ -118,7 +121,8 @@
     async function runFilm() {
       const folder = document.getElementById('folder').value.trim() || 'video_01';
       await fetch('/api/run-film', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({
-        folder, preset: preset.value, aspect: aspect.value, lut: lut.value, halation: +halation.value, film_look: filmLook.checked
+        folder, preset: preset.value, aspect: aspect.value, lut: lut.value, halation: +halation.value, film_look: filmLook.checked,
+        resolution: resolution.value, fps: +fps.value, quality_profile: qprof.value
       })});
       startPoll(folder);
     }

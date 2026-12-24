@@ -97,9 +97,18 @@ def run_film_job(folder: str, opts: dict[str, Any]) -> None:
                     "--lut", str(lut), "--halation", str(opts.get("halation", 0.18)),
                 ])
                 if cinema_out.exists():
+                    target_res = opts.get("resolution", "1080p")
+                    target_fps = str(int(opts.get("fps", 30)))
+                    target_prof = opts.get("quality_profile", "auto")
+                    master_out = PREVIEWS / f"{folder}_{target_res}_{target_fps}p_{target_prof}.mp4"
+                    _run_subprocess(folder, [
+                        py, str(SRC / "media" / "master_export.py"),
+                        "--input", str(cinema_out), "--out", str(master_out),
+                        "--res", target_res, "--fps", target_fps, "--profile", target_prof,
+                    ])
                     _run_subprocess(folder, [
                         py, str(SRC / "core" / "qa_report.py"),
-                        "--video", str(cinema_out),
+                        "--video", str(master_out if master_out.exists() else cinema_out),
                         "--out-dir", str(ANALYSIS / folder / "qa"),
                     ])
         with JOBS_LOCK:

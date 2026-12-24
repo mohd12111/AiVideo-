@@ -21,6 +21,7 @@ param(
   [switch]$WithNle,
   [switch]$WithStems,
   [switch]$WithVad,
+  [switch]$WithQualityAI,
   [switch]$CheckOnly
 )
 
@@ -134,7 +135,12 @@ if (-not $CheckOnly) {
   & $VenvPy (Join-Path $RepoRoot "src\core\download_assets.py") @dlArgs
 }
 
-# Step 6: Doctor verification
+# Step 6: Optional device-aware AI quality tools (Real-ESRGAN / RIFE if GPU/Vulkan supports it)
+if ($WithQualityAI -and -not $CheckOnly) {
+  & (Join-Path $RepoRoot "install\install_ai_quality.ps1")
+}
+
+# Step 7: Doctor verification
 $DocPy = if (Test-Path $VenvPy) { $VenvPy } else { "python" }
 & $DocPy (Join-Path $RepoRoot "src\core\doctor.py") $(if ($CheckOnly) { "--no-write-profile" })
 Write-Host "`nDone! Drop clips into 01_raw_uploads\video_01\ and double-click Start_Video_Studio.bat." -ForegroundColor Green

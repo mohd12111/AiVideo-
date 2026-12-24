@@ -79,12 +79,26 @@ def _detect_gpu() -> dict[str, object]:
         except Exception:
             pass
     tier = "pro_gpu" if has_nvidia else "balanced_cpu"
+    hw_encoders: list[str] = []
+    if _have_cmd("ffmpeg"):
+        for enc in ["h264_nvenc", "hevc_nvenc", "av1_nvenc", "h264_qsv", "hevc_qsv", "h264_amf", "hevc_amf", "h264_videotoolbox", "hevc_videotoolbox"]:
+            try:
+                rc = subprocess.run(
+                    ["ffmpeg", "-y", "-hide_banner", "-loglevel", "error", "-f", "lavfi", "-i", "testsrc=size=320x180:rate=30:duration=0.2", "-c:v", enc, "-f", "null", "-"],
+                    capture_output=True, timeout=8,
+                ).returncode
+                if rc == 0:
+                    hw_encoders.append(enc)
+            except Exception:
+                pass
+    best_enc = hw_encoders[0] if hw_encoders else "libx264"
     return {
         "name": gpu_name,
         "has_nvidia_cuda": has_nvidia,
+        "working_hw_encoders": hw_encoders,
         "profile": tier,
         "whisper_model": "medium" if has_nvidia else "small",
-        "ffmpeg_encoder": "h264_nvenc" if has_nvidia else "libx264",
+        "ffmpeg_encoder": best_enc,
         "blender_samples": 48 if has_nvidia else 14,
     }
 

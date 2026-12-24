@@ -6,6 +6,7 @@ MINIMAL=0
 WITH_NLE=0
 WITH_STEMS=0
 WITH_VAD=0
+WITH_QUALITY_AI=0
 
 for arg in "$@"; do
   case "$arg" in
@@ -13,6 +14,7 @@ for arg in "$@"; do
     --with-nle) WITH_NLE=1 ;;
     --with-stems) WITH_STEMS=1 ;;
     --with-vad) WITH_VAD=1 ;;
+    --with-quality-ai) WITH_QUALITY_AI=1 ;;
     *) echo "Unknown flag: $arg" && exit 1 ;;
   esac
 done
@@ -61,5 +63,8 @@ mkdir -p "$REPO_ROOT"/01_raw_uploads/video_01 \
 DL_FLAG=""
 [[ "$MINIMAL" -eq 1 ]] && DL_FLAG="--minimal"
 "$REPO_ROOT/.venv/bin/python" "$REPO_ROOT/src/core/download_assets.py" $DL_FLAG
+if [[ "$WITH_QUALITY_AI" -eq 1 ]]; then
+  bash "$REPO_ROOT/install/install_ai_quality.sh"
+fi
 "$REPO_ROOT/.venv/bin/python" "$REPO_ROOT/src/core/doctor.py"
 echo "Done! Launch Web Studio via ./start_studio.sh"
