@@ -1,0 +1,96 @@
+{
+  "id": "industrial_mechanical",
+  "name": "Industrial & Mechanical (e.g., Bearings, Motors, Tools, Parts)",
+  "description": "Precision engineering preset for hardware, bearings, valves, CNC, automotive parts, and manufacturing videos.",
+  "color_tokens": {
+    "background": "#0F141B",
+    "surface": "#1A222D",
+    "text_primary": "#E8EEF5",
+    "text_secondary": "#94A3B8",
+    "steel": "#8B99AA",
+    "highlight_metal": "#E8EEF5",
+    "brass_accent": "#D9A441",
+    "seal_graphite": "#2A333D",
+    "lubricant_cyan": "#22D3EE",
+    "load_radial": "#F97316",
+    "load_axial": "#06B6D4",
+    "friction_heat": "#EF4444"
+  },
+  "typography": {
+    "display": "Space Grotesk",
+    "data": "JetBrains Mono"
+  },
+  "elements": [
+    "exploded_part_layers",
+    "anchored_leader_callout",
+    "cutaway_mask_wipe",
+    "exploded_axis_guide",
+    "force_load_vectors",
+    "cad_dimension_redline",
+    "part_code_decode_strip",
+    "comparison_split_panel",
+    "thermal_friction_cue"
+  ],
+  "example_parts_library": {
+    "bearing": [
+      "outer_ring",
+      "inner_ring",
+      "rolling_elements",
+      "cage_retainer",
+      "seals_shields",
+      "lubricant_film",
+      "shaft_housing_context"
+    ],
+    "motor": [
+      "stator",
+      "rotor",
+      "shaft",
+      "end_bells",
+      "cooling_fan",
+      "bearings",
+      "terminal_box"
+    ],
+    "valve": [
+      "body",
+      "stem",
+      "seat",
+      "disc_or_ball",
+      "packing",
+      "actuator"
+    ]
+  },
+  "editing": {
+    "target_lufs": -14,
+    "preserve_room_tone": true,
+    "max_pause_seconds": 0.7,
+    "grain_amount": 1.5,
+    "sfx_level_db": -22,
+    "motion_curve": "cubic-bezier(0.22, 1, 0.36, 1)",
+    "graphics_budget_percent": 35
+  },
+  "audio_design": {
+    "music_bed": "04_assets_and_elements/audio/music/hazy_after_hours.mp3",
+    "music_volume_under_voice": 0.2,
+    "music_tail_boost": 1.65,
+    "sfx_pack": "mechanical_foley",
+    "sfx_dir": "04_assets_and_elements/audio/sfx",
+    "mixer_script": "scripts/sfx_mixer.py"
+  },
+  "look_and_motion": {
+    "caption_style": "kinetic_dual_weight_editorial",
+    "transition_style": "iris_and_whip",
+    "hdri_lighting": "04_assets_and_elements/hdri/studio_small_09_2k.hdr",
+    "grain_strength": 0.08,
+    "use_real_broll_first": true,
+    "forbid_static_frame_freeze": true,
+    "lut_file": "assets/luts/cool_industrial.cube",
+    "grain_method": "ffmpeg_noise_master_pass",
+    "scripts": {
+      "captions": "scripts/captions_builder.py",
+      "face_safe_zones": "scripts/face_safe_zones.py",
+      "beat_sync": "scripts/beat_sync.py",
+      "cutout": "scripts/local_cutout.py",
+      "auto_cut": "python -m auto_editor"
+    }
+  }
+}

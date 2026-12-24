@@ -1,0 +1,15 @@
+# Core zero-token editing dependencies (CPU-friendly on Windows, macOS, Linux)
+numpy>=1.26
+pillow>=10.0
+opencv-python>=4.9
+scipy>=1.11
+scenedetect>=0.6.4
+auto-editor>=24.0
+faster-whisper>=1.0
+rembg>=2.0.50
+onnxruntime>=1.17
+librosa>=0.10.2
+soundfile>=0.12.1
+pysubs2>=1.7
+rich>=13.7
+jsonschema>=4.21

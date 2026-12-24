@@ -1,0 +1,58 @@
+{
+  "id": "food_beverage",
+  "name": "Food, Beverage & Hospitality",
+  "description": "Warm, appetizing editorial preset for restaurants, packaged foods, cafes, bakeries, and recipes.",
+  "color_tokens": {
+    "background": "#1B1714",
+    "surface": "#28211C",
+    "text_primary": "#FAF3E8",
+    "text_secondary": "#CBBBA6",
+    "accent": "#D97706",
+    "accent_secondary": "#84A98C"
+  },
+  "typography": {
+    "display": "DM Sans",
+    "data": "IBM Plex Mono"
+  },
+  "elements": [
+    "dish_name_lower_third",
+    "ingredient_callout",
+    "quick_step_marker",
+    "origin_or_note_tag",
+    "menu_location_endcard"
+  ],
+  "editing": {
+    "target_lufs": -14,
+    "preserve_room_tone": true,
+    "max_pause_seconds": 0.65,
+    "grain_amount": 1.5,
+    "sfx_level_db": -20,
+    "motion_curve": "cubic-bezier(0.22, 1, 0.36, 1)",
+    "graphics_budget_percent": 20
+  },
+  "audio_design": {
+    "music_bed": "04_assets_and_elements/audio/music/curiosity_doc.mp3",
+    "music_volume_under_voice": 0.2,
+    "music_tail_boost": 1.65,
+    "sfx_pack": "organic_foley",
+    "sfx_dir": "04_assets_and_elements/audio/sfx",
+    "mixer_script": "scripts/sfx_mixer.py"
+  },
+  "look_and_motion": {
+    "caption_style": "kinetic_dual_weight_editorial",
+    "transition_style": "warm_dissolve",
+    "hdri_lighting": "04_assets_and_elements/hdri/photo_studio_loft_hall_2k.hdr",
+    "grain_strength": 0.08,
+    "use_real_broll_first": true,
+    "forbid_static_frame_freeze": true,
+    "lut_file": "assets/luts/warm_commercial.cube",
+    "grain_method": "ffmpeg_noise_master_pass",
+    "scripts": {
+      "captions": "scripts/captions_builder.py",
+      "face_safe_zones": "scripts/face_safe_zones.py",
+      "beat_sync": "scripts/beat_sync.py",
+      "cutout": "scripts/local_cutout.py",
+      "auto_cut": "python -m auto_editor"
+    }
+  }
+}

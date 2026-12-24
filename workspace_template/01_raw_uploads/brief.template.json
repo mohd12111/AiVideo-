@@ -1,0 +1,35 @@
+{
+  "video_title": "Replace with video title",
+  "business_or_product": "e.g., 6205-2RS Ball Bearing | Espresso Machine | 2BHK Apartment | SaaS App",
+  "preset": "general_clean",
+  "available_presets": [
+    "general_clean",
+    "industrial_mechanical",
+    "ecommerce_product",
+    "food_beverage",
+    "real_estate_local",
+    "software_saas"
+  ],
+  "aspect_ratio": "16:9",
+  "target_fps": 30,
+  "transition": "cut",
+  "transition_duration_sec": 0.35,
+  "stabilize": false,
+  "audio_denoise": "light",
+  "normalize_loudness": true,
+  "add_subtle_grain": true,
+  "brand": {
+    "name": "",
+    "primary_color": "",
+    "logo_file": "logo.png"
+  },
+  "callouts": [
+    {
+      "time_sec": 2.0,
+      "duration_sec": 2.5,
+      "label": "Example Part / Feature",
+      "detail": "Short clear explanation"
+    }
+  ],
+  "notes": "Optional plain-English direction (audience, what to emphasize, what to hide or trim)."
+}

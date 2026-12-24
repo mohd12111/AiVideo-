@@ -1,0 +1,33 @@
+<template>
+  <style>
+    #root { position: absolute; inset: 0; overflow: hidden; background: #0d1117; }
+    .end-bg { position: absolute; inset: 0; background: radial-gradient(circle at 50% 42%, rgba(44,58,78,0.48) 0%, #0d1117 72%); }
+    .stack {
+      position: absolute; top: 520px; left: 100px; right: 100px;
+      display: flex; flex-direction: column; align-items: center; gap: 40px; text-align: center;
+    }
+    .brand { font-family: "Inter", sans-serif; font-weight: 900; font-size: 72px; letter-spacing: -0.03em; color: #f8fafc; }
+    .rule { width: 220px; height: 2px; background: rgba(217,164,65,0.45); }
+    .tagline { font-family: "Inter", sans-serif; font-size: 30px; font-weight: 600; letter-spacing: 0.16em; color: #cbd5e1; text-transform: uppercase; }
+    .cta { font-family: "Inter", sans-serif; font-size: 32px; font-weight: 700; letter-spacing: 0.14em; color: #f5c96a; text-transform: uppercase; }
+  </style>
+  <div id="root" data-composition-id="endcard-template" data-width="1080" data-height="1920">
+    <div class="end-bg"></div>
+    <div id="ec-all" class="stack">
+      <div id="ec-b" class="brand" data-var-text="brandName">Your Brand</div>
+      <div id="ec-r" class="rule"></div>
+      <div id="ec-t" class="tagline" data-var-text="tagline">Product Story · Episode 01</div>
+      <div id="ec-c" class="cta" data-var-text="ctaText">Follow For Episode 02</div>
+    </div>
+  </div>
+  <script>
+    const tl = gsap.timeline({ paused: true });
+    tl.fromTo("#ec-b", { opacity: 0, y: 14 }, { opacity: 1, y: 0, duration: 0.45, ease: "power4.out" }, 0.05);
+    tl.fromTo("#ec-r", { scaleX: 0 }, { scaleX: 1, duration: 0.38, ease: "power3.out" }, 0.25);
+    tl.fromTo("#ec-t", { opacity: 0 }, { opacity: 1, duration: 0.36, ease: "power2.out" }, 0.48);
+    tl.fromTo("#ec-c", { opacity: 0, y: 10 }, { opacity: 1, y: 0, duration: 0.38, ease: "power4.out" }, 0.85);
+    tl.to("#ec-all", { opacity: 0, duration: 0.36, ease: "power2.inOut" }, 3.4);
+    window.__timelines = window.__timelines || {};
+    window.__timelines["endcard-template"] = tl;
+  </script>
+</template>

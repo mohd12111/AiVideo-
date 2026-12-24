@@ -1,0 +1,59 @@
+{
+  "id": "software_saas",
+  "name": "Software, Apps & B2B Services",
+  "description": "Crisp interface-focused preset for SaaS demos, digital tools, tutorials, and service explainers.",
+  "color_tokens": {
+    "background": "#0B0F19",
+    "surface": "#141B2D",
+    "text_primary": "#F1F5F9",
+    "text_secondary": "#94A3B8",
+    "accent": "#38BDF8",
+    "accent_secondary": "#10B981"
+  },
+  "typography": {
+    "display": "Inter",
+    "data": "JetBrains Mono"
+  },
+  "elements": [
+    "step_chapter_header",
+    "focus_highlight_box",
+    "cursor_callout",
+    "metric_or_outcome_card",
+    "workflow_connector_diagram",
+    "cta_endcard"
+  ],
+  "editing": {
+    "target_lufs": -14,
+    "preserve_room_tone": true,
+    "max_pause_seconds": 0.6,
+    "grain_amount": 0.0,
+    "sfx_level_db": -24,
+    "motion_curve": "cubic-bezier(0.22, 1, 0.36, 1)",
+    "graphics_budget_percent": 40
+  },
+  "audio_design": {
+    "music_bed": "04_assets_and_elements/audio/music/hazy_after_hours.mp3",
+    "music_volume_under_voice": 0.2,
+    "music_tail_boost": 1.65,
+    "sfx_pack": "tech_ui_ticks",
+    "sfx_dir": "04_assets_and_elements/audio/sfx",
+    "mixer_script": "scripts/sfx_mixer.py"
+  },
+  "look_and_motion": {
+    "caption_style": "kinetic_dual_weight_editorial",
+    "transition_style": "zoom_whip",
+    "hdri_lighting": "04_assets_and_elements/hdri/studio_small_09_2k.hdr",
+    "grain_strength": 0.08,
+    "use_real_broll_first": true,
+    "forbid_static_frame_freeze": true,
+    "lut_file": "assets/luts/high_contrast_doc.cube",
+    "grain_method": "ffmpeg_noise_master_pass",
+    "scripts": {
+      "captions": "scripts/captions_builder.py",
+      "face_safe_zones": "scripts/face_safe_zones.py",
+      "beat_sync": "scripts/beat_sync.py",
+      "cutout": "scripts/local_cutout.py",
+      "auto_cut": "python -m auto_editor"
+    }
+  }
+}

@@ -1,0 +1,7 @@
+# Optional power-user tools (install via install.ps1 -WithStems / -WithVad)
+# Audio source separation (vocal vs. music/noise):
+# demucs>=4.0.1
+# Neural voice activity detection (ultra-clean pause cutting):
+# silero-vad>=5.1
+# Testing:
+pytest>=8.0

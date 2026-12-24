@@ -1,0 +1,27 @@
+<template>
+  <style>
+    #root { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
+    .tx-dark { position: absolute; inset: 0; background: #0c0f14; opacity: 0; }
+    .tx-flash { position: absolute; inset: 0; background: linear-gradient(125deg, #fff8eb 0%, #e8eef5 50%, #ffffff 100%); opacity: 0; mix-blend-mode: screen; }
+    .tx-wipe { position: absolute; top: 0; bottom: 0; left: 0; width: 1080px; background: linear-gradient(90deg, transparent 0%, rgba(12,15,20,0.92) 28%, rgba(12,15,20,0.98) 72%, transparent 100%); opacity: 0; }
+    .tx-vignette { position: absolute; inset: 0; background: radial-gradient(ellipse at 50% 50%, transparent 58%, rgba(8,11,16,0.42) 100%); }
+  </style>
+  <div id="root" data-composition-id="transitions-fx" data-width="1080" data-height="1920">
+    <div class="tx-vignette"></div>
+    <div id="tx-d" class="tx-dark"></div>
+    <div id="tx-f" class="tx-flash"></div>
+    <div id="tx-w" class="tx-wipe"></div>
+  </div>
+  <script>
+    const tl = gsap.timeline({ paused: true });
+    // Customize transition timestamps to match your timeline cuts:
+    tl.fromTo("#tx-w", { opacity: 0, x: -1080 }, { opacity: 0.90, x: 0, duration: 0.13, ease: "power3.in" }, 5.0);
+    tl.to("#tx-w", { opacity: 0, x: 1080, duration: 0.17, ease: "power3.out" }, 5.13);
+    tl.fromTo("#tx-d", { opacity: 0 }, { opacity: 0.88, duration: 0.14, ease: "power2.in" }, 9.5);
+    tl.to("#tx-d", { opacity: 0, duration: 0.24, ease: "power2.out" }, 9.64);
+    tl.fromTo("#tx-f", { opacity: 0 }, { opacity: 0.26, duration: 0.08, ease: "power2.in" }, 14.0);
+    tl.to("#tx-f", { opacity: 0, duration: 0.22, ease: "power2.out" }, 14.08);
+    window.__timelines = window.__timelines || {};
+    window.__timelines["transitions-fx"] = tl;
+  </script>
+</template>

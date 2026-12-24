@@ -1,0 +1,251 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Local Video Studio — Zero-Token Pipeline</title>
+  <style>
+    :root {
+      --bg: #0c0f14;
+      --surface: #151a22;
+      --surface-2: #1c232e;
+      --border: rgba(255,255,255,0.10);
+      --text: #f1f5f9;
+      --muted: #94a3b8;
+      --accent: #e5a03b;
+      --ok: #22c55e;
+      --err: #ef4444;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: Inter, system-ui, -apple-system, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      min-height: 100vh;
+      padding: 28px;
+    }
+    .wrap { max-width: 1120px; margin: 0 auto; display: grid; gap: 20px; }
+    header { display: flex; justify-content: space-between; align-items: baseline; border-bottom: 1px solid var(--border); padding-bottom: 16px; }
+    header h1 { font-size: 22px; font-weight: 700; letter-spacing: -0.02em; }
+    header span { font-size: 13px; color: var(--muted); }
+    .grid { display: grid; grid-template-columns: 380px 1fr; gap: 20px; align-items: start; }
+    @media (max-width: 860px) { .grid { grid-template-columns: 1fr; } }
+    .card { background: var(--surface); border: 1px solid var(--border); border-radius: 14px; padding: 20px; display: grid; gap: 16px; }
+    .label { font-size: 12px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.08em; color: var(--muted); margin-bottom: 6px; }
+    select, input[type="text"] {
+      width: 100%; background: var(--surface-2); color: var(--text);
+      border: 1px solid var(--border); border-radius: 8px; padding: 10px 12px; font-size: 14px;
+    }
+    .row { display: flex; gap: 8px; }
+    .btn {
+      background: var(--surface-2); color: var(--text); border: 1px solid var(--border);
+      border-radius: 8px; padding: 10px 14px; font-size: 14px; font-weight: 600; cursor: pointer;
+    }
+    .btn:hover { border-color: rgba(255,255,255,0.28); }
+    .btn-primary { background: var(--accent); color: #0b0e12; border: none; width: 100%; padding: 12px; font-size: 15px; }
+    .btn-primary:hover { filter: brightness(1.06); }
+    .btn-primary:disabled { opacity: 0.5; cursor: not-allowed; }
+    .drop {
+      border: 1.5px dashed rgba(255,255,255,0.22); border-radius: 10px;
+      padding: 20px; text-align: center; font-size: 14px; color: var(--muted); cursor: pointer;
+    }
+    .drop.over { border-color: var(--accent); color: var(--text); background: rgba(229,160,59,0.08); }
+    .chips { display: flex; flex-wrap: wrap; gap: 6px; }
+    .chip { background: var(--surface-2); border: 1px solid var(--border); border-radius: 6px; padding: 5px 10px; font-size: 12px; font-family: ui-monospace, monospace; }
+    .checks { display: grid; gap: 8px; font-size: 13px; color: var(--text); }
+    .checks label { display: flex; align-items: center; gap: 8px; cursor: pointer; }
+    .log {
+      background: #090b0f; border: 1px solid var(--border); border-radius: 8px;
+      padding: 12px; font-family: ui-monospace, monospace; font-size: 12px;
+      color: #cbd5e1; max-height: 180px; overflow-y: auto; white-space: pre-wrap;
+    }
+    video { width: 100%; max-height: 560px; border-radius: 10px; background: #000; }
+    a.dl { color: var(--accent); text-decoration: none; font-size: 13px; font-weight: 600; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <header>
+      <h1>Local Video Studio</h1>
+      <span>100% offline · 0 AI tokens · works for any product or business</span>
+    </header>
+
+    <div class="grid">
+      <div class="card">
+        <div>
+          <div class="label">1. Video Folder</div>
+          <div class="row">
+            <select id="folderSel"></select>
+            <button class="btn" id="newFolderBtn">+ New</button>
+          </div>
+        </div>
+
+        <div>
+          <div class="label">2. Upload Clips (1.mp4, 2.mp4, 3.mp4…)</div>
+          <div class="drop" id="dropZone">Drop raw video files here or click to select</div>
+          <input type="file" id="fileInput" multiple accept="video/*" hidden />
+          <div class="chips" id="clipsList" style="margin-top:10px;"></div>
+        </div>
+
+        <div>
+          <div class="label">3. Product / Business Preset</div>
+          <select id="presetSel"></select>
+        </div>
+
+        <div class="row">
+          <div style="flex:1;">
+            <div class="label">Aspect Ratio</div>
+            <select id="aspectSel">
+              <option value="auto">Auto (match clip 1)</option>
+              <option value="9:16">9:16 Vertical (Reels / Shorts)</option>
+              <option value="16:9">16:9 Landscape (YouTube)</option>
+              <option value="1:1">1:1 Square</option>
+            </select>
+          </div>
+          <div style="flex:1;">
+            <div class="label">Merge Transition</div>
+            <select id="transSel">
+              <option value="cut">Clean Cut</option>
+              <option value="fade">Soft Crossfade</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="checks">
+          <label><input type="checkbox" id="optPolish" checked /> Human-grade polish (RNNoise + Film LUT + Grain + -14 LUFS)</label>
+          <label><input type="checkbox" id="optTranscribe" checked /> Offline frameless captions (faster-whisper)</label>
+          <label><input type="checkbox" id="optStab" /> Camera stabilization (vid.stab)</label>
+        </div>
+
+        <button class="btn btn-primary" id="runBtn">Analyze, Merge &amp; Build Preview</button>
+      </div>
+
+      <div class="card">
+        <div class="label">Preview &amp; Export</div>
+        <div id="previewEmpty" style="color:var(--muted);font-size:14px;">Select a folder, upload clips, and click run to generate a preview and editable .edl timeline.</div>
+        <video id="previewPlayer" controls hidden></video>
+        <div id="linksBar" class="row" style="justify-content:space-between;"></div>
+        <div>
+          <div class="label">Pipeline Log</div>
+          <div class="log" id="logBox">Ready.</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const folderSel = document.getElementById('folderSel');
+    const presetSel = document.getElementById('presetSel');
+    const clipsList = document.getElementById('clipsList');
+    const dropZone = document.getElementById('dropZone');
+    const fileInput = document.getElementById('fileInput');
+    const runBtn = document.getElementById('runBtn');
+    const logBox = document.getElementById('logBox');
+    const player = document.getElementById('previewPlayer');
+    const previewEmpty = document.getElementById('previewEmpty');
+    const linksBar = document.getElementById('linksBar');
+
+    let state = { presets: [], folders: [], jobs: {} };
+
+    async function refresh() {
+      const res = await fetch('/api/state');
+      state = await res.json();
+      const prevFolder = folderSel.value;
+      folderSel.innerHTML = state.folders.map(f => `<option value="${f.name}">${f.name} (${f.clips.length} clips)</option>`).join('');
+      if (prevFolder && state.folders.some(f => f.name === prevFolder)) folderSel.value = prevFolder;
+      if (!presetSel.options.length) {
+        presetSel.innerHTML = state.presets.map(p => `<option value="${p.id}">${p.name}</option>`).join('');
+      }
+      renderFolderDetails();
+    }
+
+    function renderFolderDetails() {
+      const name = folderSel.value;
+      const f = state.folders.find(x => x.name === name);
+      if (!f) return;
+      clipsList.innerHTML = f.clips.length ? f.clips.map(c => `<span class="chip">${c}</span>`).join('') : '<span style="color:var(--muted);font-size:12px;">No clips yet</span>';
+      const job = state.jobs[name];
+      if (job) {
+        logBox.textContent = job.logs.join('\n');
+        runBtn.disabled = job.status === 'running';
+        runBtn.textContent = job.status === 'running' ? 'Processing locally…' : 'Analyze, Merge & Build Preview';
+      } else {
+        logBox.textContent = 'Ready.';
+        runBtn.disabled = false;
+        runBtn.textContent = 'Analyze, Merge & Build Preview';
+      }
+      if (f.preview) {
+        previewEmpty.hidden = true;
+        player.hidden = false;
+        const src = `/media/preview/${encodeURIComponent(f.preview)}?t=${Date.now()}`;
+        if (!player.dataset.file || player.dataset.file !== f.preview) {
+          player.src = src;
+          player.dataset.file = f.preview;
+        }
+        let html = `<a class="dl" href="/media/preview/${encodeURIComponent(f.preview)}" download>Download Preview MP4</a>`;
+        if (f.has_edl) {
+          html += `<a class="dl" href="/media/edl/${encodeURIComponent(name)}/${encodeURIComponent(name + '.edl')}" download>Download Editable .EDL (Resolve / Kdenlive)</a>`;
+        }
+        linksBar.innerHTML = html;
+      } else {
+        previewEmpty.hidden = false;
+        player.hidden = true;
+        linksBar.innerHTML = '';
+      }
+    }
+
+    async function uploadFiles(files) {
+      const folder = folderSel.value;
+      if (!folder || !files.length) return;
+      for (const file of files) {
+        logBox.textContent = `Uploading ${file.name}…`;
+        await fetch(`/api/upload?folder=${encodeURIComponent(folder)}&filename=${encodeURIComponent(file.name)}`, {
+          method: 'POST', body: file
+        });
+      }
+      await refresh();
+      logBox.textContent = `Uploaded ${files.length} file(s) to 01_raw_uploads/${folder}/`;
+    }
+
+    folderSel.addEventListener('change', () => { player.dataset.file = ''; renderFolderDetails(); });
+    document.getElementById('newFolderBtn').addEventListener('click', async () => {
+      const name = prompt('New video folder name (e.g., video_04):');
+      if (!name) return;
+      const r = await fetch('/api/folder', { method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({name}) });
+      const d = await r.json();
+      await refresh();
+      folderSel.value = d.name;
+      renderFolderDetails();
+    });
+
+    dropZone.addEventListener('click', () => fileInput.click());
+    fileInput.addEventListener('change', e => uploadFiles(e.target.files));
+    dropZone.addEventListener('dragover', e => { e.preventDefault(); dropZone.classList.add('over'); });
+    dropZone.addEventListener('dragleave', () => dropZone.classList.remove('over'));
+    dropZone.addEventListener('drop', e => { e.preventDefault(); dropZone.classList.remove('over'); uploadFiles(e.dataTransfer.files); });
+
+    runBtn.addEventListener('click', async () => {
+      const folder = folderSel.value;
+      await fetch('/api/process', {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({
+          folder,
+          preset: presetSel.value,
+          aspect: document.getElementById('aspectSel').value,
+          transition: document.getElementById('transSel').value,
+          polish: document.getElementById('optPolish').checked,
+          transcribe: document.getElementById('optTranscribe').checked,
+          stabilize: document.getElementById('optStab').checked,
+        })
+      });
+      setTimeout(refresh, 400);
+    });
+
+    refresh();
+    setInterval(() => {
+      if (Object.values(state.jobs).some(j => j.status === 'running')) refresh();
+    }, 1500);
+  </script>
+</body>
+</html>

@@ -1,0 +1,54 @@
+# Private user media & renders at repo root ONLY (keep workspace_template/ tracked!)
+/01_raw_uploads/
+/02_merged_rough_cuts/
+/03_analysis_and_scripts/
+/04_assets_and_elements/
+/05_project_scenes/
+/06_previews/
+/07_final_exports/
+
+# Local downloaded models & caches
+*.onnx
+*.rnnn
+*.hdr
+*.exr
+*.glb
+*.obj
+*.stl
+*.blend
+*.mp4
+*.mov
+*.mkv
+*.avi
+*.webm
+*.wav
+*.mp3
+*.m4a
+*.flac
+*.aac
+*.edl
+*.otio
+
+# Local runtime profile & state
+profile.local.json
+state.json
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+*.egg-info/
+dist/
+build/
+.pytest_cache/
+.hyperframes/
+node_modules/
+
+# Secrets & OS junk
+.env
+.env.*
+*.key
+*.pem
+.DS_Store
+Thumbs.db
+desktop.ini
+*.log
