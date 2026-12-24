@@ -1,6 +1,6 @@
-# Open Video Studio v2.0
+# Open Video Studio v3.0
 
-**Movie-Level Local Video Editor & Universal Business Ads Studio** — one command installs every free, offline tool you need to turn raw clips **or mixed product photos + videos + logo** into cinema-graded films and high-converting ads, with **zero paid APIs and zero AI tokens**.
+**Paid-Client Agency Video Editor, Movie-Level Finishing Engine & Universal Business Ads Studio** — one command installs every free, offline tool you need, with **zero paid APIs and zero AI tokens**.
 
 Works identically in **PowerShell, Windows CMD, VS Code, Antigravity, Cursor, Git Bash, macOS, and Linux** — or double-click with no terminal at all.
 
@@ -31,7 +31,15 @@ python ovs.py ad-make my_campaign --blueprint product_showcase_offer --formats 9
 - Auto-extracts brand colors from your logo/photos, scores every asset for sharpness & exposure, picks the sharpest hero shot for the `0–2 s` hook, builds **A/B hook variants** in **3 formats (`9:16`, `1:1`, `16:9`)** + grounded **`ad_copy.txt`** (zero fabricated claims!).
 - **5 direct-response blueprints:** `product_showcase_offer`, `hook_problem_solution_cta`, `social_proof_trust_ad`, `b2b_authority_explainer`, `local_walkthrough_promo`.
 
-### 3. Quick Commands
+### 3. Paid-Client Agency Suite (`v3.0` — Strictly Private & Gitignored)
+- **Multi-Client Brand Kits (`client`):** Saved logos, hex colors, LUTs, loudness & CTA per client in gitignored `clients/`.
+- **Fast `720p` Edit Proxies (`proxy`):** Hardware-accelerated editing proxies for heavy 4K shoots.
+- **Protected Approval Drafts (`draft-review`):** Subtle `"DRAFT — APPROVAL COPY"` watermark + burned-in timecode (`HH:MM:SS:FF`).
+- **Revision Tracker (`revisions`):** Timecoded feedback checklist (`v1 → v2 → FINAL`).
+- **Safe-Zone Proofs & Auto-Thumbnails (`safezone`, `thumbnail`):** Reels/Shorts/TikTok UI danger overlay + sharpest-frame `16:9` & `9:16` covers.
+- **One-Command Delivery Pack ZIP (`deliver`):** Master MP4 + thumbnails + safe-zone proof + scopes + QA report + license manifest + handover summary in one ZIP!
+
+### 4. Quick Commands
 ```bash
 python ovs.py doctor                                       # Check tools, GPU auto-profile & filters
 python ovs.py download                                     # Fetch CC0 models & 2K HDRIs
@@ -42,7 +50,7 @@ python ovs.py hygiene                                      # Privacy, binary & p
 ```
 
 ## Documentation
-- [Installation Guide](docs/INSTALL.md) · [Quality 4K/60p Guide](docs/QUALITY_GUIDE.md) · [Presets, LUTs & Blueprints](docs/PRESETS.md) · [Hardware Guide](docs/HARDWARE_GUIDE.md) · [Troubleshooting](docs/TROUBLESHOOTING.md) · [Agent Guide](AGENTS.md)
+- [Installation Guide](docs/INSTALL.md) · [Agency Workflow](docs/AGENCY_WORKFLOW.md) · [Quality 4K/60p Guide](docs/QUALITY_GUIDE.md) · [Presets, LUTs & Blueprints](docs/PRESETS.md) · [Hardware Guide](docs/HARDWARE_GUIDE.md) · [Troubleshooting](docs/TROUBLESHOOTING.md) · [Agent Guide](AGENTS.md)
 
 ## License
 MIT — see [LICENSE](LICENSE). External open-source tools and CC0 assets remain under their own licenses.

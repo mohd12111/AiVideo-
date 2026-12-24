@@ -1,0 +1,21 @@
+<template>
+  <style>
+    #root { position: absolute; inset: 0; pointer-events: none; overflow: hidden; display: flex; align-items: center; justify-content: center; background: rgba(10,14,20,0.78); }
+    .qwrap { max-width: 1240px; text-align: center; padding: 0 72px; opacity: 0; }
+    .quote { font-family: "Inter", sans-serif; font-weight: 700; font-size: 52px; line-height: 1.25; color: #f8fafc; }
+    .author { font-family: "Inter", sans-serif; font-weight: 600; font-size: 28px; color: #f5c96a; letter-spacing: 0.14em; text-transform: uppercase; margin-top: 28px; }
+  </style>
+  <div id="root" data-composition-id="testimonial-card" data-width="1920" data-height="1080">
+    <div id="tc-q" class="qwrap">
+      <div class="quote" data-var-text="quoteText">&ldquo;Insert real client-approved testimonial quote here.&rdquo;</div>
+      <div class="author" data-var-text="quoteAuthor">Client Name · Company</div>
+    </div>
+  </div>
+  <script>
+    const tl = gsap.timeline({ paused: true });
+    tl.fromTo("#tc-q", { opacity: 0, y: 18 }, { opacity: 1, y: 0, duration: 0.45, ease: "power3.out" }, 0.15);
+    tl.to("#tc-q", { opacity: 0, duration: 0.35, ease: "power2.in" }, 4.2);
+    window.__timelines = window.__timelines || {};
+    window.__timelines["testimonial-card"] = tl;
+  </script>
+</template>

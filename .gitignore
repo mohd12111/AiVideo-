@@ -1,4 +1,4 @@
-# Private user media & renders at repo root ONLY (keep workspace_template/ tracked!)
+# Private user & paying client media/data at repo root ONLY (keep workspace_template/ tracked!)
 /01_raw_uploads/
 /02_merged_rough_cuts/
 /03_analysis_and_scripts/
@@ -6,6 +6,9 @@
 /05_project_scenes/
 /06_previews/
 /07_final_exports/
+/clients/
+/deliveries/
+/invoices/
 
 # Local downloaded models & caches
 *.onnx

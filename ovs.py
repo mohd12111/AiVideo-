@@ -25,6 +25,16 @@ Universal Business Ads Engine:
   python ovs.py ad-analyze <campaign> [--cutouts]
   python ovs.py ad-make <campaign> [--blueprint product_showcase_offer] [--formats 9:16,1:1,16:9] [--variants 2]
 
+Paid Client Agency Suite (v3.0):
+  python ovs.py client init|list|show ...
+  python ovs.py proxy --input raw_4k.mp4 --out proxy_720p.mp4
+  python ovs.py draft-review --input master.mp4 --out draft.mp4
+  python ovs.py safezone --video final_9x16.mp4 --out SAFEZONE_PROOF.png
+  python ovs.py thumbnail --video final.mp4 --title "HEADLINE" --out-dir thumbs
+  python ovs.py revisions add|list|done <project> ...
+  python ovs.py license-manifest --client "Acme" --project "Launch" --out LICENSE_MANIFEST.txt
+  python ovs.py deliver --client "Acme" --project "Promo_01" --video final.mp4 --title "LAUNCH"
+
 Building Blocks:
   merge | polish | cutout | edl | transcribe | beats | mix | captions | face-safe
 """
@@ -68,8 +78,18 @@ COMMANDS: dict[str, Path] = {
     "face-safe":   SRC / "graphics" / "face_safe_zones.py",
     "parallax":    SRC / "graphics" / "parallax_depth.py",
     # Universal Converting Ads Engine
-    "ad-analyze":  SRC / "ads" / "ad_analyzer.py",
-    "ad-make":     SRC / "ads" / "ad_builder.py",
+    "ad-analyze":       SRC / "ads" / "ad_analyzer.py",
+    "ad-make":          SRC / "ads" / "ad_builder.py",
+    # Paid Client Agency Suite (v3.0)
+    "client":           SRC / "agency" / "brand_kit.py",
+    "draft-review":     SRC / "agency" / "review_draft.py",
+    "safezone":         SRC / "agency" / "safezone_proof.py",
+    "thumbnail":        SRC / "agency" / "thumbnail_maker.py",
+    "revisions":        SRC / "agency" / "revision_log.py",
+    "license-manifest": SRC / "agency" / "license_manifest.py",
+    "project-sheet":    SRC / "agency" / "project_sheet.py",
+    "deliver":          SRC / "agency" / "delivery_pack.py",
+    "proxy":            SRC / "media" / "proxy_gen.py",
 }
 
 
