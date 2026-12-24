@@ -59,6 +59,7 @@
         <div><label>Quality Profile</label><select id="qprof"><option value="auto" selected>Auto (Best HW Encoder)</option><option value="draft_qsv">Draft Fast (QSV)</option><option value="social_h264">Social H.264 (CRF 16)</option><option value="master_hevc10">Master HEVC 10-bit</option><option value="av1_compact">AV1 10-bit Compact</option><option value="cinema_prores">Cinema ProRes 422 HQ</option></select></div>
       </div>
       <label style="margin-top:12px;"><input id="filmLook" type="checkbox" checked style="width:auto;margin-right:8px;" /> Apply 35mm Film Look + Automated QA Report</label>
+      <label style="margin-top:8px;"><input id="actorRestore" type="checkbox" style="width:auto;margin-right:8px;" /> Restore Soft Actor (Face-Masked, Zoom-Safe CPU Enhancer)</label>
       <button class="btn" onclick="runFilm()">Run Cinema Pipeline</button>
     </div>
 
@@ -122,6 +123,7 @@
       const folder = document.getElementById('folder').value.trim() || 'video_01';
       await fetch('/api/run-film', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({
         folder, preset: preset.value, aspect: aspect.value, lut: lut.value, halation: +halation.value, film_look: filmLook.checked,
+        actor_restore: actorRestore.checked,
         resolution: resolution.value, fps: +fps.value, quality_profile: qprof.value
       })});
       startPoll(folder);

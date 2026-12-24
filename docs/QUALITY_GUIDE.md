@@ -34,3 +34,38 @@ Run:
 - **macOS / Linux:** `./install/install_ai_quality.sh`
 
 It probes your GPU/Vulkan/CUDA first and only installs `Real-ESRGAN` / `RIFE` on compatible hardware — older drivers fall back cleanly to FFmpeg `zscale` + `minterpolate` + `cas` + `deband`.
+
+## Low-Quality Actor Restoration & Zoom-Safe Pipeline (`v3.2`)
+
+### The Golden Rule: **Restore → Upscale → THEN Zoom**
+Never zoom directly into a soft `480p` or `720p` talking-head clip before restoring it — zooming multiplies compression blocks and eye blur. Always run `audit-source` first, restore/upscale when flagged, and keep punch-in zooms inside the safe ceiling below.
+
+### Max Safe Zoom Ceiling
+| Source Resolution | Max Safe Zoom @ `1080p` | Max Safe Zoom @ `4K` | Notes |
+| --- | --- | --- | --- |
+| `480p` (`480×854`) | `1.00x` *(restore first!)* | `1.00x` *(do NOT linear 4K upscale)* | Ask client for original camera file or run `actor-restore` |
+| `720p` (`720×1280`) | `1.00x` | `1.00x` | Keep native/1080p; gentle `actor-restore` helps soft faces |
+| `1080p` (`1080×1920`) | `1.12x` | `1.00x` | Subtle punch-ins only |
+| `4K` (`2160×3840`) | `2.24x` | `1.10x` | Crisp reframing & punch-ins safe |
+
+### Commands
+```bash
+# 1. Pre-edit quality gate (checks resolution, bitrate, FPS, sharpness & face sharpness)
+python ovs.py audit-source raw_actor.mp4 --target-res 1080p --target-fps 30
+
+# 2. Face-masked zoom-safe actor restoration (natural CPU mode works on every PC)
+python ovs.py actor-restore --input raw_actor.mp4 --out actor_restored.mp4 --target-res 1080p --strength 0.75 --compare face_check.png
+
+# 3. Optional AI mode (when Real-ESRGAN / CodeFormer is installed in tools/)
+python ovs.py actor-restore --input raw_actor.mp4 --out actor_restored.mp4 --target-res 1080p --mode ai_restore
+```
+
+### Device-Aware Face Restore Installer (`CodeFormer` / `GFPGAN` / `Real-ESRGAN`)
+- **Windows:** `.\install\install_face_restore.ps1` *(add `-ProbeOnly` to inspect GPU/CUDA first)*
+- **macOS / Linux:** `./install/install_face_restore.sh`
+
+### Client Shoot Quality Card (Send Before Recording)
+1. **Camera setting:** Record `1080p` or `4K` at `30 fps` (or `60 fps` for smooth motion) — rear camera preferred over selfie camera.
+2. **Transfer method:** Send raw files via **Google Drive**, **WeTransfer**, or **WhatsApp → Document** *(never send as normal WhatsApp Video — it crushes `1080p`/`4K` down to blurry `480p`!)*.
+3. **Lighting & lock:** Face a soft window/key light, clean the lens, and tap-hold to lock focus & exposure on the speaker's face.
+4. **Audio:** Record in a quiet room with a clip-on mic ~15 cm from the chin.

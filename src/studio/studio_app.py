@@ -86,31 +86,45 @@ def run_film_job(folder: str, opts: dict[str, Any]) -> None:
         preset = opts.get("preset", "general_clean")
         aspect = opts.get("aspect", "9:16")
         ok = _run_subprocess(folder, [py, str(SRC / "core" / "auto_edit.py"), folder, "--preset", preset, "--aspect", aspect])
-        if ok and opts.get("film_look"):
-            polished = PREVIEWS / f"{folder}_polished_preview.mp4"
-            cinema_out = PREVIEWS / f"{folder}_cinema_master.mp4"
-            lut = ROOT / "assets" / "luts" / opts.get("lut", "neutral_film_balance.cube")
-            if polished.exists():
+        polished = PREVIEWS / f"{folder}_polished_preview.mp4"
+        if ok and polished.exists():
+            stage_video = polished
+            if opts.get("actor_restore"):
+                target_res = opts.get("resolution", "1080p")
+                restored_out = PREVIEWS / f"{folder}_actor_restored.mp4"
+                ok_restore = _run_subprocess(folder, [
+                    py, str(SRC / "media" / "actor_restore.py"),
+                    "--input", str(stage_video), "--out", str(restored_out),
+                    "--target-res", target_res, "--mode", "natural_cpu",
+                    "--compare", str(ANALYSIS / folder / "qa" / "actor_before_after.png"),
+                ])
+                if ok_restore and restored_out.exists():
+                    stage_video = restored_out
+            if opts.get("film_look"):
+                cinema_out = PREVIEWS / f"{folder}_cinema_master.mp4"
+                lut = ROOT / "assets" / "luts" / opts.get("lut", "neutral_film_balance.cube")
                 _run_subprocess(folder, [
                     py, str(SRC / "media" / "film_emulation.py"),
-                    "--input", str(polished), "--out", str(cinema_out),
-                    "--lut", str(lut), "--halation", str(opts.get("halation", 0.18)),
+                    "--input", str(stage_video), "--out", str(cinema_out),
+                    "--lut", str(lut), "--halation", str(opts.get("halation", 0.0)),
                 ])
                 if cinema_out.exists():
-                    target_res = opts.get("resolution", "1080p")
-                    target_fps = str(int(opts.get("fps", 30)))
-                    target_prof = opts.get("quality_profile", "auto")
-                    master_out = PREVIEWS / f"{folder}_{target_res}_{target_fps}p_{target_prof}.mp4"
-                    _run_subprocess(folder, [
-                        py, str(SRC / "media" / "master_export.py"),
-                        "--input", str(cinema_out), "--out", str(master_out),
-                        "--res", target_res, "--fps", target_fps, "--profile", target_prof,
-                    ])
-                    _run_subprocess(folder, [
-                        py, str(SRC / "core" / "qa_report.py"),
-                        "--video", str(master_out if master_out.exists() else cinema_out),
-                        "--out-dir", str(ANALYSIS / folder / "qa"),
-                    ])
+                    stage_video = cinema_out
+            if opts.get("film_look") or opts.get("actor_restore"):
+                target_res = opts.get("resolution", "1080p")
+                target_fps = str(int(opts.get("fps", 30)))
+                target_prof = opts.get("quality_profile", "auto")
+                master_out = PREVIEWS / f"{folder}_{target_res}_{target_fps}p_{target_prof}.mp4"
+                _run_subprocess(folder, [
+                    py, str(SRC / "media" / "master_export.py"),
+                    "--input", str(stage_video), "--out", str(master_out),
+                    "--res", target_res, "--fps", target_fps, "--profile", target_prof,
+                ])
+                _run_subprocess(folder, [
+                    py, str(SRC / "core" / "qa_report.py"),
+                    "--video", str(master_out if master_out.exists() else stage_video),
+                    "--out-dir", str(ANALYSIS / folder / "qa"),
+                ])
         with JOBS_LOCK:
             JOBS[folder]["status"] = "done" if ok else "error"
     except Exception as exc:

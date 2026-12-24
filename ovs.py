@@ -20,6 +20,7 @@ Film & Movie Pipeline:
   python ovs.py cinema-mix --voice v.wav --music m.mp3 --duration 30 --target cinema --out out.wav
   python ovs.py parallax --bg bg.jpg --fg cut.png --title "PRECISION" --out scene.html
   python ovs.py audit-source input.mp4 [--target-res 4k --target-fps 60]
+  python ovs.py actor-restore --input in.mp4 --out restored.mp4 [--target-res 1080p] [--compare face.png]
   python ovs.py qa --video final.mp4 --out-dir qa [--ref source.mp4]
 
 Universal Business Ads Engine:
@@ -62,6 +63,7 @@ COMMANDS: dict[str, Path] = {
     # Media & Movie Color/Motion/Mastering
     "merge":         SRC / "media" / "video_pipeline.py",
     "export-master": SRC / "media" / "master_export.py",
+    "actor-restore": SRC / "media" / "actor_restore.py",
     "color-match":   SRC / "media" / "color_match.py",
     "film-look":   SRC / "media" / "film_emulation.py",
     "scopes":      SRC / "media" / "scopes_qc.py",

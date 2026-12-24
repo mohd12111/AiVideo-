@@ -45,6 +45,38 @@ def _sharpness(video: Path, samples: int = 8) -> float:
     return round(float(np.median(vals)), 1) if vals else 0.0
 
 
+def _face_sharpness(video: Path, samples: int = 6) -> float | None:
+    root = Path(__file__).resolve().parents[2]
+    m = root / "assets" / "models" / "face_detection_yunet_2023mar.onnx"
+    if not m.exists():
+        m = root / "04_assets_and_elements" / "models" / "face_detection_yunet_2023mar.onnx"
+    if not m.exists():
+        return None
+    cap = cv2.VideoCapture(str(video))
+    if not cap.isOpened():
+        return None
+    w = int(cap.get(cv2.CAP_PROP_FRAME_WIDTH))
+    h = int(cap.get(cv2.CAP_PROP_FRAME_HEIGHT))
+    total = max(1, int(cap.get(cv2.CAP_PROP_FRAME_COUNT)))
+    step = max(1, total // max(1, samples))
+    det = cv2.FaceDetectorYN.create(str(m), "", (w, h), score_threshold=0.55)
+    vals = []
+    for i in range(0, total, step):
+        cap.set(cv2.CAP_PROP_POS_FRAMES, i)
+        ok, frame = cap.read()
+        if not ok:
+            continue
+        _, faces = det.detect(frame)
+        if faces is not None and len(faces) > 0:
+            fx, fy, fw, fh = [int(v) for v in max(faces, key=lambda f: f[2] * f[3])[:4]]
+            x0, y0, x1, y1 = max(0, fx), max(0, fy), min(w, fx + fw), min(h, fy + fh)
+            if x1 > x0 + 20 and y1 > y0 + 20:
+                crop = cv2.cvtColor(frame[y0:y1, x0:x1], cv2.COLOR_BGR2GRAY)
+                vals.append(float(cv2.Laplacian(crop, cv2.CV_64F).var()))
+    cap.release()
+    return round(float(np.median(vals)), 1) if vals else None
+
+
 def audit_source(video: Path, target_res: str = "native", target_fps: int | None = None) -> dict:
     r = subprocess.run([
         "ffprobe", "-v", "error", "-select_streams", "v:0",
@@ -61,6 +93,9 @@ def audit_source(video: Path, target_res: str = "native", target_fps: int | None
     br_raw = st.get("bit_rate") or info.get("format", {}).get("bit_rate") or 0
     mbps = round(int(br_raw) / 1_000_000.0, 2)
     sharp = _sharpness(video)
+    face_sharp = _face_sharpness(video)
+    max_zoom_1080 = round(max(1.0, short_edge / 1080.0) * (1.0 if short_edge < 1080 else 1.12), 2) if short_edge >= 1080 else 1.0
+    max_zoom_4k = round(max(1.0, (short_edge / 2160.0) * 1.10), 2) if short_edge >= 2160 else 1.0
 
     warnings: list[str] = []
     if short_edge < 720:
@@ -80,6 +115,8 @@ def audit_source(video: Path, target_res: str = "native", target_fps: int | None
 
     if sharp < 35.0:
         warnings.append(f"SOFT_FOCUS (sharpness={sharp}): Source looks soft/blurry before editing.")
+    if face_sharp is not None and face_sharp < 40.0:
+        warnings.append(f"SOFT_ACTOR_FACE (face_sharpness={face_sharp}): Run 'python ovs.py actor-restore' BEFORE zooming!")
 
     status = "PASS" if not warnings else "WARN"
     res = {
@@ -91,6 +128,9 @@ def audit_source(video: Path, target_res: str = "native", target_fps: int | None
         "codec": st.get("codec_name"),
         "pix_fmt": st.get("pix_fmt"),
         "sharpness_laplacian": sharp,
+        "face_sharpness_laplacian": face_sharp,
+        "max_safe_zoom_1080p": max_zoom_1080,
+        "max_safe_zoom_4k": max_zoom_4k,
         "status": status,
         "warnings": warnings,
         "recommended_export": f"{'4k' if short_edge >= 2160 else ('1080p' if short_edge >= 1080 else '720p')} @ {int(round(fps))}p",

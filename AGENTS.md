@@ -8,15 +8,15 @@ Instructions for AI coding agents (**Antigravity**, **Cursor**, **Claude Code**,
 3. **Zero fabricated ad claims:** Ad copy, ratings, prices, and trust facts come strictly from the user's `ad_brief.json`.
 4. **Always use `python ovs.py <command>`** (works identically across CMD, PowerShell, VS Code, Antigravity, macOS & Linux):
    - `doctor`, `download`, `studio`, `test`, `hygiene`
-   - **Film:** `edit`, `color-match`, `film-look`, `scopes`, `speed-ramp`, `transition`, `cinema-mix`, `parallax`, `qa`, `edl`
+   - **Film & Quality:** `edit`, `audit-source`, `actor-restore`, `export-master`, `vmaf`, `color-match`, `film-look`, `scopes`, `speed-ramp`, `transition`, `cinema-mix`, `parallax`, `qa`, `edl`
    - **Ads:** `ad-analyze`, `ad-make`
    - **Blocks:** `merge`, `polish`, `cutout`, `transcribe`, `beats`, `mix`, `captions`, `face-safe`
 5. **Never commit private media:** Root-level `01_raw_uploads/`, `06_previews/`, `07_final_exports/`, binaries (`.mp4/.wav/.mp3/.hdr/.onnx/.rnnn`), and `.env` are gitignored.
 
 ## Final Repository Map
 ```text
-ovs.py                       # Unified CLI (26 commands)
-install/                     # install.ps1, install.sh, install.bat (+ root install.bat shim)
+ovs.py                       # Unified CLI (38 commands)
+install/                     # install.ps1, install.sh, install.bat, install_ai_quality.*, install_face_restore.*
 .vscode/                     # One-click tasks & recommended extensions
 src/
   core/                      # doctor, download_assets, auto_edit, qa_report
