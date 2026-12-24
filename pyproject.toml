@@ -12,7 +12,7 @@ requires-python = ">=3.10"
 keywords = ["video-editing", "ffmpeg", "blender", "hyperframes", "whisper", "open-source", "captions"]
 
 [project.urls]
-Homepage = "https://github.com/<your-username>/open-video-studio"
+Homepage = "https://github.com/mohd12111/AiVideo-"
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
