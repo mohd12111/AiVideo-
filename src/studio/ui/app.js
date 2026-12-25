@@ -637,12 +637,15 @@ function _mediaCardHtml(item, badgeCls, badgeTxt, epClient, epName, withActions 
   }
   const actionsHtml = withActions ? `
     <div class="media-actions">
-      ${item.kind === "video" ? `<button class="act-btn" onclick="scoreOrOpenVideo('${esc(item.rel)}','${esc(item.name)}','${esc(epClient)}','${esc(epName)}')" title="Score video quality (0-100)">${item.score ? `${item.score.score_100}/100` : 'Score'}</button>` : ""}
+      ${item.kind === "video" ? `<button class="act-btn" onclick="scoreOrOpenVideo('${esc(item.rel)}','${esc(item.name)}','${esc(epClient)}','${esc(epName)}')" title="Score video quality (0-100)">${item.score ? `${item.score.score_100}` : 'Score'}</button>` : ""}
+      <button class="act-btn" onclick="openHistoryModal('${esc(item.rel)}','${esc(item.name)}')" title="View all changes made">${item.history_count ? `Log(${item.history_count})` : 'Log'}</button>
       <button class="act-btn" onclick="openRenameModal('${esc(item.rel)}','${esc(item.name)}')" title="Rename">Rename</button>
       <button class="act-btn" onclick="openMoveModal('${esc(item.rel)}','${esc(epClient)}','${esc(epName)}','${esc(CH_FOLDER||'raw')}')" title="Move">Move</button>
-      <a class="act-btn" href="${mediaUrl(item.rel)}&download=1" download style="text-decoration:none" title="Download">Save</a>
       <button class="act-btn del" style="margin-left:auto" onclick="confirmDeleteOne('${esc(item.rel)}','${esc(item.name)}')" title="Move to Trash">Trash</button>
     </div>` : "";
+  const lastChgHtml = (withActions && item.last_change)
+    ? `<div class="hist-last" onclick="openHistoryModal('${esc(item.rel)}','${esc(item.name)}')" title="${esc(item.last_change.detail)}">Last: ${esc(item.last_change.detail)}</div>`
+    : "";
   const scBadge = item.score
     ? `<span class="score-chip ${_scoreCls(item.score.score_100)}" onclick="event.stopPropagation();openScoreModal('${esc(item.rel)}')" title="View 9-dimension score">${item.score.score_100}</span>`
     : "";
@@ -659,6 +662,7 @@ function _mediaCardHtml(item, badgeCls, badgeTxt, epClient, epName, withActions 
       <div class="media-info">
         <div class="media-name" title="${esc(item.name)}">${esc(item.name)}</div>
         <div class="media-sub"><span>${fmtSize(item.size)}</span><span class="mono">${esc(epClient)}</span></div>
+        ${lastChgHtml}
         ${primaryRow}
         ${actionsHtml}
       </div>
@@ -1741,6 +1745,54 @@ async function clearClientStyle() {
   } catch (e) { toast(e.message, 4500); }
 }
 
+/* Per-Video Change History Timeline (v6.3.0) */
+let HIST_CTX = null;
+async function openHistoryModal(rel, name) {
+  if (!rel) return;
+  HIST_CTX = { rel, name: name || rel.split("/").pop() };
+  document.getElementById("histTitle").textContent = `Change History — ${HIST_CTX.name}`;
+  document.getElementById("histNoteInput").value = "";
+  openModal("modalHistory");
+  await refreshHistoryModal();
+}
+async function refreshHistoryModal() {
+  if (!HIST_CTX) return;
+  const tl = document.getElementById("histTimeline");
+  try {
+    const d = await apiFetch(`/api/video/history?path=${encodeURIComponent(HIST_CTX.rel)}`);
+    document.getElementById("histSummary").textContent = d.count
+      ? `${d.count} change${d.count === 1 ? "" : "s"} recorded for this file (tracks edits, previews, scores, renames & moves)`
+      : "No changes recorded yet. Actions like Upload, Start Edit, Changes, Preview, Final It, Reopen, Score, Rename & Move are logged automatically.";
+    if (!d.items?.length) {
+      tl.innerHTML = `<div class="empty" style="padding:22px"><h3>No history yet</h3><p>Add a manual note above or run an action on this video.</p></div>`;
+      return;
+    }
+    tl.innerHTML = d.items.map((it) => `
+      <div class="hist-item">
+        <span class="hist-dot ${esc(it.action || 'note')}"></span>
+        <div class="hist-meta">
+          <span class="hist-act">${esc(it.action || 'change')}</span>
+          <span class="hist-time">${esc(it.at || '')}</span>
+        </div>
+        <div class="hist-detail">${esc(it.detail || '')}</div>
+      </div>`).join("");
+  } catch (e) { tl.innerHTML = `<div class="empty">${esc(e.message)}</div>`; }
+}
+async function submitHistoryNote() {
+  if (!HIST_CTX) return;
+  const note = val("histNoteInput"); if (!note) return;
+  try {
+    await apiFetch("/api/video/history/note", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ path: HIST_CTX.rel, note }),
+    });
+    document.getElementById("histNoteInput").value = "";
+    toast("Note added to video history!");
+    await refreshHistoryModal();
+    await loadMeta();
+  } catch (e) { toast(e.message, 4500); }
+}
+
 /* Send Final Export back to Cuts or Preview (if finalized by mistake) */
 let RO_CTX = null;
 function openReopenModal(rel, name, cli, ep) {
@@ -1994,7 +2046,7 @@ document.addEventListener("keydown", (e) => {
   if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") { e.preventDefault(); openPalette(); return; }
   if (e.key === "Escape") {
     closePalette(); closePlayer(); closeCompare();
-    ["modalNewClient", "modalNewEpisode", "modalQuickUpload", "modalRename", "modalMove", "modalDelete", "modalStartEdit", "modalFinalize", "modalThumbs", "modalClientStyle", "modalDeleteClient", "modalScore", "modalReopen"].forEach(closeModal);
+    ["modalNewClient", "modalNewEpisode", "modalQuickUpload", "modalRename", "modalMove", "modalDelete", "modalStartEdit", "modalFinalize", "modalThumbs", "modalClientStyle", "modalDeleteClient", "modalScore", "modalReopen", "modalHistory"].forEach(closeModal);
     return;
   }
   const pv = document.getElementById("plVid");

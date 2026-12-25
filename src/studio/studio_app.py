@@ -38,10 +38,60 @@ import ai_router  # noqa: E402
 import style_learner  # noqa: E402
 import brand_kit  # noqa: E402
 
-STUDIO_VERSION = "6.2.0"
+STUDIO_VERSION = "6.3.0"
 INSTALL_STAMP = CLIENTS_DIR / ".ovs_installed.ok"
 SCORES_FILE = CLIENTS_DIR / ".ovs_scores.json"
+HISTORY_FILE = CLIENTS_DIR / ".ovs_history.json"
 _NO_WIN = 0x08000000 if os.name == "nt" else 0
+
+
+def _load_history() -> dict[str, list[dict[str, Any]]]:
+    try:
+        if HISTORY_FILE.exists():
+            return json.loads(HISTORY_FILE.read_text(encoding="utf-8"))
+    except Exception:
+        pass
+    return {}
+
+
+def _save_history(hist: dict[str, list[dict[str, Any]]]) -> None:
+    try:
+        HISTORY_FILE.parent.mkdir(parents=True, exist_ok=True)
+        HISTORY_FILE.write_text(json.dumps(hist, indent=2), encoding="utf-8")
+    except Exception:
+        pass
+
+
+def _log_video_change(rel: str, action: str, detail: str, meta: dict[str, Any] | None = None, *, inherit_from: str = "") -> None:
+    if not rel:
+        return
+    with _META_LOCK:
+        hist = _load_history()
+        entries = list(hist.get(inherit_from, [])) if inherit_from and inherit_from in hist else list(hist.get(rel, []))
+        entries.append({
+            "at": time.strftime("%Y-%m-%d %H:%M:%S"),
+            "action": action,
+            "detail": detail,
+            "meta": meta or {},
+        })
+        hist[rel] = entries[-80:]
+        _save_history(hist)
+
+
+def _move_history_key(old_rel: str, new_rel: str, action: str, detail: str) -> None:
+    if not old_rel or not new_rel:
+        return
+    with _META_LOCK:
+        hist = _load_history()
+        entries = list(hist.pop(old_rel, []))
+        entries.append({
+            "at": time.strftime("%Y-%m-%d %H:%M:%S"),
+            "action": action,
+            "detail": detail,
+            "meta": {},
+        })
+        hist[new_rel] = entries[-80:]
+        _save_history(hist)
 
 
 def _load_scores() -> dict[str, dict[str, Any]]:
@@ -286,6 +336,10 @@ def _file_entry(f: Path, bucket: str) -> dict[str, Any]:
         sc = _load_scores().get(entry["rel"])
         if sc:
             entry["score"] = sc
+        h_list = _load_history().get(entry["rel"]) or []
+        entry["history_count"] = len(h_list)
+        if h_list:
+            entry["last_change"] = h_list[-1]
     return entry
 
 
@@ -610,6 +664,16 @@ class StudioHandler(BaseHTTPRequestHandler):
             self.send_header("Content-Length", str(len(raw)))
             self.end_headers()
             self.wfile.write(raw)
+        elif path == "/api/video/history":
+            qs = urllib.parse.parse_qs(parsed.query)
+            rel = (qs.get("path") or [""])[0]
+            target = resolve_safe_media(rel, CLIENT_ONLY_ROOTS)
+            if target is None:
+                self._send_json({"error": "Forbidden or missing file."}, 403)
+                return
+            norm_rel = target.relative_to(ROOT).as_posix()
+            items = list(reversed(_load_history().get(norm_rel) or []))
+            self._send_json({"ok": True, "rel": norm_rel, "name": target.name, "count": len(items), "items": items})
         elif path == "/api/client/profile":
             qs = urllib.parse.parse_qs(parsed.query)
             cli = safe_slug((qs.get("client") or ["default_client"])[0])
@@ -795,7 +859,10 @@ class StudioHandler(BaseHTTPRequestHandler):
             part.unlink(missing_ok=True)
             self._send_json({"error": f"Upload failed: {exc}"}, 500)
             return
-        self._send_json({"ok": True, "client": proj.client, "folder": proj.project, "file": fname, "bytes": written, "rel": dest.relative_to(ROOT).as_posix()})
+        rel_up = dest.relative_to(ROOT).as_posix()
+        sz_mb = round(written / (1024 * 1024), 1)
+        _log_video_change(rel_up, "upload", f"Uploaded to {bucket.upper()} folder ({sz_mb} MB)")
+        self._send_json({"ok": True, "client": proj.client, "folder": proj.project, "file": fname, "bytes": written, "rel": rel_up})
 
     def do_POST(self) -> None:
         parsed = urllib.parse.urlparse(self.path)
@@ -861,6 +928,18 @@ class StudioHandler(BaseHTTPRequestHandler):
             self._send_json({"ok": True, "deleted": slug, "trash_name": trash_dest.name})
             return
 
+        if parsed.path == "/api/video/history/note":
+            rel = str(data.get("path") or "")
+            note = str(data.get("note") or "").strip()
+            target = resolve_safe_media(rel, CLIENT_ONLY_ROOTS)
+            if target is None or not note:
+                self._send_json({"error": "Invalid file or empty note."}, 400)
+                return
+            norm_rel = target.relative_to(ROOT).as_posix()
+            _log_video_change(norm_rel, "note", note)
+            self._send_json({"ok": True, "rel": norm_rel, "items": list(reversed(_load_history().get(norm_rel) or []))})
+            return
+
         if parsed.path == "/api/video/score":
             rel = str(data.get("path") or "")
             target = resolve_safe_media(rel, CLIENT_ONLY_ROOTS)
@@ -899,6 +978,12 @@ class StudioHandler(BaseHTTPRequestHandler):
                         scores = _load_scores()
                         scores[rel] = entry
                         _save_scores(scores)
+                    _log_video_change(
+                        rel, "score",
+                        f"Quality scored {entry['score_100']}/100 (focus {round(float(entry['sub_scores'].get('focus', 0)))}, "
+                        f"shake {round(float(entry['sub_scores'].get('camera_shake', 0)))}, "
+                        f"lighting {round(float(entry['sub_scores'].get('lighting', 0)))})",
+                    )
                     JM.update(jid_, status="done", progress=100,
                               stage=f"Scored {entry['score_100']} / 100!",
                               result={"score": entry, "rel": rel})
@@ -1035,7 +1120,9 @@ class StudioHandler(BaseHTTPRequestHandler):
                 self._send_json({"error": f"'{new_name}' already exists in this folder."}, 409)
                 return
             target.rename(dest)
-            self._send_json({"ok": True, "old_rel": rel, "new_rel": dest.relative_to(ROOT).as_posix(), "name": dest.name})
+            new_rel = dest.relative_to(ROOT).as_posix()
+            _move_history_key(target.relative_to(ROOT).as_posix(), new_rel, "rename", f"Renamed {target.name} -> {dest.name}")
+            self._send_json({"ok": True, "old_rel": rel, "new_rel": new_rel, "name": dest.name})
             return
 
         if parsed.path == "/api/final/reopen":
@@ -1062,6 +1149,7 @@ class StudioHandler(BaseHTTPRequestHandler):
                 if rel in scores:
                     scores[new_rel] = scores.pop(rel)
                     _save_scores(scores)
+            _move_history_key(rel, new_rel, "reopen", f"Reopened from Final Export -> {'Preview (Watermark)' if dest_stage == 'preview' else 'Cuts'}")
             self._send_json({"ok": True, "new_rel": new_rel, "stage": dest_stage, "name": dest.name})
             return
 
@@ -1085,7 +1173,9 @@ class StudioHandler(BaseHTTPRequestHandler):
                 self._send_json({"error": f"'{target.name}' already exists in {d_cli}/{d_ep}/{d_bucket}."}, 409)
                 return
             shutil.move(str(target), str(dest))
-            self._send_json({"ok": True, "new_rel": dest.relative_to(ROOT).as_posix(), "dest": f"{d_cli}/{d_ep}/{d_bucket}"})
+            new_rel = dest.relative_to(ROOT).as_posix()
+            _move_history_key(target.relative_to(ROOT).as_posix(), new_rel, "move", f"Moved to {d_cli}/{d_ep}/{d_bucket}")
+            self._send_json({"ok": True, "new_rel": new_rel, "dest": f"{d_cli}/{d_ep}/{d_bucket}"})
             return
 
         if parsed.path == "/api/file/delete":
@@ -1121,6 +1211,7 @@ class StudioHandler(BaseHTTPRequestHandler):
             if r.returncode != 0 or not out_jpg.exists():
                 self._send_json({"error": f"Snapshot failed: {r.stderr.strip()[:200]}"}, 500)
                 return
+            _log_video_change(target.relative_to(ROOT).as_posix(), "snapshot", f"Saved frame snapshot at {t_sec:.1f}s -> {out_jpg.name}")
             self._send_json({"ok": True, "rel": out_jpg.relative_to(ROOT).as_posix(), "name": out_jpg.name})
             return
 
@@ -1158,6 +1249,11 @@ class StudioHandler(BaseHTTPRequestHandler):
                         "-c:v", "libx264", "-preset", "medium", "-crf", "17", "-pix_fmt", "yuv420p",
                         "-c:a", "aac", "-b:a", "256k", "-movflags", "+faststart", str(out_cut),
                     ], stage="Merging clips into Cuts (high-clarity fallback)")
+                if ok and out_cut.exists():
+                    _log_video_change(
+                        out_cut.relative_to(ROOT).as_posix(), "merge",
+                        f"Merged {len(resolved_clips)} raw clips: {', '.join(c.name for c in resolved_clips[:5])}",
+                    )
                 JM.update(jid_, status="done" if ok else "error",
                           stage="Saved to Cuts folder!" if ok else "Merge failed",
                           progress=100 if ok else 0, result={"tail": tail, "out": out_cut.name})
@@ -1188,6 +1284,12 @@ class StudioHandler(BaseHTTPRequestHandler):
 
             def _run_wm(jid_: str) -> None:
                 ok, tail = JM.run_cmd(jid_, cmd, stage="Creating watermarked approval preview")
+                if ok and out_wm.exists():
+                    _log_video_change(
+                        out_wm.relative_to(ROOT).as_posix(), "preview",
+                        f"Created watermarked approval preview ('{wm_text}') from {target.name}",
+                        inherit_from=target.relative_to(ROOT).as_posix(),
+                    )
                 JM.update(jid_, status="done" if ok else "error",
                           stage="Saved to Preview (Watermark)!" if ok else "Preview failed",
                           progress=100 if ok else 0, result={"tail": tail, "out": out_wm.name})
@@ -1393,6 +1495,14 @@ class StudioHandler(BaseHTTPRequestHandler):
                         "created_at": time.strftime("%Y-%m-%d %H:%M"),
                     }
                     side_out.write_text(json.dumps(meta_payload, indent=2), encoding="utf-8")
+                    src_rel_norm = orig_source.relative_to(ROOT).as_posix()
+                    edit_desc = (
+                        f"Edit v{version_num} — \"{prompt_txt}\" "
+                        f"(LUT: {lut_name or 'auto'}, clarity {clarity_val:.2f}, "
+                        f"{'brand style ON' if l_prefs else 'manual'}, {target_lufs:.0f} LUFS)"
+                    )
+                    _log_video_change(meta_payload["preview_rel"], "edit" if version_num == 1 else "changes", edit_desc, inherit_from=src_rel_norm)
+                    _log_video_change(src_rel_norm, "edit" if version_num == 1 else "changes", f"Produced {prev_out.name}: \"{prompt_txt}\"")
                     JM.update(jid_, status="done", progress=100, stage="Preview ready (with watermark)!", result={"preview_rel": meta_payload["preview_rel"], "version": version_num})
                 else:
                     JM.update(jid_, status="error", progress=0, stage="Preview render failed", result={"tail": tail_wm or tail_pol})
@@ -1448,12 +1558,18 @@ class StudioHandler(BaseHTTPRequestHandler):
                     cands = sorted(p for p in thumb_dir.iterdir() if p.is_file() and p.suffix.lower() in IMAGE_EXTS and "SHEET" not in p.name.upper())
                     if cands:
                         shutil.copy2(str(cands[0]), str(cover))
+                final_rel = final_out.relative_to(ROOT).as_posix()
+                _log_video_change(
+                    final_rel, "final",
+                    f"Finalized clean export (Title: '{title}') + {'3 auto thumbnails' if ok_th else 'no thumbs'}",
+                    inherit_from=target.relative_to(ROOT).as_posix(),
+                )
                 JM.update(
                     jid_,
                     status="done",
                     progress=100,
                     stage="Final Export + 3 Thumbnails Ready!" if ok_th else "Final Export Ready (thumbs warned)",
-                    result={"final_rel": final_out.relative_to(ROOT).as_posix(), "tail": tail_th},
+                    result={"final_rel": final_rel, "tail": tail_th},
                 )
 
             jid = JM.enqueue(jkey, f"Final Export + Thumbs ({folder})", client, folder, _run_finalize)
