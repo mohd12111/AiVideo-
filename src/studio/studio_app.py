@@ -39,7 +39,7 @@ import style_learner  # noqa: E402
 import brand_kit  # noqa: E402
 import scene_builder  # noqa: E402
 
-STUDIO_VERSION = "6.5.0"
+STUDIO_VERSION = "6.6.0"
 INSTALL_STAMP = CLIENTS_DIR / ".ovs_installed.ok"
 SCORES_FILE = CLIENTS_DIR / ".ovs_scores.json"
 HISTORY_FILE = CLIENTS_DIR / ".ovs_history.json"

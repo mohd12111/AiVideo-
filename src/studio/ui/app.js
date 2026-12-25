@@ -1620,6 +1620,20 @@ function openStartEditModal(rel, name, cli, ep, isChange = false, prevPrompt = "
   msel.innerHTML = `<option value="auto">Auto (Matched to Prompt Mood)</option><option value="none">No Music</option>` +
     (META.music || []).map((m) => `<option value="${esc(m)}">${esc(m.split("/").pop())}</option>`).join("");
   msel.value = "auto";
+  const aiTxt = document.getElementById("seAiBrainTxt");
+  if (aiTxt) {
+    aiTxt.textContent = "Script Engine: Local Whisper + Script Matcher (checking external AI...)";
+    if (LIVE) {
+      apiFetch("/api/ai/config").then((cfg) => {
+        const extras = Object.entries(cfg?.entries || {}).filter(([k, v]) => k !== "local_builtin" && v?.enabled);
+        if (extras.length) {
+          aiTxt.innerHTML = `<strong>Script Engine:</strong> AI Active (${extras.map(([k, v]) => esc(`${k} · ${v.model}`)).join(", ")}) + Local Whisper`;
+        } else {
+          aiTxt.innerHTML = `<strong>Script Engine:</strong> Local Whisper + Smart Script Matcher (optional: connect <b>Gemini Free</b> or <b>Ollama</b> for deeper Antigravity-level planning)`;
+        }
+      }).catch(() => {});
+    }
+  }
   const hp = document.getElementById("seHistPreview");
   hp.classList.add("hide");
   hp.innerHTML = "";
@@ -1811,9 +1825,12 @@ async function openScenesModal(rel, name) {
       `${d.scene_count} scenes · Method: ${(m.method || "beats").replace(/_/g, " ")} · Avg ${m.avg_sec || 0}s/scene · ${m.resolution || ""} ${m.fps || ""}p · LUT: ${m.lut || "auto"} · Transitions: ${(m.transitions_used || []).join(", ") || "hard cut"}`;
     const cStrip = document.getElementById("scenesCreative");
     const pills = [];
+    if (ca.plan_engine) pills.push(`Engine: ${ca.plan_engine.startsWith("ai:") ? "AI " + ca.plan_engine.slice(3) : "Local Script Matcher"}`);
+    if (ca.script_segments) pills.push(`Script: ${ca.script_segments} sentences`);
     if (ca.music_track) pills.push(`Music: ${ca.music_track}`);
     if (ca.sfx_count) pills.push(`SFX: ${ca.sfx_count} cues`);
-    if (ca.broll_used?.length) pills.push(`Images / B-Roll: ${ca.broll_used.join(", ")}`);
+    if (ca.broll_used?.length) pills.push(`Script B-Roll: ${ca.broll_used.join(", ")}`);
+    else pills.push(`Script B-Roll: 0 unrelated skipped`);
     if (ca.elements_added?.length) pills.push(`Elements: ${ca.elements_added.length} animated`);
     if (ca.captions_groups) pills.push(`Captions: ${ca.captions_groups} groups`);
     if (ca.progress_bar) pills.push(`Progress Bar: ON`);
@@ -1834,7 +1851,8 @@ async function openScenesModal(rel, name) {
         <div class="scene-body">
           <div class="scene-role">${esc(sc.role || `Scene ${sc.index}`)}</div>
           <div class="scene-detail">${esc(sc.framing || "Wide")} · ${Number(sc.duration_sec || 0).toFixed(1)}s</div>
-          <div class="scene-tx">${sc.transition_in && sc.transition_in !== "none" ? `In: ${esc(sc.transition_in.replace(/_/g, " "))}` : "Opening shot"}${sc.broll ? ` · + ${esc(sc.broll)}` : ""}</div>
+          ${sc.script_text ? `<div class="scene-script" title="${esc(sc.script_text)}">"${esc(sc.script_text.slice(0, 58))}${sc.script_text.length > 58 ? '…' : ''}"</div>` : ""}
+          <div class="scene-tx">${sc.transition_in && sc.transition_in !== "none" ? `In: ${esc(sc.transition_in.replace(/_/g, " "))}` : "Opening shot"}${sc.broll ? ` · + ${esc(sc.broll)}` : (sc.callout ? ` · ${esc(sc.callout)}` : "")}</div>
         </div>
       </div>`).join("");
   } catch (e) {

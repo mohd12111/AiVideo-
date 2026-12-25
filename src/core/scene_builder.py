@@ -297,12 +297,204 @@ def _pick_sfx(tx_name: str, is_hook: bool = False) -> Path | None:
     return all_sfx[0] if all_sfx else None
 
 
+SYNONYMS: dict[str, set[str]] = {
+    "washer": {"washing", "machine", "laundry", "drum", "appliance"},
+    "washing": {"washer", "laundry", "machine"},
+    "car": {"vehicle", "auto", "automobile", "wheel", "driving", "road", "hub"},
+    "wheel": {"car", "hub", "vehicle", "tire", "tyre", "driving"},
+    "motor": {"engine", "rotor", "electric", "machine"},
+    "factory": {"industrial", "plant", "manufacturing", "workshop"},
+    "tea": {"chai", "cup", "leaf", "leaves", "brew", "drink"},
+    "coffee": {"brew", "cup", "bean", "beans", "espresso"},
+    "phone": {"mobile", "smartphone", "app", "screen"},
+    "food": {"kitchen", "recipe", "cook", "dish", "meal"},
+}
+
+GENERIC_WORDS = {
+    "the", "and", "for", "with", "that", "this", "from", "are", "was", "were", "have", "has", "had",
+    "you", "your", "our", "they", "them", "their", "its", "can", "will", "would", "could", "should",
+    "but", "not", "all", "into", "about", "what", "which", "when", "where", "who", "why", "how",
+    "welcome", "episode", "today", "know", "different", "generally", "mainly", "other", "hand",
+    "between", "next", "explain", "more", "very", "also", "just", "there", "here", "does", "did",
+    "use", "used", "using", "lets", "let", "understand", "difference", "matter", "types", "type",
+}
+
+
+def _load_or_transcribe_script(
+    src: Path,
+    analysis_dir: Path | None,
+    work_dir: Path,
+    *,
+    progress_cb: Callable[[int, str], None] | None = None,
+) -> tuple[list[dict[str, Any]], Path | None]:
+    """Step 1 FIRST: read existing episode transcript.json or transcribe with local Whisper (cached)."""
+    # 1. Prefer curated/clean episode transcript.json if present (e.g. from Whisper small!)
+    if analysis_dir and (analysis_dir / "transcript.json").exists():
+        try:
+            data = json.loads((analysis_dir / "transcript.json").read_text(encoding="utf-8-sig"))
+            segs = data.get("segments") or []
+            if segs:
+                return segs, (analysis_dir / "transcript.json")
+        except Exception:
+            pass
+
+    # 2. Check cached auto_captions transcript keyed by source file
+    sig = hashlib.sha1(f"{src.resolve()}|{src.stat().st_size}|{src.stat().st_mtime_ns}".encode("utf-8")).hexdigest()[:12]
+    cache_dir = (analysis_dir or work_dir) / "auto_captions"
+    cache_dir.mkdir(parents=True, exist_ok=True)
+    tr_json = cache_dir / f"transcript_{sig}.json"
+    if tr_json.exists():
+        try:
+            data = json.loads(tr_json.read_text(encoding="utf-8-sig"))
+            segs = data.get("segments") or []
+            if segs:
+                return segs, tr_json
+        except Exception:
+            pass
+
+    # 3. Run local faster-whisper transcription FIRST (100% free & offline)
+    try:
+        import faster_whisper  # noqa: F401
+        if progress_cb:
+            progress_cb(8, "[1/5] Transcribing video script first (local Whisper)...")
+        sys.path.insert(0, str(SRC / "audio"))
+        from local_transcribe import decode_audio_ffmpeg
+        from faster_whisper import WhisperModel
+        audio = decode_audio_ffmpeg(src, 16000)
+        model = WhisperModel("base", device="cpu", compute_type="int8")
+        segs_raw, _ = model.transcribe(audio, word_timestamps=True, vad_filter=True)
+        segs = []
+        for seg in segs_raw:
+            words = [{"word": wd.word, "start": round(wd.start, 2), "end": round(wd.end, 2)} for wd in (seg.words or [])]
+            txt = seg.text.strip()
+            if txt:
+                segs.append({"start": round(seg.start, 2), "end": round(seg.end, 2), "text": txt, "words": words})
+        if segs:
+            tr_json.write_text(json.dumps({"segments": segs}, indent=2), encoding="utf-8")
+            return segs, tr_json
+    except Exception:
+        pass
+    return [], None
+
+
+def _text_words_expanded(text: str) -> set[str]:
+    base = {w for w in re.findall(r"[a-zA-Z]{3,}", (text or "").lower()) if w not in GENERIC_WORDS}
+    exp = set(base)
+    for w in base:
+        for syn in SYNONYMS.get(w, ()):
+            exp.add(syn)
+    return exp
+
+
+def _file_topic_words(p: Path) -> set[str]:
+    clean = re.sub(r"^(real|broll|clip|img|photo|stock|candidate)[_\-\s]+", "", p.stem.lower())
+    return {w for w in re.findall(r"[a-zA-Z]{3,}", clean) if w not in {"mp4", "jpg", "jpeg", "png", "webp", "mov", "hd", "fhd", "uhd", "driving", "video"}}
+
+
+def _match_broll_for_script(scene_text: str, candidates: list[Path], already_used: set[Path], min_score: int = 1) -> tuple[Path | None, str]:
+    """Strictly match a B-roll/image file ONLY when its filename matches words actually spoken in this scene."""
+    if not scene_text or not candidates:
+        return None, ""
+    spoken = _text_words_expanded(scene_text)
+    if not spoken:
+        return None, ""
+    best: tuple[int, Path | None, str] = (0, None, "")
+    for p in candidates:
+        if p in already_used:
+            continue
+        f_words = _file_topic_words(p)
+        hits = sorted(f_words & spoken)
+        if not hits:
+            # Also check substring match (e.g. "washer" in "washing")
+            for fw in f_words:
+                if any(fw in sw or sw in fw for sw in spoken if len(sw) >= 4 and len(fw) >= 4):
+                    hits.append(fw)
+        score = len(set(hits))
+        if score >= min_score and score > best[0]:
+            best = (score, p, f"script matched: {', '.join(sorted(set(hits))[:3])}")
+    return best[1], best[2]
+
+
+def _extract_script_headline(text: str, fallback: str) -> tuple[str, str]:
+    """Extract a crisp 2-4 word title and optional key callout phrase directly from spoken words."""
+    t = re.sub(r"\s+", " ", (text or "").strip())
+    if not t:
+        return fallback, ""
+    tl = t.lower()
+    # High-clarity natural pattern extraction (product-agnostic, zero invented claims!)
+    callout = ""
+    if "follow" in tl or "subscribe" in tl:
+        return "Follow & Learn", "NEXT EPISODE"
+    if "next episode" in tl:
+        return "Coming Up Next", "STAY TUNED"
+    if "divided into" in tl and "two" in tl:
+        callout = "2 MAIN CATEGORIES"
+    elif "high speed" in tl:
+        callout = "HIGH SPEED"
+    elif "heavier load" in tl or "heavy load" in tl:
+        callout = "HEAVIER LOADS"
+    elif "save" in tl and "energy" in tl:
+        callout = "SAVES ENERGY"
+    elif "reduce" in tl and ("wear" in tl or "friction" in tl):
+        callout = "REDUCES FRICTION"
+    elif "smooth" in tl:
+        callout = "SMOOTHER MOTION"
+    elif "inner" in tl and "outer" in tl:
+        callout = "INNER & OUTER RING"
+    elif "cylindrical" in tl or "roller" in tl and "load" in tl:
+        callout = "CYLINDRICAL ROLLERS"
+    elif "difference" in tl:
+        callout = "KEY DIFFERENCE"
+
+    # Build concise headline from meaningful spoken words (skip contractions like "let's", "we'll")
+    words = [w.strip(".,?!:;\"'()") for w in t.split()]
+    kept = [
+        w for w in words
+        if len(w) >= 3 and "'" not in w and w.lower() not in GENERIC_WORDS
+    ]
+    if kept:
+        # Remove leading duplicate noise
+        uniq: list[str] = []
+        for w in kept:
+            if w.lower() not in [u.lower() for u in uniq]:
+                uniq.append(w)
+            if len(uniq) >= 3:
+                break
+        headline = " ".join(uniq).title()[:26]
+    else:
+        headline = fallback
+    return headline, callout
+
+
+def _render_callout_png(out_png: Path, badge_text: str, *, accent_hex: str = "#f5c96a", scale_base: int = 1080) -> Path:
+    """Render a crisp floating benefit/keyword callout badge derived directly from the script."""
+    from PIL import Image, ImageDraw
+    s = max(0.55, scale_base / 1080.0)
+    f_txt = _load_font(int(30 * s), bold=True)
+    dummy = Image.new("RGBA", (10, 10), (0, 0, 0, 0))
+    bb = ImageDraw.Draw(dummy).textbbox((0, 0), badge_text.upper(), font=f_txt)
+    tw, th = bb[2] - bb[0], bb[3] - bb[1]
+    px, py = int(28 * s), int(15 * s)
+    cw, ch = tw + px * 2, th + py * 2
+    img = Image.new("RGBA", (cw + int(16 * s), ch + int(16 * s)), (0, 0, 0, 0))
+    d = ImageDraw.Draw(img)
+    ar, ag, ab = _hex_to_rgb(accent_hex)
+    ox, oy = int(8 * s), int(8 * s)
+    rad = int(14 * s)
+    d.rounded_rectangle([ox + 3, oy + 5, ox + cw + 3, oy + ch + 5], radius=rad, fill=(0, 0, 0, 110))
+    d.rounded_rectangle([ox, oy, ox + cw, oy + ch], radius=rad, fill=(10, 14, 22, 220), outline=(ar, ag, ab, 240), width=max(2, int(2.5 * s)))
+    d.text((ox + px, oy + py - int(2 * s)), badge_text.upper(), font=f_txt, fill=(ar, ag, ab, 255))
+    out_png.parent.mkdir(parents=True, exist_ok=True)
+    img.save(out_png, "PNG")
+    return out_png
+
+
 def _discover_client_broll(
     client_dir: Path | None,
     ep_raw_dir: Path | None,
     src_video: Path,
     prompt_keywords: set[str],
-    limit: int = 3,
+    limit: int = 12,
 ) -> list[Path]:
     """Find best matching real images/B-roll clips strictly from this client's own folders."""
     pool: list[Path] = []
@@ -813,14 +1005,87 @@ def build_multi_scene_edit(
     ov_dir.mkdir(parents=True, exist_ok=True)
     clean_out.parent.mkdir(parents=True, exist_ok=True)
 
-    # Pick real music track & real client B-roll/images
-    music_path = _pick_music_track(directives["music_mode"], prompt, client_dir) if use_music else None
-    broll_assets = _discover_client_broll(client_dir, ep_raw_dir, src, set(directives["keywords"]), limit=3) if use_broll else []
+    # STEP 1 (FIRST!): Load or transcribe the actual video script BEFORE picking ANY scene, B-roll, or element!
+    script_segs, cached_tr_json = _load_or_transcribe_script(src, analysis_dir, ov_dir, progress_cb=progress_cb) if has_audio else ([], None)
+
+    # Discover ALL available real client images/B-roll (strictly matched against script!)
+    broll_pool = _discover_client_broll(client_dir, ep_raw_dir, src, set(directives["keywords"]), limit=16) if use_broll else []
     logo_path = _find_client_logo(client_dir) if use_elements else None
 
-    # Pre-build crisp visual PNG elements
+    # Ask connected external AI (if any!) to craft a true Antigravity-style script-matched EDL!
+    ai_edl: dict[str, Any] | None = None
+    plan_engine = "local_script_matcher"
+    if script_segs:
+        try:
+            sys.path.insert(0, str(SRC / "core"))
+            import ai_router
+            b_names = [p.name for p in broll_pool]
+            if progress_cb:
+                progress_cb(13, "[1/5] Matching script to scenes, B-roll & callout elements...")
+            ai_edl = ai_router.generate_script_edl(script_segs, b_names, prompt, dur)
+            if ai_edl and ai_edl.get("scenes"):
+                plan_engine = f"ai:{ai_edl.get('_provider', 'external')} ({ai_edl.get('_model', '')})".strip()
+        except Exception:
+            ai_edl = None
+
+    # If AI or transcript segments exist, build scene ranges directly from the spoken script!
+    ai_scene_map: dict[int, dict[str, Any]] = {}
+    if enable_split and ai_edl and len(ai_edl.get("scenes") or []) >= 2:
+        new_ranges: list[tuple[float, float]] = []
+        for idx_a, sc_a in enumerate(ai_edl["scenes"][:10]):
+            a_s = max(0.0, float(sc_a.get("start") or 0.0))
+            a_e = min(dur, float(sc_a.get("end") or dur))
+            if a_e - a_s >= 1.2:
+                ai_scene_map[len(new_ranges)] = sc_a
+                new_ranges.append((round(a_s, 2), round(a_e, 2)))
+        if len(new_ranges) >= 2:
+            ranges = new_ranges
+            method = f"ai_script_{ai_edl.get('_provider', 'edl')}"
+    elif enable_split and len(script_segs) >= 2:
+        seg_ranges: list[tuple[float, float]] = []
+        for sg in script_segs:
+            ss = max(0.0, float(sg.get("start") or 0.0))
+            se = min(dur, float(sg.get("end") or ss + 3.0))
+            if seg_ranges and ss - seg_ranges[-1][1] <= 1.2 and (se - seg_ranges[-1][0]) < 3.0:
+                seg_ranges[-1] = (seg_ranges[-1][0], round(se, 2))
+            elif se - ss >= 1.5:
+                seg_ranges.append((round(ss, 2), round(se, 2)))
+        if seg_ranges:
+            # Cover start (0.0) to end (dur) seamlessly with zero dropped footage
+            seg_ranges[0] = (0.0, seg_ranges[0][1])
+            seg_ranges[-1] = (seg_ranges[-1][0], round(dur, 2))
+            # Snap adjacent boundaries smoothly
+            for k in range(len(seg_ranges) - 1):
+                mid = round((seg_ranges[k][1] + seg_ranges[k + 1][0]) * 0.5, 2)
+                seg_ranges[k] = (seg_ranges[k][0], mid)
+                seg_ranges[k + 1] = (mid, seg_ranges[k + 1][1])
+            ranges = seg_ranges
+            method = "script_sentences"
+
+    def _script_for_range(a: float, b: float) -> str:
+        parts = []
+        for sg in script_segs:
+            ss = float(sg.get("start") or 0.0)
+            se = float(sg.get("end") or 0.0)
+            if se > a + 0.15 and ss < b - 0.15:
+                parts.append(str(sg.get("text") or "").strip())
+        return " ".join(parts).strip()
+
+    # Pick music (respect AI mood hint if user left Music on Auto!)
+    ai_music_hint = str((ai_edl or {}).get("music_mood") or "").strip().lower()
+    eff_music_mode = directives["music_mode"]
+    if eff_music_mode == "auto" and ai_music_hint in ("none", "curiosity", "warm"):
+        eff_music_mode = ai_music_hint
+    music_path = _pick_music_track(eff_music_mode, prompt + " " + ai_music_hint, client_dir) if use_music else None
+
+    # Pre-build crisp visual PNG elements (Hook Title from AI / Episode Title / Script!)
     elements_added: list[str] = []
-    hook_title = (episode_title or src.stem.replace("_", " ")).strip()
+    hook_title = str((ai_edl or {}).get("hook_title") or episode_title or "").strip()
+    if not hook_title:
+        if script_segs:
+            hook_title, _ = _extract_script_headline(script_segs[0].get("text", ""), src.stem.replace("_", " "))
+        else:
+            hook_title = src.stem.replace("_", " ")
     hook_title = re.sub(r"(_?4K|_?SYNCED|_?EDIT.*|_?PREVIEW.*|_?MASTER.*)", "", hook_title, flags=re.I).strip(" _-")[:30] or "FEATURED"
     hook_png = _render_pill_png(ov_dir / "el_hook.png", hook_title, subtext="Opening Hook", accent_hex=accent_hex, scale_base=scale_base, style="hook") if use_elements else None
     if hook_png:
@@ -850,25 +1115,46 @@ def build_multi_scene_edit(
     clip_paths: list[Path] = []
     tx_list: list[str] = []
     broll_used: list[str] = []
+    used_broll_files: set[Path] = set()
     total_n = len(ranges)
 
-    # Assign client B-roll assets evenly onto middle scenes (e.g. Scene 2, 4, 6)
-    broll_slot_map: dict[int, Path] = {}
-    if broll_assets and total_n >= 2:
-        slot_indices = [i for i in range(1, max(2, total_n - 1))]
-        if not slot_indices:
-            slot_indices = [1]
-        for bi, asset in enumerate(broll_assets):
-            pos = slot_indices[min(len(slot_indices) - 1, bi * max(1, len(slot_indices) // max(1, len(broll_assets))))]
-            while pos in broll_slot_map and pos + 1 < total_n:
-                pos += 1
-            broll_slot_map[pos] = asset
+    # STRICT script-driven B-roll assignment per scene (NO blind random car/washer drops!)
+    broll_slot_map: dict[int, tuple[Path, str]] = {}
+    broll_by_name = {p.name.lower(): p for p in broll_pool}
+    for idx_sc, (sa, sb) in enumerate(ranges):
+        if idx_sc == 0:
+            continue  # Keep Opening Hook focused on speaker + Hook Title!
+        sc_txt = _script_for_range(sa, sb)
+        ai_sc = ai_scene_map.get(idx_sc) or {}
+        ai_br = str(ai_sc.get("broll") or "").strip().lower()
+        if ai_br and ai_br in broll_by_name and broll_by_name[ai_br] not in used_broll_files:
+            bp = broll_by_name[ai_br]
+            broll_slot_map[idx_sc] = (bp, f"AI matched script: {ai_sc.get('reason', '')[:48]}")
+            used_broll_files.add(bp)
+            continue
+        if not ai_edl:
+            # Local strict matcher: ONLY insert when spoken words in THIS scene match filename/synonyms!
+            bp, reason = _match_broll_for_script(sc_txt, broll_pool, used_broll_files, min_score=1)
+            if bp is not None:
+                broll_slot_map[idx_sc] = (bp, reason)
+                used_broll_files.add(bp)
 
     for idx, (s_start, s_end) in enumerate(ranges):
         s_dur = max(0.5, s_end - s_start)
         num = idx + 1
-        role = _role_for(idx, total_n)
-        tx_in = _resolve_tx(eff_tx, idx, total_n)
+        sc_script = _script_for_range(s_start, s_end)
+        ai_sc = ai_scene_map.get(idx) or {}
+        fallback_role = _role_for(idx, total_n)
+        local_title, local_callout = _extract_script_headline(sc_script, fallback_role)
+        role = str(ai_sc.get("title") or local_title or fallback_role)[:30]
+        callout_txt = str(ai_sc.get("callout") or local_callout or "").strip()[:28]
+        ai_tx = str(ai_sc.get("transition") or "").strip().lower()
+        if idx == 0:
+            tx_in = "none"
+        elif ai_tx in XFADE_TRANSITIONS and eff_tx in ("auto", "auto_cinema"):
+            tx_in = ai_tx
+        else:
+            tx_in = _resolve_tx(eff_tx, idx, total_n)
         tx_list.append(tx_in)
 
         if not allow_zoom:
@@ -954,8 +1240,10 @@ def build_multi_scene_edit(
             cur_v = f"[vlg{in_idx}]"
             in_idx += 1
 
-        # Real client image or B-roll video floating card (smooth fade in/out + subtle slide!)
-        broll_asset = broll_slot_map.get(idx)
+        # Real script-matched client image/B-roll floating card OR script-derived animated Callout Badge!
+        broll_entry = broll_slot_map.get(idx)
+        broll_asset = broll_entry[0] if broll_entry else None
+        broll_reason = broll_entry[1] if broll_entry else ""
         if broll_asset and broll_asset.exists():
             card_w = max(240, (int(even_w * (0.68 if even_h > even_w else 0.40)) // 2) * 2)
             card_h = max(160, (int(card_w * 9 / 16) // 2) * 2)
@@ -972,7 +1260,6 @@ def build_multi_scene_edit(
                         f"fade=t=out:st={max(b_start + 0.3, b_end - 0.35):.2f}:d=0.35:alpha=1[br{in_idx}]"
                     )
                 else:
-                    # B-roll video clip scaled crisply into floating cutaway card
                     inputs += ["-stream_loop", "-1", "-t", f"{s_dur:.3f}", "-i", str(broll_asset)]
                     fc.append(
                         f"[{in_idx}:v]scale={card_w}:{card_h}:force_original_aspect_ratio=increase:flags=lanczos,"
@@ -987,6 +1274,24 @@ def build_multi_scene_edit(
                 in_idx += 1
                 sc_broll = broll_asset.name
                 broll_used.append(f"S{num:02d}: {broll_asset.name}")
+        elif use_elements and callout_txt and idx > 0:
+            # No unrelated B-roll! Show crisp animated callout pill taken straight from spoken script!
+            co_png = _render_callout_png(ov_dir / f"co_{num:02d}.png", callout_txt, accent_hex=accent_hex, scale_base=scale_base)
+            co_st = 0.55 if s_dur > 2.5 else 0.2
+            co_end = min(s_dur - 0.3, co_st + 2.8)
+            if co_end - co_st >= 0.8:
+                inputs += ["-loop", "1", "-t", f"{s_dur:.3f}", "-i", str(co_png)]
+                fc.append(
+                    f"[{in_idx}:v]format=rgba,"
+                    f"fade=t=in:st={co_st:.2f}:d=0.30:alpha=1,"
+                    f"fade=t=out:st={max(co_st + 0.2, co_end - 0.30):.2f}:d=0.30:alpha=1[co{in_idx}]"
+                )
+                cy = int(even_h * (0.64 if even_h > even_w else 0.72))
+                fc.append(f"{cur_v}[co{in_idx}]overlay=x=(W-w)/2:y={cy}:enable='between(t,{co_st:.2f},{co_end:.2f})'[vco{in_idx}]")
+                cur_v = f"[vco{in_idx}]"
+                in_idx += 1
+                sc_elements.append(f"Callout ({callout_txt})")
+                elements_added.append(f"S{num:02d} Callout ({callout_txt})")
 
         fc.append(f"{cur_v}format=yuv420p[vout]")
 
@@ -1024,6 +1329,8 @@ def build_multi_scene_edit(
         scenes_meta.append({
             "index": num,
             "role": role,
+            "script_text": sc_script[:160],
+            "callout": callout_txt,
             "start_sec": round(s_start, 2),
             "end_sec": round(s_end, 2),
             "duration_sec": round(s_dur, 2),
@@ -1031,10 +1338,11 @@ def build_multi_scene_edit(
             "framing": framing,
             "transition_in": tx_in,
             "broll": sc_broll,
+            "broll_reason": broll_reason,
             "elements": sc_elements,
             "clip_rel": clip_path.relative_to(ROOT).as_posix() if ROOT in clip_path.resolve().parents else str(clip_path),
             "thumb_rel": thumb_path.relative_to(ROOT).as_posix() if thumb_path.exists() and ROOT in thumb_path.resolve().parents else "",
-            "note": f"{role} · {framing}" + (f" · {sc_broll}" if sc_broll else ""),
+            "note": f"{role} · {framing}" + (f" · {sc_broll}" if sc_broll else (f" · {callout_txt}" if callout_txt else "")),
         })
 
     # Step 3: Assemble scenes with real cinema xfade transitions (track exact cut offsets for SFX!)
@@ -1105,13 +1413,31 @@ def build_multi_scene_edit(
     asm_info = _probe_video(assembled_mp4)
     asm_dur = asm_info["duration"]
 
-    # Step 4: Optional animated progress bar + cached animated Whisper captions
+    # Step 4: Reuse the Step 1 transcript (already loaded!) to build modern animated .ass captions
     ass_path: Path | None = None
     cap_groups = 0
     if use_captions and has_audio:
         if progress_cb:
-            progress_cb(72, "[4/5] Building animated captions (local Whisper)...")
-        ass_path, cap_groups = _maybe_build_captions_ass(assembled_mp4, analysis_dir, ov_dir, even_w, even_h, accent_hex, "editorial_frameless")
+            progress_cb(72, "[4/5] Building animated captions from script...")
+        if cached_tr_json and cached_tr_json.exists():
+            try:
+                sys.path.insert(0, str(SRC / "graphics"))
+                from captions_builder import build_html
+                aspect = "9:16" if even_h > even_w else ("1:1" if abs(even_h - even_w) < 100 else "16:9")
+                res = "4k" if max(even_w, even_h) >= 2500 else "1080p"
+                ass_out = ov_dir / "captions_auto.ass"
+                html_out = ov_dir / "captions_auto.html"
+                c_info = build_html(
+                    str(cached_tr_json), str(html_out), "captions-auto",
+                    accent_hex, "#60a5fa", [], None, "editorial_frameless", res, aspect, None, ass_out,
+                )
+                if ass_out.exists() and c_info.get("groups", 0) > 0:
+                    ass_path = ass_out
+                    cap_groups = int(c_info.get("groups", 0))
+            except Exception:
+                ass_path, cap_groups = None, 0
+        else:
+            ass_path, cap_groups = _maybe_build_captions_ass(assembled_mp4, analysis_dir, ov_dir, even_w, even_h, accent_hex, "editorial_frameless")
 
     # Step 5: Mix real background music + transition foley SFX with sidechain voice ducking!
     audio_master: Path | None = None
@@ -1197,6 +1523,8 @@ def build_multi_scene_edit(
     txs_used = sorted({t for t in tx_list[1:] if t and t != "none"})
 
     creative_applied = {
+        "plan_engine": plan_engine,
+        "script_segments": len(script_segs),
         "music_track": music_path.name if (music_path and audio_master) else "",
         "sfx_count": sfx_count if audio_master else 0,
         "broll_used": broll_used,

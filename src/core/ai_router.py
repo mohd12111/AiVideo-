@@ -255,7 +255,14 @@ def _http_json(url: str, payload: dict[str, Any] | None = None, headers: dict[st
         return json.loads(resp.read().decode("utf-8"))
 
 
-def call_provider(pid: str, prompt: str, system: str = "You are a concise video director assistant.") -> dict[str, Any]:
+def call_provider(
+    pid: str,
+    prompt: str,
+    system: str = "You are a concise video director assistant.",
+    *,
+    max_tokens: int = 180,
+    timeout: int = 16,
+) -> dict[str, Any]:
     if pid == "local_builtin":
         return {"ok": True, "provider": pid, "model": "builtin-cv-v5", "text": "Built-in Local Engine active (OpenCV YuNet, RNNoise, Story/Director Brain — 100% offline)."}
     cfg = load_config()
@@ -270,20 +277,27 @@ def call_provider(pid: str, prompt: str, system: str = "You are a concise video 
         return {"ok": False, "provider": pid, "error": "Missing API key (paste key in System & Updates)."}
     try:
         if pid == "ollama":
-            data = _http_json(f"{base}/api/generate", {"model": model, "prompt": f"{system}\n\n{prompt}", "stream": False}, timeout=16)
+            data = _http_json(f"{base}/api/generate", {"model": model, "prompt": f"{system}\n\n{prompt}", "stream": False}, timeout=timeout)
             return {"ok": True, "provider": pid, "model": model, "text": str(data.get("response") or "").strip()}
         if pid == "gemini_free":
             url = f"{base}/models/{model}:generateContent?key={key}"
-            data = _http_json(url, {"contents": [{"parts": [{"text": f"{system}\n\n{prompt}"}]}]}, timeout=16)
+            data = _http_json(
+                url,
+                {
+                    "contents": [{"parts": [{"text": f"{system}\n\n{prompt}"}]}],
+                    "generationConfig": {"maxOutputTokens": max_tokens, "temperature": 0.25},
+                },
+                timeout=timeout,
+            )
             cands = data.get("candidates") or []
             txt = cands[0]["content"]["parts"][0]["text"] if cands else ""
             return {"ok": True, "provider": pid, "model": model, "text": txt.strip()}
         hdrs = {"Authorization": f"Bearer {key}"} if key else {}
         data = _http_json(
             f"{base}/chat/completions",
-            {"model": model, "messages": [{"role": "system", "content": system}, {"role": "user", "content": prompt}], "max_tokens": 180},
+            {"model": model, "messages": [{"role": "system", "content": system}, {"role": "user", "content": prompt}], "max_tokens": max_tokens, "temperature": 0.25},
             headers=hdrs,
-            timeout=16,
+            timeout=timeout,
         )
         choices = data.get("choices") or []
         txt = choices[0]["message"]["content"] if choices else ""
@@ -293,6 +307,60 @@ def call_provider(pid: str, prompt: str, system: str = "You are a concise video 
         return {"ok": False, "provider": pid, "error": f"HTTP {exc.code}: {msg}"}
     except Exception as exc:
         return {"ok": False, "provider": pid, "error": str(exc)[:180]}
+
+
+def generate_script_edl(
+    segments: list[dict[str, Any]],
+    available_broll: list[str],
+    user_prompt: str,
+    duration: float,
+    *,
+    business_summary: str = "",
+) -> dict[str, Any] | None:
+    """Ask the first connected external AI model to build a script-matched JSON Edit Decision List."""
+    import re
+    extras = [p for p in get_enabled_providers() if p != "local_builtin"]
+    if not extras or not segments:
+        return None
+    script_lines = "\n".join(
+        f"[{float(s.get('start', 0)):.1f}s-{float(s.get('end', 0)):.1f}s] {str(s.get('text', '')).strip()}"
+        for s in segments[:30]
+    )
+    broll_txt = ", ".join(available_broll) if available_broll else "(none)"
+    sys_msg = (
+        "You are an expert senior video editor. Return ONLY valid JSON (no markdown fences, no commentary). "
+        "ONLY assign a broll file when the filename CLEARLY matches the words actually spoken in that scene; otherwise set broll to \"\". "
+        "Write short crisp on-screen titles and callout badges taken strictly from what the speaker actually says — never invent facts."
+    )
+    usr_msg = (
+        f"Duration: {duration:.1f}s\n"
+        f"Business context: {business_summary or 'general'}\n"
+        f"User editing prompt: {user_prompt or 'Clean professional edit'}\n"
+        f"Available client B-roll/image filenames: {broll_txt}\n"
+        f"Timestamped script:\n{script_lines}\n\n"
+        "Return JSON with this exact shape:\n"
+        '{"hook_title":"max 5 words","music_mood":"curiosity|warm|none","scenes":['
+        '{"start":0.0,"end":8.5,"title":"short 2-4 word headline","callout":"optional 2-3 word key phrase or empty","broll":"exact filename or empty","transition":"none|dissolve|whip_left|luma_fade|zoom_in","reason":"short note"}'
+        "]}"
+    )
+    for pid in extras:
+        res = call_provider(pid, usr_msg, system=sys_msg, max_tokens=1400, timeout=30)
+        if not res.get("ok") or not res.get("text"):
+            continue
+        raw = str(res["text"]).strip()
+        raw = re.sub(r"^```(?:json)?\s*|\s*```$", "", raw, flags=re.I).strip()
+        m = re.search(r"\{.*\}", raw, flags=re.S)
+        if not m:
+            continue
+        try:
+            obj = json.loads(m.group(0))
+            if isinstance(obj, dict) and isinstance(obj.get("scenes"), list) and obj["scenes"]:
+                obj["_provider"] = pid
+                obj["_model"] = res.get("model", "")
+                return obj
+        except Exception:
+            continue
+    return None
 
 
 def run_ensemble(prompt: str, system: str = "You are a concise film editor giving 2 short editing notes.") -> dict[str, Any]:
