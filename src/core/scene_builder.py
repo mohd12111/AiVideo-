@@ -1,26 +1,23 @@
 #!/usr/bin/env python3
 """
-Multi-Scene Builder for Open Video Studio (100% local, zero AI tokens).
-Splits raw or continuous talking-head videos into distinct, varied editorial scenes:
-  1. Detects real visual scene cuts (PySceneDetect / OpenCV HSV fallback)
-  2. When a clip is a single continuous take (0 hard cuts), splits smartly at
-     natural speech pauses (FFmpeg silencedetect) or pacing-guided beats
-  3. Applies per-scene visual variation:
-       - Alternating zoom/framing (1.00x Wide <-> 1.07x Medium Close-Up, face-safe
-         upper-third bias via YuNet when present; clamped on <1080p footage)
-       - Consistent brand LUT + gentle CAS clarity (grain=0, clarity-first)
-       - Restrained auto-exposure correction when footage is dark/flat
-  4. Saves individual scene clips + JPEG thumbnails + scenes_manifest.json into
-     clients/<client>/02_auto_workspace/project_scenes/<ep>/<stem>_v<ver>_scenes/
-  5. Assembles the full timeline cleanly using learned/directed transitions
-     (hard cut, dissolve, luma fade, whip, zoom) with synced 48 kHz stereo audio.
-
-Usage:
-  python src/core/scene_builder.py --input raw.mp4 --scenes-dir out_scenes --out clean.mp4
+Multi-Scene Creative Edit Engine for Open Video Studio v6.5 (100% local, zero AI tokens).
+Transforms raw or continuous talking-head videos into richly edited, prompt-driven cuts:
+  1. Prompt-First Creative Parser (prompt always overrides brand style defaults!)
+  2. Real Multi-Scene Detection (PySceneDetect / OpenCV HSV cuts, silence beats, pacing beats)
+  3. Per-Scene Framing & Color Rhythm (alternating face-safe zoom, exposure fix, LUT, CAS clarity, grain=0)
+  4. Real Animated Transitions (dissolve, luma_fade, whip_left, whip_right, zoom_in, film_burn, hard_cut)
+  5. Real Client Images & B-Roll Cutaways (keyword-matched from client raw uploads / assets/broll / assets/images,
+     rendered as crisp rounded floating cards with subtle Ken Burns motion & smooth fades)
+  6. Real Animated Graphic Elements (Pillow anti-aliased hook title card, scene chapter pills, subtle brand logo bug,
+     and animated top progress bar — zero external browser needed!)
+  7. Real Background Music + Foley SFX + Voice Auto-Ducking (reuses sfx_mixer.py + assets/audio/{music,sfx}/)
+  8. Real Animated Captions (cached faster-whisper transcription + captions_builder.py modern .ass burn-in)
+  9. Full Scenes Manifest & Change Summary (exact layers applied saved to scenes_manifest.json!)
 """
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import os
 import re
@@ -32,7 +29,14 @@ from pathlib import Path
 from typing import Any, Callable
 
 ROOT = Path(__file__).resolve().parents[2]
+SRC = ROOT / "src"
 YUNET_MODEL = ROOT / "assets" / "models" / "face_detection_yunet_2023mar.onnx"
+MUSIC_DIR = ROOT / "assets" / "audio" / "music"
+SFX_DIR = ROOT / "assets" / "audio" / "sfx"
+LUTS_DIR = ROOT / "assets" / "luts"
+IMAGE_EXTS = {".jpg", ".jpeg", ".png", ".webp"}
+VIDEO_EXTS = {".mp4", ".mov", ".mkv", ".webm", ".m4v"}
+AUDIO_EXTS = {".mp3", ".wav", ".m4a"}
 _NO_WIN = 0x08000000 if os.name == "nt" else 0
 
 XFADE_TRANSITIONS = {
@@ -65,9 +69,45 @@ ROLE_NAMES = [
     "Closing / CTA",
 ]
 
+STOP_TOKENS = {
+    "the", "and", "for", "with", "that", "this", "from", "make", "look", "like", "video",
+    "edit", "clean", "more", "better", "score", "add", "use", "give", "into", "very",
+    "good", "best", "nice", "new", "all", "some", "your", "our", "have", "will", "can",
+    "style", "music", "transition", "transitions", "scene", "scenes", "image", "images",
+    "element", "elements", "animation", "animations", "animated", "caption", "captions",
+    "subtitle", "subtitles", "title", "titles", "voice", "audio", "clear", "crisp",
+}
+
 
 def _esc_filter_path(path: Path) -> str:
     return str(path.resolve()).replace("\\", "/").replace(":", "\\:")
+
+
+def _hex_to_rgb(hx: str, default: tuple[int, int, int] = (245, 201, 106)) -> tuple[int, int, int]:
+    h = (hx or "").strip().lstrip("#")
+    if len(h) == 6:
+        try:
+            return int(h[0:2], 16), int(h[2:4], 16), int(h[4:6], 16)
+        except ValueError:
+            pass
+    return default
+
+
+def _load_font(size: int, bold: bool = True) -> Any:
+    from PIL import ImageFont
+    candidates = [
+        "C:/Windows/Fonts/segoeuib.ttf" if bold else "C:/Windows/Fonts/segoeui.ttf",
+        "C:/Windows/Fonts/arialbd.ttf" if bold else "C:/Windows/Fonts/arial.ttf",
+        "/System/Library/Fonts/Helvetica.ttc",
+        "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf" if bold else "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
+    ]
+    for fp in candidates:
+        if Path(fp).exists():
+            try:
+                return ImageFont.truetype(fp, size)
+            except Exception:
+                continue
+    return ImageFont.load_default()
 
 
 def _probe_video(path: Path) -> dict[str, Any]:
@@ -92,19 +132,365 @@ def _probe_video(path: Path) -> dict[str, Any]:
     }
 
 
-def _detect_qsv_available() -> bool:
-    try:
-        r = subprocess.run(
-            ["ffmpeg", "-hide_banner", "-encoders"],
-            capture_output=True, text=True, timeout=6, creationflags=_NO_WIN,
-        )
-        return "h264_qsv" in (r.stdout or "")
-    except Exception:
-        return False
+def _prompt_tokens(prompt: str) -> set[str]:
+    return {t for t in re.findall(r"[a-zA-Z]{3,}", (prompt or "").lower()) if t not in STOP_TOKENS}
+
+
+def parse_prompt_directives(
+    prompt: str,
+    *,
+    requested_tx: str = "auto",
+    requested_music: str = "auto",
+    requested_lut: str = "",
+) -> dict[str, Any]:
+    """Translate user prompt directly into concrete creative directives (prompt overrides defaults!)."""
+    pl = (prompt or "").lower()
+    out: dict[str, Any] = {
+        "transition_mode": requested_tx or "auto",
+        "music_mode": requested_music or "auto",
+        "lut_override": requested_lut or "",
+        "want_music": True,
+        "want_broll": True,
+        "want_elements": True,
+        "want_sfx": True,
+        "want_captions": True,
+        "want_progress_bar": True,
+        "keywords": sorted(_prompt_tokens(prompt)),
+        "overrides": [],
+    }
+
+    # Explicit negative overrides from prompt
+    if any(p in pl for p in ("no music", "without music", "mute music", "remove music")):
+        out["want_music"] = False
+        out["music_mode"] = "none"
+        out["overrides"].append("music=off")
+    if any(p in pl for p in ("no sfx", "without sfx", "no sound effect")):
+        out["want_sfx"] = False
+        out["overrides"].append("sfx=off")
+    if any(p in pl for p in ("no caption", "without caption", "no subtitle", "remove caption")):
+        out["want_captions"] = False
+        out["overrides"].append("captions=off")
+    if any(p in pl for p in ("no element", "no title", "no overlay", "clean screen")):
+        out["want_elements"] = False
+        out["overrides"].append("elements=off")
+    if any(p in pl for p in ("no image", "no b-roll", "no broll", "speaker only")):
+        out["want_broll"] = False
+        out["overrides"].append("broll=off")
+    if "no progress" in pl:
+        out["want_progress_bar"] = False
+
+    # Transition overrides from prompt (only if user left dropdown on auto)
+    if out["transition_mode"] in ("auto", "auto_cinema"):
+        if any(p in pl for p in ("hard cut", "no transition", "jump cut")):
+            out["transition_mode"] = "hard_cut"
+            out["overrides"].append("transition=hard_cut")
+        elif any(p in pl for p in ("whip", "swipe", "slide")):
+            out["transition_mode"] = "whip_left"
+            out["overrides"].append("transition=whip_left")
+        elif any(p in pl for p in ("zoom transition", "zoom in", "punch")):
+            out["transition_mode"] = "zoom_in"
+            out["overrides"].append("transition=zoom_in")
+        elif any(p in pl for p in ("luma", "fade black", "dip to black", "netflix", "documentary", "moody")):
+            out["transition_mode"] = "luma_fade"
+            out["overrides"].append("transition=luma_fade")
+        elif any(p in pl for p in ("film burn", "flash", "white fade", "wedding")):
+            out["transition_mode"] = "film_burn"
+            out["overrides"].append("transition=film_burn")
+        elif any(p in pl for p in ("dissolve", "crossfade", "smooth transition", "soft fade")):
+            out["transition_mode"] = "dissolve"
+            out["overrides"].append("transition=dissolve")
+        else:
+            out["transition_mode"] = "auto_cinema"
+
+    # LUT mood override from prompt (takes precedence over generic preset!)
+    lut_rules = [
+        (("dark", "moody", "netflix", "documentary", "doc", "contrast"), "high_contrast_doc.cube"),
+        (("teal", "orange", "hollywood", "movie", "blockbuster", "trailer"), "teal_orange_cinema.cube"),
+        (("warm", "gold", "golden", "luxury", "premium", "honey"), "golden_product.cube"),
+        (("kodak", "vintage", "retro", "wedding", "film print"), "kodak_warm_print.cube"),
+        (("cool", "industrial", "factory", "machine", "steel", "tech", "blue"), "cool_industrial.cube"),
+        (("bleach", "gritty", "harsh", "raw look"), "bleach_bypass.cube"),
+        (("apple", "minimal", "neutral", "natural color", "true color"), "neutral_film_balance.cube"),
+        (("commercial", "bright", "vibrant", "ad look", "pop"), "warm_commercial.cube"),
+    ]
+    for kws, lut_name in lut_rules:
+        if any(k in pl for k in kws) and (LUTS_DIR / lut_name).exists():
+            out["lut_override"] = lut_name
+            out["overrides"].append(f"lut={lut_name}")
+            break
+
+    # Pacing override from prompt
+    if any(k in pl for k in ("fast", "reel", "short", "tiktok", "viral", "energetic", "high energy", "punchy")):
+        out["pacing_override"] = "fast"
+    elif any(k in pl for k in ("calm", "slow", "netflix", "documentary", "relaxed", "wedding")):
+        out["pacing_override"] = "calm"
+    else:
+        out["pacing_override"] = ""
+
+    return out
+
+
+def _pick_music_track(music_mode: str, prompt: str, client_dir: Path | None) -> Path | None:
+    if (music_mode or "").lower() in ("none", "off", "false", "0"):
+        return None
+    # Explicit relative path or filename
+    if music_mode and music_mode.lower() not in ("auto", ""):
+        cand = (ROOT / music_mode).resolve()
+        if cand.exists() and cand.is_file():
+            return cand
+        for d in ([client_dir / "assets" / "audio" / "music"] if client_dir else []) + [MUSIC_DIR]:
+            if d.exists():
+                c2 = d / Path(music_mode).name
+                if c2.exists():
+                    return c2
+
+    # Pool client tracks + global CC0 tracks
+    tracks: list[Path] = []
+    if client_dir:
+        cm = client_dir / "assets" / "audio" / "music"
+        if cm.exists():
+            tracks += sorted(p for p in cm.iterdir() if p.is_file() and p.suffix.lower() in AUDIO_EXTS)
+    if MUSIC_DIR.exists():
+        tracks += sorted(p for p in MUSIC_DIR.iterdir() if p.is_file() and p.suffix.lower() in AUDIO_EXTS)
+    if not tracks:
+        return None
+    pl = (prompt or "").lower()
+    # 1. Exact stem token match first (e.g. "curiosity" -> curiosity_doc.mp3)
+    for tok in re.findall(r"[a-zA-Z]{4,}", pl):
+        if tok in ("music", "background", "track", "audio", "song", "sound"):
+            continue
+        hit = next((t for t in tracks if tok in t.stem.lower()), None)
+        if hit:
+            return hit
+    # 2. Mood keyword match fallback
+    if any(k in pl for k in ("doc", "netflix", "explain", "tech", "industrial", "curio", "learn")):
+        hit = next((t for t in tracks if "curios" in t.stem.lower() or "doc" in t.stem.lower()), None)
+        if hit:
+            return hit
+    if any(k in pl for k in ("warm", "chill", "lounge", "luxury", "hazy", "after", "calm")):
+        hit = next((t for t in tracks if "hazy" in t.stem.lower() or "warm" in t.stem.lower() or "ambient" in t.stem.lower()), None)
+        if hit:
+            return hit
+    return tracks[0]
+
+
+def _pick_sfx(tx_name: str, is_hook: bool = False) -> Path | None:
+    if not SFX_DIR.exists():
+        return None
+    if is_hook:
+        cands = ["sub_hit_soft.mp3", "riser_soft.mp3", "whoosh_soft_pop.mp3"]
+    elif tx_name in ("whip_left", "whip_right", "slide_left"):
+        cands = ["whoosh_cinematic.mp3", "whoosh_air.mp3"]
+    elif tx_name == "zoom_in":
+        cands = ["riser_soft.mp3", "sweep_soft.mp3", "whoosh_air.mp3"]
+    elif tx_name == "luma_fade":
+        cands = ["sweep_soft.mp3", "sub_hit_soft.mp3"]
+    elif tx_name == "film_burn":
+        cands = ["click_shutter.mp3", "whoosh_soft_pop.mp3"]
+    else:
+        cands = ["whoosh_soft_pop.mp3", "whoosh_air.mp3"]
+    for nm in cands:
+        p = SFX_DIR / nm
+        if p.exists():
+            return p
+    all_sfx = sorted(p for p in SFX_DIR.iterdir() if p.is_file() and p.suffix.lower() in AUDIO_EXTS)
+    return all_sfx[0] if all_sfx else None
+
+
+def _discover_client_broll(
+    client_dir: Path | None,
+    ep_raw_dir: Path | None,
+    src_video: Path,
+    prompt_keywords: set[str],
+    limit: int = 3,
+) -> list[Path]:
+    """Find best matching real images/B-roll clips strictly from this client's own folders."""
+    pool: list[Path] = []
+    scan_dirs: list[Path] = []
+    if ep_raw_dir and ep_raw_dir.exists():
+        scan_dirs.append(ep_raw_dir)
+    if client_dir:
+        for sub in ("assets/broll", "assets/images", "assets/products", "assets/photos"):
+            d = client_dir / sub
+            if d.exists():
+                scan_dirs.append(d)
+
+    seen_res: set[Path] = set()
+    src_res = src_video.resolve()
+    raw_res = ep_raw_dir.resolve() if (ep_raw_dir and ep_raw_dir.exists()) else None
+    for d in scan_dirs:
+        is_raw_ep = (raw_res is not None and d.resolve() == raw_res)
+        for f in sorted(d.iterdir()):
+            if not f.is_file():
+                continue
+            ext = f.suffix.lower()
+            if ext not in IMAGE_EXTS and ext not in VIDEO_EXTS:
+                continue
+            # From episode raw folder, use only still images (avoid pulling main talking-head sync.mp4 as B-roll!)
+            if is_raw_ep and ext in VIDEO_EXTS:
+                continue
+            if "thumb" in f.stem.lower() or "sheet" in f.stem.lower() or "preview" in f.stem.lower():
+                continue
+            fr = f.resolve()
+            if fr == src_res or fr in seen_res:
+                continue
+            seen_res.add(fr)
+            pool.append(f)
+
+    if not pool:
+        return []
+
+    def _topic_key(p: Path) -> str:
+        clean = re.sub(r"^(real|broll|clip|img|photo|stock)[_\-\s]+", "", p.stem.lower())
+        return re.split(r"[\d_\-\s]", clean)[0] or clean
+
+    def _score(p: Path) -> tuple[int, int, str]:
+        nm = p.stem.lower()
+        kw_hits = sum(1 for k in prompt_keywords if k in nm)
+        # Prefer clips/images matched to prompt, then real_* named B-roll videos, then images
+        kind_bonus = 2 if ("real_" in nm) else (1 if p.suffix.lower() in VIDEO_EXTS else 0)
+        return (-kw_hits, -kind_bonus, p.name.lower())
+
+    pool.sort(key=_score)
+    # Pick diverse topics first (e.g. "car" AND "washer" rather than 2 car clips!)
+    chosen: list[Path] = []
+    used_topics: set[str] = set()
+    for p in pool:
+        tp = _topic_key(p)
+        if tp in used_topics and len(pool) > limit:
+            continue
+        chosen.append(p)
+        used_topics.add(tp)
+        if len(chosen) >= limit:
+            break
+    if len(chosen) < limit:
+        for p in pool:
+            if p not in chosen:
+                chosen.append(p)
+            if len(chosen) >= limit:
+                break
+    return chosen
+
+
+def _find_client_logo(client_dir: Path | None) -> Path | None:
+    if not client_dir:
+        return None
+    lg_dir = client_dir / "assets" / "logos"
+    if not lg_dir.exists():
+        return None
+    logos = sorted(p for p in lg_dir.iterdir() if p.is_file() and p.suffix.lower() in IMAGE_EXTS)
+    return logos[0] if logos else None
+
+
+def _render_pill_png(
+    out_png: Path,
+    text: str,
+    *,
+    subtext: str = "",
+    accent_hex: str = "#f5c96a",
+    scale_base: int = 1080,
+    style: str = "hook",
+) -> Path:
+    """Render a crisp anti-aliased RGBA glass-pill title or chapter badge using Pillow."""
+    from PIL import Image, ImageDraw
+    s = max(0.55, scale_base / 1080.0)
+    f_main = _load_font(int((34 if style == "hook" else 24) * s), bold=True)
+    f_sub = _load_font(int(17 * s), bold=True)
+    dummy = Image.new("RGBA", (10, 10), (0, 0, 0, 0))
+    dr = ImageDraw.Draw(dummy)
+    t_box = dr.textbbox((0, 0), text, font=f_main)
+    tw, th = t_box[2] - t_box[0], t_box[3] - t_box[1]
+    sw, sh = (0, 0)
+    if subtext:
+        s_box = dr.textbbox((0, 0), subtext.upper(), font=f_sub)
+        sw, sh = s_box[2] - s_box[0], s_box[3] - s_box[1]
+
+    pad_x = int((28 if style == "hook" else 20) * s)
+    pad_y = int((18 if style == "hook" else 11) * s)
+    bar_w = max(4, int((7 if style == "hook" else 5) * s))
+    gap = int(6 * s) if subtext else 0
+    cw = max(tw, sw) + pad_x * 2 + bar_w + int(12 * s)
+    ch = th + sh + gap + pad_y * 2
+    rad = int((16 if style == "hook" else 12) * s)
+
+    img = Image.new("RGBA", (cw + int(16 * s), ch + int(16 * s)), (0, 0, 0, 0))
+    d = ImageDraw.Draw(img)
+    ox, oy = int(8 * s), int(8 * s)
+    # Soft drop shadow
+    d.rounded_rectangle([ox + int(3 * s), oy + int(5 * s), ox + cw + int(3 * s), oy + ch + int(5 * s)], radius=rad, fill=(0, 0, 0, 115))
+    # Dark glass body
+    d.rounded_rectangle([ox, oy, ox + cw, oy + ch], radius=rad, fill=(10, 14, 22, 212), outline=(255, 255, 255, 48), width=max(1, int(1.5 * s)))
+    # Crisp brand accent stripe
+    ar, ag, ab = _hex_to_rgb(accent_hex)
+    d.rounded_rectangle([ox + int(10 * s), oy + int(10 * s), ox + int(10 * s) + bar_w, oy + ch - int(10 * s)], radius=max(2, bar_w // 2), fill=(ar, ag, ab, 255))
+
+    tx = ox + pad_x + bar_w + int(6 * s)
+    ty = oy + pad_y - int(2 * s)
+    if subtext:
+        d.text((tx, ty), subtext.upper(), font=f_sub, fill=(ar, ag, ab, 255))
+        ty += sh + gap
+    d.text((tx, ty), text, font=f_main, fill=(255, 255, 255, 255))
+
+    out_png.parent.mkdir(parents=True, exist_ok=True)
+    img.save(out_png, "PNG")
+    return out_png
+
+
+def _render_framed_image_card(
+    src_img: Path,
+    out_png: Path,
+    target_w: int,
+    target_h: int,
+    label: str = "",
+    accent_hex: str = "#f5c96a",
+) -> Path:
+    """Wrap a real client image into a crisp rounded card PNG with border, shadow & clean label."""
+    from PIL import Image, ImageDraw, ImageOps
+    card_w = max(200, int(target_w))
+    card_h = max(140, int(target_h))
+    rad = max(10, int(card_w * 0.03))
+    pad = max(8, int(card_w * 0.02))
+    canvas = Image.new("RGBA", (card_w + pad * 2, card_h + pad * 2), (0, 0, 0, 0))
+    d = ImageDraw.Draw(canvas)
+    # Shadow
+    d.rounded_rectangle([pad + 4, pad + 6, pad + card_w + 4, pad + card_h + 6], radius=rad, fill=(0, 0, 0, 125))
+    # Fit photo cleanly
+    photo = Image.open(src_img).convert("RGB")
+    photo = ImageOps.fit(photo, (card_w, card_h), method=Image.Resampling.LANCZOS, centering=(0.5, 0.45))
+    mask = Image.new("L", (card_w, card_h), 0)
+    ImageDraw.Draw(mask).rounded_rectangle([0, 0, card_w, card_h], radius=rad, fill=255)
+    canvas.paste(photo, (pad, pad), mask)
+    # Crisp accent border
+    ar, ag, ab = _hex_to_rgb(accent_hex)
+    d.rounded_rectangle([pad, pad, pad + card_w, pad + card_h], radius=rad, outline=(ar, ag, ab, 220), width=max(2, int(card_w * 0.008)))
+    if label:
+        fs = max(14, int(card_h * 0.085))
+        fnt = _load_font(fs, bold=True)
+        bb = d.textbbox((0, 0), label, font=fnt)
+        lw, lh = bb[2] - bb[0], bb[3] - bb[1]
+        px, py = int(fs * 0.7), int(fs * 0.35)
+        lx, ly = pad + int(card_w * 0.04), pad + card_h - lh - py * 2 - int(card_h * 0.05)
+        d.rounded_rectangle([lx, ly, lx + lw + px * 2, ly + lh + py * 2], radius=int(fs * 0.45), fill=(10, 14, 22, 215))
+        d.text((lx + px, ly + py - 2), label, font=fnt, fill=(255, 255, 255, 255))
+    out_png.parent.mkdir(parents=True, exist_ok=True)
+    canvas.save(out_png, "PNG")
+    return out_png
+
+
+def _render_logo_bug(logo_path: Path, out_png: Path, max_px: int = 120) -> Path:
+    from PIL import Image
+    im = Image.open(logo_path).convert("RGBA")
+    im.thumbnail((max_px, max_px), Image.Resampling.LANCZOS)
+    # Make slightly translucent so it stays refined
+    r, g, b, a = im.split()
+    a = a.point(lambda x: int(x * 0.85))
+    im = Image.merge("RGBA", (r, g, b, a))
+    out_png.parent.mkdir(parents=True, exist_ok=True)
+    im.save(out_png, "PNG")
+    return out_png
 
 
 def _detect_face_anchor(src: Path, t_sec: float, w: int, h: int) -> tuple[float, float]:
-    """Return normalized (fx, fy) face anchor point for upper-third safe zooming."""
     try:
         import cv2
         cap = cv2.VideoCapture(str(src))
@@ -120,7 +506,6 @@ def _detect_face_anchor(src: Path, t_sec: float, w: int, h: int) -> tuple[float,
             det = cv2.FaceDetectorYN.create(str(YUNET_MODEL), "", (frame.shape[1], frame.shape[0]), score_threshold=0.52)
             _, faces = det.detect(frame)
             if faces is not None and len(faces) > 0:
-                # Largest face wins
                 best = max(faces, key=lambda f: float(f[2]) * float(f[3]))
                 fx = (float(best[0]) + float(best[2]) * 0.5) / max(1.0, float(frame.shape[1]))
                 fy = (float(best[1]) + float(best[3]) * 0.42) / max(1.0, float(frame.shape[0]))
@@ -131,7 +516,6 @@ def _detect_face_anchor(src: Path, t_sec: float, w: int, h: int) -> tuple[float,
 
 
 def _auto_exposure_expr(src: Path) -> str:
-    """Gentle shadow/contrast lift only when source is genuinely dark or flat."""
     try:
         import cv2
         import numpy as np
@@ -174,9 +558,7 @@ def _pacing_window(pacing: str) -> tuple[float, float]:
 
 
 def _detect_visual_cuts(src: Path, dur: float, min_scene: float = 2.2) -> list[float]:
-    """Return sorted interior cut timestamps (seconds) from real visual scene changes."""
     cuts: list[float] = []
-    # 1. Try PySceneDetect first if available
     try:
         from scenedetect import ContentDetector, detect
         scenes = detect(str(src), ContentDetector(threshold=26.0, min_scene_len=int(min_scene * 24)))
@@ -189,11 +571,8 @@ def _detect_visual_cuts(src: Path, dur: float, min_scene: float = 2.2) -> list[f
                 return cuts
     except Exception:
         pass
-
-    # 2. Fast OpenCV HSV histogram diff fallback
     try:
         import cv2
-        import numpy as np
         cap = cv2.VideoCapture(str(src))
         if not cap.isOpened():
             return []
@@ -226,7 +605,6 @@ def _detect_visual_cuts(src: Path, dur: float, min_scene: float = 2.2) -> list[f
 
 
 def _detect_silence_midpoints(src: Path, dur: float) -> list[float]:
-    """Return pause midpoints suitable for splitting continuous speech cleanly."""
     try:
         r = subprocess.run([
             "ffmpeg", "-hide_banner", "-i", str(src),
@@ -246,17 +624,14 @@ def _detect_silence_midpoints(src: Path, dur: float) -> list[float]:
 
 
 def plan_scenes(src: Path, dur: float, pacing: str = "auto") -> tuple[list[tuple[float, float]], str]:
-    """Choose real visual cuts, silence-aligned beats, or balanced pacing beats."""
     if dur < 6.0:
         return [(0.0, round(dur, 2))], "single_short_clip"
-
     min_s, max_s = _pacing_window(pacing)
     target_s = (min_s + max_s) * 0.5
 
     visual_cuts = _detect_visual_cuts(src, dur, min_scene=max(2.0, min_s * 0.65))
     if len(visual_cuts) >= 2:
         pts = [0.0] + visual_cuts + [dur]
-        # Subdivide any very long segment (> max_s * 1.9) into smaller beats
         final_pts = [0.0]
         for a, b in zip(pts[:-1], pts[1:]):
             seg = b - a
@@ -267,8 +642,7 @@ def plan_scenes(src: Path, dur: float, pacing: str = "auto") -> tuple[list[tuple
             final_pts.append(round(b, 2))
         return [(a, b) for a, b in zip(final_pts[:-1], final_pts[1:]) if b - a >= 1.2], "visual_cuts"
 
-    # Continuous take (e.g. talking head): prefer natural speech pause midpoints!
-    desired_n = max(2, min(10, int(round(dur / target_s))))
+    desired_n = max(2, min(8, int(round(dur / target_s))))
     ideal_cuts = [dur * (k / desired_n) for k in range(1, desired_n)]
     pauses = _detect_silence_midpoints(src, dur)
     if pauses:
@@ -287,7 +661,6 @@ def plan_scenes(src: Path, dur: float, pacing: str = "auto") -> tuple[list[tuple
             pts = [0.0] + sorted(set(chosen)) + [round(dur, 2)]
             return [(a, b) for a, b in zip(pts[:-1], pts[1:]) if b - a >= 1.2], "silence_beats"
 
-    # Balanced pacing fallback
     pts = [0.0] + [round(t, 2) for t in ideal_cuts] + [round(dur, 2)]
     return [(a, b) for a, b in zip(pts[:-1], pts[1:]) if b - a >= 1.2], "pacing_beats"
 
@@ -303,18 +676,76 @@ def _role_for(idx: int, total: int) -> str:
 
 
 def _resolve_tx(tx_pref: str, idx: int, total: int) -> str:
-    """Resolve transition name entering scene `idx`."""
     if idx == 0:
         return "none"
-    pref = (tx_pref or "auto").lower().strip()
+    pref = (tx_pref or "auto_cinema").lower().strip()
     if pref in ("hard_cut", "crisp_hard_cut", "cut"):
         return "hard_cut"
-    if pref in XFADE_TRANSITIONS:
+    if pref in XFADE_TRANSITIONS and pref not in ("auto", "auto_cinema"):
         return pref
-    # Auto editorial rhythm: subtle alternating optical joins
+    # Auto Cinema Rhythm — genuine varied optical transitions on every scene!
     if idx == total - 1:
         return "luma_fade"
-    return "dissolve" if idx % 2 == 1 else "hard_cut"
+    cycle = ["dissolve", "whip_left", "zoom_in", "dissolve", "slide_left"]
+    return cycle[(idx - 1) % len(cycle)]
+
+
+def _maybe_build_captions_ass(
+    src: Path,
+    analysis_dir: Path | None,
+    work_dir: Path,
+    w: int,
+    h: int,
+    accent_hex: str,
+    style: str = "editorial_frameless",
+) -> tuple[Path | None, int]:
+    """Generate/reuse cached faster-whisper transcript and return crisp modern .ass captions file."""
+    try:
+        import faster_whisper  # noqa: F401
+    except Exception:
+        return None, 0
+
+    sig = hashlib.sha1(f"{src.resolve()}|{src.stat().st_size}|{src.stat().st_mtime_ns}".encode("utf-8")).hexdigest()[:12]
+    cache_dir = (analysis_dir or work_dir) / "auto_captions"
+    cache_dir.mkdir(parents=True, exist_ok=True)
+    tr_json = cache_dir / f"transcript_{sig}.json"
+
+    if not tr_json.exists():
+        try:
+            sys.path.insert(0, str(SRC / "audio"))
+            from local_transcribe import decode_audio_ffmpeg
+            from faster_whisper import WhisperModel
+            audio = decode_audio_ffmpeg(src, 16000)
+            model = WhisperModel("base", device="cpu", compute_type="int8")
+            segs_raw, _ = model.transcribe(audio, word_timestamps=True, vad_filter=True)
+            segs = []
+            for seg in segs_raw:
+                words = [{"word": wd.word, "start": round(wd.start, 2), "end": round(wd.end, 2)} for wd in (seg.words or [])]
+                segs.append({"start": round(seg.start, 2), "end": round(seg.end, 2), "text": seg.text.strip(), "words": words})
+            tr_json.write_text(json.dumps({"segments": segs}, indent=2), encoding="utf-8")
+        except Exception:
+            return None, 0
+
+    try:
+        data = json.loads(tr_json.read_text(encoding="utf-8"))
+        if not data.get("segments"):
+            return None, 0
+        sys.path.insert(0, str(SRC / "graphics"))
+        from captions_builder import build_html
+        aspect = "9:16" if h > w else ("1:1" if abs(h - w) < 100 else "16:9")
+        res = "4k" if max(w, h) >= 2500 else "1080p"
+        ass_out = work_dir / "captions_auto.ass"
+        html_out = work_dir / "captions_auto.html"
+        info = build_html(
+            str(tr_json), str(html_out), "captions-auto",
+            accent_hex, "#60a5fa", [],
+            None, style, res, aspect, None, ass_out,
+        )
+        if ass_out.exists() and info.get("groups", 0) > 0:
+            return ass_out, int(info.get("groups", 0))
+    except Exception:
+        return None, 0
+    return None, 0
 
 
 def build_multi_scene_edit(
@@ -330,38 +761,85 @@ def build_multi_scene_edit(
     fix_exposure: bool = True,
     target_lufs: float = -14.0,
     enable_split: bool = True,
+    enable_elements: bool = True,
+    enable_broll: bool = True,
+    enable_sfx: bool = True,
+    enable_captions: bool = True,
+    enable_progress_bar: bool = True,
+    music_mode: str = "auto",
+    episode_title: str = "",
+    accent_hex: str = "#f5c96a",
+    client_dir: Path | None = None,
+    ep_raw_dir: Path | None = None,
+    analysis_dir: Path | None = None,
     progress_cb: Callable[[int, str], None] | None = None,
 ) -> dict[str, Any]:
-    """Build real distinct scene clips + thumbnails + manifest + assembled clean timeline."""
+    """Full prompt-driven multi-scene edit with transitions, B-roll/images, animated elements, music, SFX & captions."""
     info = _probe_video(src)
     w, h, fps, dur, has_audio = info["width"], info["height"], info["fps"], info["duration"], info["has_audio"]
     even_w, even_h = (w // 2) * 2, (h // 2) * 2
+    scale_base = min(even_w, even_h)
+
+    directives = parse_prompt_directives(
+        prompt,
+        requested_tx=transition_style,
+        requested_music=music_mode,
+        requested_lut=lut_path.name if (lut_path and lut_path.exists()) else "",
+    )
+    eff_tx = directives["transition_mode"]
+    eff_pacing = directives["pacing_override"] or pacing
+    eff_lut = (LUTS_DIR / directives["lut_override"]) if directives["lut_override"] else lut_path
+    if eff_lut and not eff_lut.exists():
+        eff_lut = None
+
+    use_music = bool(directives["want_music"])
+    use_broll = bool(enable_broll and directives["want_broll"])
+    use_elements = bool(enable_elements and directives["want_elements"])
+    use_sfx = bool(enable_sfx and directives["want_sfx"])
+    use_captions = bool(enable_captions and directives["want_captions"])
+    use_bar = bool(enable_progress_bar and directives["want_progress_bar"])
 
     if progress_cb:
-        progress_cb(18, "[2/4] Detecting scenes & speech beats...")
+        progress_cb(10, "[1/5] Detecting scenes, prompt mood & client assets...")
 
     if enable_split:
-        ranges, method = plan_scenes(src, dur, pacing=pacing)
+        ranges, method = plan_scenes(src, dur, pacing=eff_pacing)
     else:
         ranges, method = [(0.0, round(dur, 2))], "single_pass"
 
     if scenes_dir.exists():
         shutil.rmtree(scenes_dir, ignore_errors=True)
-    scenes_dir.mkdir(parents=True, exist_ok=True)
+    ov_dir = scenes_dir / "_overlays"
+    ov_dir.mkdir(parents=True, exist_ok=True)
     clean_out.parent.mkdir(parents=True, exist_ok=True)
 
-    # Detect exposure correction once on the source clip (consistent look across all scenes)
+    # Pick real music track & real client B-roll/images
+    music_path = _pick_music_track(directives["music_mode"], prompt, client_dir) if use_music else None
+    broll_assets = _discover_client_broll(client_dir, ep_raw_dir, src, set(directives["keywords"]), limit=3) if use_broll else []
+    logo_path = _find_client_logo(client_dir) if use_elements else None
+
+    # Pre-build crisp visual PNG elements
+    elements_added: list[str] = []
+    hook_title = (episode_title or src.stem.replace("_", " ")).strip()
+    hook_title = re.sub(r"(_?4K|_?SYNCED|_?EDIT.*|_?PREVIEW.*|_?MASTER.*)", "", hook_title, flags=re.I).strip(" _-")[:30] or "FEATURED"
+    hook_png = _render_pill_png(ov_dir / "el_hook.png", hook_title, subtext="Opening Hook", accent_hex=accent_hex, scale_base=scale_base, style="hook") if use_elements else None
+    if hook_png:
+        elements_added.append(f"Hook Title ({hook_title})")
+
+    logo_png = _render_logo_bug(logo_path, ov_dir / "el_logo.png", max_px=max(72, int(scale_base * 0.085))) if logo_path else None
+    if logo_png:
+        elements_added.append(f"Brand Logo ({logo_path.name})")
+
+    # Exposure, LUT, Clarity (grain=0!)
     exp_expr = _auto_exposure_expr(src) if fix_exposure else ""
-    lut_expr = f"lut3d=file='{_esc_filter_path(lut_path)}':interp=tetrahedral" if (lut_path and lut_path.exists()) else ""
+    lut_expr = f"lut3d=file='{_esc_filter_path(eff_lut)}':interp=tetrahedral" if eff_lut else ""
     cas_val = max(0.0, min(0.4, float(clarity)))
     cas_expr = f"cas=strength={cas_val:.2f}" if cas_val > 0.01 else ""
 
-    # Zoom-safe ceiling (never blur sub-1080p footage!)
-    allow_zoom = min(even_w, even_h) >= 1080 and len(ranges) >= 2
-    max_zoom = 1.08 if min(even_w, even_h) >= 2160 else (1.06 if min(even_w, even_h) >= 1080 else 1.0)
+    allow_zoom = scale_base >= 1080 and len(ranges) >= 2
+    max_zoom = 1.09 if scale_base >= 2160 else (1.06 if scale_base >= 1080 else 1.0)
+    anchor_x, anchor_y = _detect_face_anchor(src, min(dur * 0.25, 4.0), even_w, even_h) if allow_zoom else (0.5, 0.38)
 
-    # Pick encoder: crisp libx264 (guaranteed compatibility across Intel HD 630 & CPU)
-    # Keep fast preset + CRF 18 for crisp native/4K clarity & zero grain
     v_enc = [
         "-c:v", "libx264", "-preset", "veryfast", "-crf", "18",
         "-pix_fmt", "yuv420p", "-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc", "bt709",
@@ -371,25 +849,34 @@ def build_multi_scene_edit(
     scenes_meta: list[dict[str, Any]] = []
     clip_paths: list[Path] = []
     tx_list: list[str] = []
+    broll_used: list[str] = []
     total_n = len(ranges)
 
-    # Base face anchor on first third of video for consistent framing on zoom scenes
-    anchor_x, anchor_y = _detect_face_anchor(src, min(dur * 0.25, 4.0), even_w, even_h) if allow_zoom else (0.5, 0.38)
+    # Assign client B-roll assets evenly onto middle scenes (e.g. Scene 2, 4, 6)
+    broll_slot_map: dict[int, Path] = {}
+    if broll_assets and total_n >= 2:
+        slot_indices = [i for i in range(1, max(2, total_n - 1))]
+        if not slot_indices:
+            slot_indices = [1]
+        for bi, asset in enumerate(broll_assets):
+            pos = slot_indices[min(len(slot_indices) - 1, bi * max(1, len(slot_indices) // max(1, len(broll_assets))))]
+            while pos in broll_slot_map and pos + 1 < total_n:
+                pos += 1
+            broll_slot_map[pos] = asset
 
     for idx, (s_start, s_end) in enumerate(ranges):
-        s_dur = max(0.4, s_end - s_start)
+        s_dur = max(0.5, s_end - s_start)
         num = idx + 1
         role = _role_for(idx, total_n)
-        tx_in = _resolve_tx(transition_style, idx, total_n)
+        tx_in = _resolve_tx(eff_tx, idx, total_n)
         tx_list.append(tx_in)
 
-        # Alternating shot sizes so every scene feels purposefully edited
         if not allow_zoom:
             zoom = 1.0
             framing = "Wide (native)"
         elif idx == 0:
-            zoom = 1.04
-            framing = "Tight Hook (1.04x)"
+            zoom = 1.05
+            framing = "Tight Hook (1.05x)"
         elif idx == total_n - 1:
             zoom = 1.0
             framing = "Wide Closing (1.00x)"
@@ -400,68 +887,133 @@ def build_multi_scene_edit(
             zoom = 1.0
             framing = "Wide Shot (1.00x)"
 
-        vf_parts: list[str] = []
+        vf_base: list[str] = []
         if zoom > 1.005:
             cw = max(2, (int(round(even_w / zoom)) // 2) * 2)
             ch = max(2, (int(round(even_h / zoom)) // 2) * 2)
             cx = int(round(max(0.0, min(float(even_w - cw), anchor_x * even_w - cw / 2.0))))
             cy = int(round(max(0.0, min(float(even_h - ch), anchor_y * even_h - ch * 0.42))))
-            vf_parts.append(f"crop={cw}:{ch}:{cx}:{cy}")
-            vf_parts.append(f"scale={even_w}:{even_h}:flags=lanczos")
+            vf_base.append(f"crop={cw}:{ch}:{cx}:{cy}")
+            vf_base.append(f"scale={even_w}:{even_h}:flags=lanczos")
         else:
-            vf_parts.append(f"scale={even_w}:{even_h}:flags=lanczos")
-
+            vf_base.append(f"scale={even_w}:{even_h}:flags=lanczos")
         if exp_expr:
-            vf_parts.append(exp_expr)
+            vf_base.append(exp_expr)
         if lut_expr:
-            vf_parts.append(lut_expr)
-        # Subtle micro-contrast polish on emphasis (tight) scenes for cinematic rhythm
+            vf_base.append(lut_expr)
         if zoom > 1.02:
-            vf_parts.append("eq=contrast=1.025")
+            vf_base.append("eq=contrast=1.03")
         if cas_expr:
-            vf_parts.append(cas_expr)
-        vf_parts.append("setsar=1")
-        vf = ",".join(vf_parts)
+            vf_base.append(cas_expr)
+        vf_base.append("setsar=1,format=rgba")
+
+        inputs = ["-ss", f"{s_start:.3f}", "-t", f"{s_dur:.3f}", "-i", str(src)]
+        fc = [f"[0:v]{','.join(vf_base)}[vbase]"]
+        cur_v = "[vbase]"
+        in_idx = 1
+        sc_elements: list[str] = []
+        sc_broll = ""
+
+        # Animated element: Hook title card (Scene 1) OR chapter pill (Scenes 2..N)
+        if use_elements:
+            if idx == 0 and hook_png:
+                el_png = hook_png
+                el_dur = min(3.2, max(1.2, s_dur - 0.3))
+                y_pos = f"{int(even_h * 0.14)}"
+                sc_elements.append(f"Hook Title")
+            else:
+                el_png = _render_pill_png(
+                    ov_dir / f"el_ch_{num:02d}.png",
+                    role,
+                    subtext=f"Scene {num:02d} / {total_n:02d}",
+                    accent_hex=accent_hex,
+                    scale_base=scale_base,
+                    style="chapter",
+                )
+                el_dur = min(2.8, max(1.0, s_dur - 0.3))
+                y_pos = f"{int(even_h * 0.08)}"
+                sc_elements.append(f"Chapter Pill ({role})")
+                elements_added.append(f"S{num:02d} Pill ({role})")
+
+            inputs += ["-loop", "1", "-t", f"{s_dur:.3f}", "-i", str(el_png)]
+            fade_out_st = max(0.3, el_dur - 0.35)
+            # Smooth fade + gentle slide-down entrance animation!
+            fc.append(f"[{in_idx}:v]format=rgba,fade=t=in:st=0.15:d=0.35:alpha=1,fade=t=out:st={fade_out_st:.2f}:d=0.35:alpha=1[el{in_idx}]")
+            x_expr = "(W-w)/2" if idx == 0 else f"{int(even_w * 0.055)}"
+            y_anim = f"if(lt(t,0.55),{y_pos}-28*(1-(t-0.15)/0.40),{y_pos})"
+            fc.append(f"{cur_v}[el{in_idx}]overlay=x={x_expr}:y='{y_anim}':enable='between(t,0.12,{el_dur:.2f})':eval=frame[vel{in_idx}]")
+            cur_v = f"[vel{in_idx}]"
+            in_idx += 1
+
+        # Subtle client brand logo bug in top-right safe area
+        if logo_png:
+            inputs += ["-loop", "1", "-t", f"{s_dur:.3f}", "-i", str(logo_png)]
+            lx = even_w - int(even_w * 0.055)
+            ly = int(even_h * 0.055)
+            fc.append(f"{cur_v}[{in_idx}:v]overlay=x={lx}-w:y={ly}[vlg{in_idx}]")
+            cur_v = f"[vlg{in_idx}]"
+            in_idx += 1
+
+        # Real client image or B-roll video floating card (smooth fade in/out + subtle slide!)
+        broll_asset = broll_slot_map.get(idx)
+        if broll_asset and broll_asset.exists():
+            card_w = max(240, (int(even_w * (0.68 if even_h > even_w else 0.40)) // 2) * 2)
+            card_h = max(160, (int(card_w * 9 / 16) // 2) * 2)
+            b_start = 0.6 if s_dur > 3.5 else 0.25
+            b_end = min(s_dur - 0.35, b_start + min(3.8, s_dur * 0.62))
+            if b_end - b_start >= 0.9:
+                nice_lbl = re.sub(r"[_\-]+", " ", re.sub(r"\d{3,}", "", broll_asset.stem)).replace("real ", "").strip().title()[:26]
+                if broll_asset.suffix.lower() in IMAGE_EXTS:
+                    card_png = _render_framed_image_card(broll_asset, ov_dir / f"broll_{num:02d}.png", card_w, card_h, nice_lbl, accent_hex)
+                    inputs += ["-loop", "1", "-t", f"{s_dur:.3f}", "-i", str(card_png)]
+                    fc.append(
+                        f"[{in_idx}:v]format=rgba,"
+                        f"fade=t=in:st={b_start:.2f}:d=0.35:alpha=1,"
+                        f"fade=t=out:st={max(b_start + 0.3, b_end - 0.35):.2f}:d=0.35:alpha=1[br{in_idx}]"
+                    )
+                else:
+                    # B-roll video clip scaled crisply into floating cutaway card
+                    inputs += ["-stream_loop", "-1", "-t", f"{s_dur:.3f}", "-i", str(broll_asset)]
+                    fc.append(
+                        f"[{in_idx}:v]scale={card_w}:{card_h}:force_original_aspect_ratio=increase:flags=lanczos,"
+                        f"crop={card_w}:{card_h},format=rgba,"
+                        f"pad={card_w + 10}:{card_h + 10}:5:5:color={accent_hex}@0.90,"
+                        f"fade=t=in:st={b_start:.2f}:d=0.30:alpha=1,"
+                        f"fade=t=out:st={max(b_start + 0.3, b_end - 0.30):.2f}:d=0.30:alpha=1[br{in_idx}]"
+                    )
+                by = int(even_h * (0.58 if even_h > even_w else 0.42))
+                fc.append(f"{cur_v}[br{in_idx}]overlay=x=(W-w)/2:y={by}:enable='between(t,{b_start:.2f},{b_end:.2f})'[vbr{in_idx}]")
+                cur_v = f"[vbr{in_idx}]"
+                in_idx += 1
+                sc_broll = broll_asset.name
+                broll_used.append(f"S{num:02d}: {broll_asset.name}")
+
+        fc.append(f"{cur_v}format=yuv420p[vout]")
 
         clip_path = scenes_dir / f"scene_{num:02d}.mp4"
         thumb_path = scenes_dir / f"scene_{num:02d}.jpg"
 
         if progress_cb:
-            pct = 24 + int(((idx + 1) / max(1, total_n)) * 42)
-            progress_cb(pct, f"[3/4] Rendering Scene {num}/{total_n}: {role} ({framing})...")
+            pct = 18 + int(((idx + 1) / max(1, total_n)) * 40)
+            progress_cb(pct, f"[2/5] Rendering Scene {num}/{total_n}: {role}" + (f" + {sc_broll}" if sc_broll else "") + "...")
 
-        cmd = [
-            "ffmpeg", "-y", "-hide_banner", "-loglevel", "error",
-            "-ss", f"{s_start:.3f}", "-t", f"{s_dur:.3f}",
-            "-i", str(src),
-            "-vf", vf,
-            *v_enc,
-        ]
+        cmd = ["ffmpeg", "-y", "-hide_banner", "-loglevel", "error", *inputs, "-filter_complex", ";".join(fc), "-map", "[vout]"]
         if has_audio:
-            af = f"highpass=f=70,lowpass=f=15000,acompressor=threshold=-20dB:ratio=2.4:attack=15:release=140"
-            cmd += ["-af", af, *a_enc]
+            cmd += ["-map", "0:a", "-af", "highpass=f=70,lowpass=f=15000,acompressor=threshold=-20dB:ratio=2.4:attack=15:release=140", *a_enc]
         else:
             cmd += ["-an"]
-        cmd += ["-movflags", "+faststart", str(clip_path)]
+        cmd += [*v_enc, "-movflags", "+faststart", str(clip_path)]
 
-        r = subprocess.run(cmd, capture_output=True, text=True, timeout=240, creationflags=_NO_WIN)
+        r = subprocess.run(cmd, capture_output=True, text=True, timeout=300, creationflags=_NO_WIN)
         if r.returncode != 0 or not clip_path.exists():
-            # Fallback without LUT/complex filter if a LUT file had an issue
-            fb_vf = ",".join(p for p in vf_parts if not p.startswith("lut3d="))
-            fb_cmd = [
-                "ffmpeg", "-y", "-hide_banner", "-loglevel", "error",
-                "-ss", f"{s_start:.3f}", "-t", f"{s_dur:.3f}",
-                "-i", str(src), "-vf", fb_vf, *v_enc,
-            ]
-            if has_audio:
-                fb_cmd += [*a_enc]
-            else:
-                fb_cmd += ["-an"]
+            # Minimal fallback without complex overlays if any external B-roll file failed
+            fb_vf = ",".join(p for p in vf_base if not p.startswith("lut3d=") and p != "format=rgba") + ",format=yuv420p"
+            fb_cmd = ["ffmpeg", "-y", "-hide_banner", "-loglevel", "error", "-ss", f"{s_start:.3f}", "-t", f"{s_dur:.3f}", "-i", str(src), "-vf", fb_vf, *v_enc]
+            fb_cmd += [*a_enc] if has_audio else ["-an"]
             fb_cmd += ["-movflags", "+faststart", str(clip_path)]
             subprocess.run(fb_cmd, capture_output=True, text=True, timeout=240, check=True, creationflags=_NO_WIN)
 
-        # Save crisp mid-scene JPEG thumbnail
-        mid_t = min(max(0.1, s_dur * 0.4), max(0.1, s_dur - 0.1))
+        mid_t = min(max(0.15, s_dur * 0.42), max(0.15, s_dur - 0.15))
         subprocess.run([
             "ffmpeg", "-y", "-hide_banner", "-loglevel", "error",
             "-ss", f"{mid_t:.2f}", "-i", str(clip_path), "-frames:v", "1",
@@ -478,97 +1030,194 @@ def build_multi_scene_edit(
             "zoom": round(zoom, 2),
             "framing": framing,
             "transition_in": tx_in,
+            "broll": sc_broll,
+            "elements": sc_elements,
             "clip_rel": clip_path.relative_to(ROOT).as_posix() if ROOT in clip_path.resolve().parents else str(clip_path),
             "thumb_rel": thumb_path.relative_to(ROOT).as_posix() if thumb_path.exists() and ROOT in thumb_path.resolve().parents else "",
-            "note": f"{role} · {framing}" + (f" · {tx_in.replace('_', ' ')} in" if tx_in not in ("none", "hard_cut") else ""),
+            "note": f"{role} · {framing}" + (f" · {sc_broll}" if sc_broll else ""),
         })
 
+    # Step 3: Assemble scenes with real cinema xfade transitions (track exact cut offsets for SFX!)
     if progress_cb:
-        progress_cb(70, f"[3/4] Assembling {total_n} scenes into clean timeline...")
+        progress_cb(62, f"[3/5] Joining {total_n} scenes with cinema transitions...")
 
-    # Assemble all scene clips cleanly (use xfade only when non-hard transitions exist)
+    assembled_mp4 = ov_dir / "assembled.mp4"
+    cut_times: list[float] = []
     if len(clip_paths) == 1:
-        shutil.copy2(str(clip_paths[0]), str(clean_out))
+        shutil.copy2(str(clip_paths[0]), str(assembled_mp4))
     else:
         has_xfade = any(XFADE_TRANSITIONS.get(t, "") for t in tx_list[1:])
         if not has_xfade or len(clip_paths) > 10:
-            lst = scenes_dir / "concat.txt"
+            cum = 0.0
+            for p in clip_paths[:-1]:
+                cum += _probe_video(p)["duration"]
+                cut_times.append(cum)
+            lst = ov_dir / "concat.txt"
             lst.write_text("\n".join(f"file '{p.resolve().as_posix()}'" for p in clip_paths), encoding="utf-8")
-            r_cat = subprocess.run([
+            subprocess.run([
                 "ffmpeg", "-y", "-hide_banner", "-loglevel", "error",
                 "-f", "concat", "-safe", "0", "-i", str(lst),
-                "-c", "copy", "-movflags", "+faststart", str(clean_out),
-            ], capture_output=True, text=True, timeout=180, creationflags=_NO_WIN)
-            if r_cat.returncode != 0 or not clean_out.exists():
-                subprocess.run([
-                    "ffmpeg", "-y", "-hide_banner", "-loglevel", "error",
-                    "-f", "concat", "-safe", "0", "-i", str(lst),
-                    *v_enc, *a_enc, "-movflags", "+faststart", str(clean_out),
-                ], capture_output=True, text=True, timeout=240, check=True, creationflags=_NO_WIN)
+                "-c", "copy", "-movflags", "+faststart", str(assembled_mp4),
+            ], capture_output=True, text=True, timeout=180, check=True, creationflags=_NO_WIN)
         else:
-            # Chain xfade / acrossfade cleanly for true cinema transitions
-            tx_dur = 0.28
-            inputs: list[str] = []
+            tx_dur = 0.34
+            inputs_j: list[str] = []
             durs: list[float] = []
             for p in clip_paths:
-                inputs += ["-i", str(p)]
+                inputs_j += ["-i", str(p)]
                 durs.append(_probe_video(p)["duration"])
-            fc_parts: list[str] = []
+            fc_j: list[str] = []
             for i in range(len(clip_paths)):
-                fc_parts.append(f"[{i}:v]fps={fps:.3f},setsar=1,format=yuv420p[v{i}]")
+                fc_j.append(f"[{i}:v]fps={fps:.3f},setsar=1,format=yuv420p[v{i}]")
                 if has_audio:
-                    fc_parts.append(f"[{i}:a]aresample=48000,aformat=channel_layouts=stereo[a{i}]")
-
-            cur_v = "v0"
-            cur_a = "a0"
-            cum_dur = durs[0]
+                    fc_j.append(f"[{i}:a]aresample=48000,aformat=channel_layouts=stereo[a{i}]")
+            cur_v, cur_a, cum_dur = "v0", "a0", durs[0]
             for i in range(1, len(clip_paths)):
                 xf = XFADE_TRANSITIONS.get(tx_list[i], "") or "fade"
-                td = min(tx_dur, durs[i - 1] * 0.28, durs[i] * 0.28)
-                td = max(0.08, td) if XFADE_TRANSITIONS.get(tx_list[i], "") else 0.04
+                td = min(tx_dur, durs[i - 1] * 0.25, durs[i] * 0.25)
+                td = max(0.14, td) if XFADE_TRANSITIONS.get(tx_list[i], "") else 0.05
                 offset = max(0.05, cum_dur - td)
+                cut_times.append(offset)
                 nxt_v = f"vx{i}"
-                fc_parts.append(f"[{cur_v}][v{i}]xfade=transition={xf}:duration={td:.3f}:offset={offset:.3f}[{nxt_v}]")
+                fc_j.append(f"[{cur_v}][v{i}]xfade=transition={xf}:duration={td:.3f}:offset={offset:.3f}[{nxt_v}]")
                 cur_v = nxt_v
                 if has_audio:
                     nxt_a = f"ax{i}"
-                    fc_parts.append(f"[{cur_a}][a{i}]acrossfade=d={td:.3f}:c1=tri:c2=tri[{nxt_a}]")
+                    fc_j.append(f"[{cur_a}][a{i}]acrossfade=d={td:.3f}:c1=tri:c2=tri[{nxt_a}]")
                     cur_a = nxt_a
                 cum_dur = offset + durs[i]
-
-            if has_audio:
-                fc_parts.append(f"[{cur_a}]loudnorm=I={target_lufs:.1f}:TP=-1.5:LRA=11[aout]")
-                maps = ["-map", f"[{cur_v}]", "-map", "[aout]"]
-            else:
-                maps = ["-map", f"[{cur_v}]"]
-
+            maps_j = ["-map", f"[{cur_v}]"] + (["-map", f"[{cur_a}]"] if has_audio else [])
             r_xf = subprocess.run([
                 "ffmpeg", "-y", "-hide_banner", "-loglevel", "error",
-                *inputs, "-filter_complex", ";".join(fc_parts),
-                *maps, *v_enc, *(a_enc if has_audio else ["-an"]),
-                "-movflags", "+faststart", str(clean_out),
-            ], capture_output=True, text=True, timeout=300, creationflags=_NO_WIN)
-            if r_xf.returncode != 0 or not clean_out.exists():
-                # Safe lossless concat fallback if filter graph fails
-                lst = scenes_dir / "concat.txt"
+                *inputs_j, "-filter_complex", ";".join(fc_j),
+                *maps_j, *v_enc, *(a_enc if has_audio else ["-an"]),
+                "-movflags", "+faststart", str(assembled_mp4),
+            ], capture_output=True, text=True, timeout=360, creationflags=_NO_WIN)
+            if r_xf.returncode != 0 or not assembled_mp4.exists():
+                lst = ov_dir / "concat.txt"
                 lst.write_text("\n".join(f"file '{p.resolve().as_posix()}'" for p in clip_paths), encoding="utf-8")
                 subprocess.run([
                     "ffmpeg", "-y", "-hide_banner", "-loglevel", "error",
                     "-f", "concat", "-safe", "0", "-i", str(lst),
-                    "-c", "copy", "-movflags", "+faststart", str(clean_out),
+                    "-c", "copy", "-movflags", "+faststart", str(assembled_mp4),
                 ], capture_output=True, text=True, timeout=180, check=True, creationflags=_NO_WIN)
+
+    asm_info = _probe_video(assembled_mp4)
+    asm_dur = asm_info["duration"]
+
+    # Step 4: Optional animated progress bar + cached animated Whisper captions
+    ass_path: Path | None = None
+    cap_groups = 0
+    if use_captions and has_audio:
+        if progress_cb:
+            progress_cb(72, "[4/5] Building animated captions (local Whisper)...")
+        ass_path, cap_groups = _maybe_build_captions_ass(assembled_mp4, analysis_dir, ov_dir, even_w, even_h, accent_hex, "editorial_frameless")
+
+    # Step 5: Mix real background music + transition foley SFX with sidechain voice ducking!
+    audio_master: Path | None = None
+    sfx_count = 0
+    if has_audio and (music_path or use_sfx):
+        if progress_cb:
+            progress_cb(78, "[4/5] Mixing music & transition SFX (voice-ducked)...")
+        voice_wav = ov_dir / "voice_raw.wav"
+        subprocess.run([
+            "ffmpeg", "-y", "-hide_banner", "-loglevel", "error",
+            "-i", str(assembled_mp4), "-vn", "-c:a", "pcm_s16le", "-ar", "48000", "-ac", "2", str(voice_wav),
+        ], capture_output=True, timeout=60, creationflags=_NO_WIN)
+        cues: list[dict[str, Any]] = []
+        if use_sfx:
+            hook_sfx = _pick_sfx("none", is_hook=True)
+            if hook_sfx:
+                cues.append({"at": 0.08, "file": str(hook_sfx), "volume": 0.24, "max_duration": 1.2})
+            for i_ct, ct in enumerate(cut_times):
+                tx_nm = tx_list[i_ct + 1] if (i_ct + 1) < len(tx_list) else "dissolve"
+                sxp = _pick_sfx(tx_nm, is_hook=False)
+                if sxp:
+                    cues.append({"at": max(0.0, ct - 0.12), "file": str(sxp), "volume": 0.26, "max_duration": 1.1})
+            sfx_count = len(cues)
+        if voice_wav.exists() and (music_path or cues):
+            try:
+                sys.path.insert(0, str(SRC / "audio"))
+                from sfx_mixer import build_mix
+                mixed_wav = ov_dir / "audio_master.wav"
+                build_mix(
+                    str(voice_wav),
+                    str(music_path) if music_path else "",
+                    cues,
+                    asm_dur,
+                    str(mixed_wav),
+                    music_vol=0.19,
+                    music_tail_start=max(1.0, asm_dur - 4.5),
+                )
+                if mixed_wav.exists() and mixed_wav.stat().st_size > 1000:
+                    audio_master = mixed_wav
+            except Exception:
+                audio_master = None
+
+    # Final single clean pass: burn progress bar + animated .ass captions + mux mastered ducked audio!
+    if progress_cb:
+        progress_cb(84, "[5/5] Mastering video with captions, progress bar & mixed audio...")
+
+    need_v_reencode = bool(use_bar or (ass_path and ass_path.exists()))
+    final_cmd = ["ffmpeg", "-y", "-hide_banner", "-loglevel", "error", "-i", str(assembled_mp4)]
+    if audio_master:
+        final_cmd += ["-i", str(audio_master)]
+
+    if need_v_reencode:
+        vf_final: list[str] = []
+        if use_bar:
+            bar_h = max(4, int(round(scale_base * 0.0055)))
+            vf_final.append(f"drawbox=x=0:y=0:w='iw*t/{max(0.5, asm_dur):.2f}':h={bar_h}:color={accent_hex}@0.95:t=fill")
+            elements_added.append("Animated Progress Bar")
+        if ass_path and ass_path.exists():
+            vf_final.append(f"ass=filename='{_esc_filter_path(ass_path)}'")
+        vf_final.append("format=yuv420p")
+        final_cmd += ["-vf", ",".join(vf_final), *v_enc]
+    else:
+        final_cmd += ["-c:v", "copy"]
+
+    if audio_master:
+        final_cmd += ["-map", "0:v", "-map", "1:a", "-af", f"loudnorm=I={target_lufs:.1f}:TP=-1.5:LRA=11", *a_enc]
+    elif has_audio:
+        final_cmd += ["-map", "0:v", "-map", "0:a", "-c:a", "copy"]
+    else:
+        final_cmd += ["-an"]
+
+    final_cmd += ["-movflags", "+faststart", str(clean_out)]
+    r_fin = subprocess.run(final_cmd, capture_output=True, text=True, timeout=360, creationflags=_NO_WIN)
+    if r_fin.returncode != 0 or not clean_out.exists():
+        # Safe fallback: keep assembled video + mastered audio without failing
+        shutil.copy2(str(assembled_mp4), str(clean_out))
+
+    # Clean heavy internal overlays dir (keep scene_XX.mp4, scene_XX.jpg & scenes_manifest.json!)
+    shutil.rmtree(ov_dir, ignore_errors=True)
 
     final_info = _probe_video(clean_out)
     avg_sec = round(sum(s["duration_sec"] for s in scenes_meta) / max(1, len(scenes_meta)), 1)
+    txs_used = sorted({t for t in tx_list[1:] if t and t != "none"})
+
+    creative_applied = {
+        "music_track": music_path.name if (music_path and audio_master) else "",
+        "sfx_count": sfx_count if audio_master else 0,
+        "broll_used": broll_used,
+        "elements_added": elements_added,
+        "captions_style": "editorial_frameless" if (ass_path and cap_groups > 0) else "",
+        "captions_groups": cap_groups,
+        "progress_bar": use_bar,
+        "lut": eff_lut.name if eff_lut else "",
+        "transitions_used": txs_used,
+        "prompt_overrides": directives["overrides"],
+    }
+
     manifest = {
         "created_at": time.strftime("%Y-%m-%d %H:%M"),
         "source_rel": src.relative_to(ROOT).as_posix() if ROOT in src.resolve().parents else str(src),
         "clean_rel": clean_out.relative_to(ROOT).as_posix() if ROOT in clean_out.resolve().parents else str(clean_out),
         "prompt": prompt,
         "method": method,
-        "pacing": pacing,
-        "transition_style": transition_style,
-        "lut": lut_path.name if lut_path else "",
+        "pacing": eff_pacing,
+        "transition_style": eff_tx,
+        "lut": eff_lut.name if eff_lut else "",
         "clarity": round(cas_val, 2),
         "target_lufs": target_lufs,
         "scene_count": len(scenes_meta),
@@ -576,32 +1225,42 @@ def build_multi_scene_edit(
         "resolution": f"{final_info['width']}x{final_info['height']}",
         "fps": final_info["fps"],
         "total_duration": round(final_info["duration"], 2),
-        "transitions_used": sorted({t for t in tx_list[1:] if t}),
+        "transitions_used": txs_used,
+        "creative_applied": creative_applied,
         "scenes": scenes_meta,
     }
     manifest_path = scenes_dir / "scenes_manifest.json"
     manifest_path.write_text(json.dumps(manifest, indent=2), encoding="utf-8")
     manifest["manifest_rel"] = manifest_path.relative_to(ROOT).as_posix() if ROOT in manifest_path.resolve().parents else str(manifest_path)
-    print(f"SCENES_OK: {len(scenes_meta)} scene(s) ({method}, avg {avg_sec}s) -> {clean_out}")
+    print(f"SCENES_OK: {len(scenes_meta)} scene(s) ({method}) | music={creative_applied['music_track']} sfx={sfx_count} broll={len(broll_used)} caps={cap_groups} -> {clean_out}")
     return manifest
 
 
 def main() -> None:
-    ap = argparse.ArgumentParser(description="Build multi-scene video edit with per-scene framing & transitions")
+    ap = argparse.ArgumentParser(description="Build prompt-driven multi-scene edit with images, elements, music, captions & transitions")
     ap.add_argument("--input", required=True)
     ap.add_argument("--scenes-dir", required=True)
     ap.add_argument("--out", required=True)
     ap.add_argument("--prompt", default="")
     ap.add_argument("--pacing", default="auto")
     ap.add_argument("--transition", default="auto")
+    ap.add_argument("--music", default="auto")
     ap.add_argument("--lut", default="")
     ap.add_argument("--clarity", type=float, default=0.14)
     ap.add_argument("--fix-exposure", action="store_true")
     ap.add_argument("--target-lufs", type=float, default=-14.0)
+    ap.add_argument("--title", default="")
+    ap.add_argument("--accent", default="#f5c96a")
+    ap.add_argument("--client-dir", default="")
+    ap.add_argument("--ep-raw-dir", default="")
     ap.add_argument("--no-split", action="store_true")
+    ap.add_argument("--no-elements", action="store_true")
+    ap.add_argument("--no-broll", action="store_true")
+    ap.add_argument("--no-sfx", action="store_true")
+    ap.add_argument("--no-captions", action="store_true")
+    ap.add_argument("--no-bar", action="store_true")
     args = ap.parse_args()
 
-    lut_p = Path(args.lut) if args.lut else None
     build_multi_scene_edit(
         Path(args.input),
         Path(args.scenes_dir),
@@ -609,11 +1268,21 @@ def main() -> None:
         prompt=args.prompt,
         pacing=args.pacing,
         transition_style=args.transition,
-        lut_path=lut_p,
+        music_mode=args.music,
+        lut_path=Path(args.lut) if args.lut else None,
         clarity=args.clarity,
         fix_exposure=args.fix_exposure,
         target_lufs=args.target_lufs,
         enable_split=not args.no_split,
+        enable_elements=not args.no_elements,
+        enable_broll=not args.no_broll,
+        enable_sfx=not args.no_sfx,
+        enable_captions=not args.no_captions,
+        enable_progress_bar=not args.no_bar,
+        episode_title=args.title,
+        accent_hex=args.accent,
+        client_dir=Path(args.client_dir) if args.client_dir else None,
+        ep_raw_dir=Path(args.ep_raw_dir) if args.ep_raw_dir else None,
     )
 
 

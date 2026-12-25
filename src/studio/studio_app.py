@@ -39,7 +39,7 @@ import style_learner  # noqa: E402
 import brand_kit  # noqa: E402
 import scene_builder  # noqa: E402
 
-STUDIO_VERSION = "6.4.0"
+STUDIO_VERSION = "6.5.0"
 INSTALL_STAMP = CLIENTS_DIR / ".ovs_installed.ok"
 SCORES_FILE = CLIENTS_DIR / ".ovs_scores.json"
 HISTORY_FILE = CLIENTS_DIR / ".ovs_history.json"
@@ -1620,35 +1620,44 @@ class StudioHandler(BaseHTTPRequestHandler):
             fix_exp = bool(data.get("fix_exposure", l_prefs.get("fix_exposure", True)))
             target_lufs = float(l_prefs.get("target_lufs") or -14.0)
             enable_split = bool(data.get("split_scenes", True))
+            enable_elements = bool(data.get("enable_elements", True))
+            enable_broll = bool(data.get("enable_broll", True))
+            enable_sfx = bool(data.get("enable_sfx", True))
+            enable_captions = bool(data.get("enable_captions", True))
+            enable_bar = bool(data.get("enable_progress_bar", True))
+            music_mode = str(data.get("music_track") or "auto").strip()
+            ep_title_in = str(data.get("title") or "").strip()
             pacing_pref = str(data.get("pacing") or "auto").strip().lower()
             if pacing_pref == "auto":
                 pacing_pref = str(l_prefs.get("pacing") or plan.get("edit_style") or "auto")
+            # Keep "auto" as true Auto Cinema Rhythm (prompt overrides defaults — never force hard_cut silently!)
             tx_pref = str(data.get("transition_style") or "auto").strip().lower()
-            if tx_pref == "auto":
-                tx_pref = str(l_prefs.get("transition_style") or (plan.get("pacing") or {}).get("transition") or "auto")
             style_note = str(l_prefs.get("auto_summary") or "")
             if learned.get("custom_notes"):
                 style_note = (style_note + " " + str(learned["custom_notes"])).strip()
             biz_summary = ""
+            accent_hex = "#f5c96a"
             bp_file = proj.client_dir / "brand.json"
             if bp_file.exists():
                 try:
-                    biz_summary = brand_kit.format_business_summary(json.loads(bp_file.read_text(encoding="utf-8")))
+                    bdata = json.loads(bp_file.read_text(encoding="utf-8"))
+                    biz_summary = brand_kit.format_business_summary(bdata)
+                    accent_hex = str(bdata.get("brand_color") or bdata.get("accent_color") or bdata.get("accent") or accent_hex)
                 except Exception:
                     pass
             wm_text = str(data.get("watermark") or "DRAFT - APPROVAL COPY").strip() or "DRAFT - APPROVAL COPY"
 
             def _run_start_edit(jid_: str) -> None:
-                JM.update(jid_, progress=8, stage="[1/4] AI Ensemble analyzing direction, business & style...")
+                JM.update(jid_, progress=6, stage="[1/5] AI Ensemble analyzing prompt, business & creative layers...")
                 ens_prompt = f"Video editing direction: '{prompt_txt}'."
                 if biz_summary:
                     ens_prompt += f" Business context: {biz_summary}."
                 if style_note:
-                    ens_prompt += f" Align with client's learned style: {style_note}"
+                    ens_prompt += f" Client brand context: {style_note}"
                 ens = ai_router.run_ensemble(ens_prompt + " Give 2 concise production notes.", system="You are a concise film editor.")
                 ai_notes = ens.get("notes") or []
                 if style_note:
-                    JM.update(jid_, log=f"STYLE_ALIGNED: {style_note}")
+                    JM.update(jid_, log=f"STYLE_CONTEXT: {style_note}")
                 if ai_notes:
                     JM.update(jid_, log=f"AI_ENSEMBLE ({len(ens.get('enabled', []))} models): {ai_notes[0]['provider']} replied.")
 
@@ -1662,14 +1671,34 @@ class StudioHandler(BaseHTTPRequestHandler):
                         prompt=prompt_txt,
                         pacing=pacing_pref,
                         transition_style=tx_pref,
+                        music_mode=music_mode,
                         lut_path=lut_path if (lut_path and lut_path.exists()) else None,
                         clarity=clarity_val,
                         fix_exposure=fix_exp,
                         target_lufs=target_lufs,
                         enable_split=enable_split,
+                        enable_elements=enable_elements,
+                        enable_broll=enable_broll,
+                        enable_sfx=enable_sfx,
+                        enable_captions=enable_captions,
+                        enable_progress_bar=enable_bar,
+                        episode_title=ep_title_in,
+                        accent_hex=accent_hex,
+                        client_dir=proj.client_dir,
+                        ep_raw_dir=proj.raw_dir,
+                        analysis_dir=proj.analysis_dir,
                         progress_cb=lambda pct, msg: JM.update(jid_, progress=pct, stage=msg),
                     )
-                    JM.update(jid_, log=f"SCENES_BUILT: {scene_manifest.get('scene_count', 1)} scene(s) ({scene_manifest.get('method')}, avg {scene_manifest.get('avg_sec')}s)")
+                    ca = scene_manifest.get("creative_applied") or {}
+                    JM.update(
+                        jid_,
+                        log=(
+                            f"CREATIVE_BUILT: {scene_manifest.get('scene_count', 1)} scenes | "
+                            f"music={ca.get('music_track') or 'none'} sfx={ca.get('sfx_count', 0)} "
+                            f"broll={len(ca.get('broll_used') or [])} elements={len(ca.get('elements_added') or [])} "
+                            f"captions={ca.get('captions_groups', 0)} tx={','.join(ca.get('transitions_used') or [])}"
+                        ),
+                    )
                 except Exception as exc:
                     tail_pol = str(exc)
                     JM.update(jid_, log=f"WARN scene_builder fallback: {exc}")
@@ -1683,31 +1712,33 @@ class StudioHandler(BaseHTTPRequestHandler):
                         polish_cmd.append("--fix-exposure")
                     if lut_path and lut_path.exists():
                         polish_cmd += ["--lut", str(lut_path)]
-                    ok_pol, tail_pol = JM.run_cmd(jid_, polish_cmd, stage="[3/4] Single-pass clarity & color fallback")
+                    ok_pol, tail_pol = JM.run_cmd(jid_, polish_cmd, stage="[3/5] Single-pass clarity & color fallback")
                     if not ok_pol or not clean_out.exists():
                         shutil.copy2(str(orig_source), str(clean_out))
 
-                JM.update(jid_, progress=82, stage="[4/4] Creating watermarked Preview...")
+                JM.update(jid_, progress=90, stage="[5/5] Creating watermarked Preview...")
                 ok_wm, tail_wm = JM.run_cmd(jid_, [
                     py, str(SRC / "agency" / "review_draft.py"),
                     "--input", str(clean_out), "--out", str(prev_out), "--text", wm_text,
-                ], stage="[4/4] Watermarking approval preview")
+                ], stage="[5/5] Watermarking approval preview")
                 if ok_wm and prev_out.exists():
                     sc_count = int(scene_manifest.get("scene_count") or 1)
                     sc_method = str(scene_manifest.get("method") or "single_pass")
                     sc_txs = scene_manifest.get("transitions_used") or []
                     sc_mf_rel = str(scene_manifest.get("manifest_rel") or "")
+                    ca = scene_manifest.get("creative_applied") or {}
                     meta_payload = {
                         "version": version_num,
                         "prompt": prompt_txt,
                         "applied_learned_style": bool(l_prefs),
                         "plan_label": plan.get("label", ""),
-                        "lut": lut_name,
+                        "lut": str(scene_manifest.get("lut") or lut_name),
                         "clarity": clarity_val,
                         "target_lufs": target_lufs,
                         "scene_count": sc_count,
                         "scene_method": sc_method,
                         "transitions_used": sc_txs,
+                        "creative_applied": ca,
                         "scenes_manifest_rel": sc_mf_rel,
                         "ai_models": ens.get("enabled", ["local_builtin"]),
                         "ai_notes": ai_notes,
@@ -1721,20 +1752,30 @@ class StudioHandler(BaseHTTPRequestHandler):
                     clean_rel_norm = _norm_rel(clean_out.relative_to(ROOT).as_posix())
                     prev_rel_norm = _norm_rel(prev_out.relative_to(ROOT).as_posix())
                     tx_label = ", ".join(sc_txs) if sc_txs else "hard cut"
+                    extras = []
+                    if ca.get("music_track"):
+                        extras.append(f"music {ca['music_track']}")
+                    if ca.get("sfx_count"):
+                        extras.append(f"{ca['sfx_count']} SFX")
+                    if ca.get("broll_used"):
+                        extras.append(f"{len(ca['broll_used'])} B-roll/img")
+                    if ca.get("elements_added"):
+                        extras.append(f"{len(ca['elements_added'])} elements")
+                    if ca.get("captions_groups"):
+                        extras.append(f"{ca['captions_groups']} captions")
+                    extras_txt = (", " + ", ".join(extras)) if extras else ""
                     edit_desc = (
                         f"Edit v{version_num} — \"{prompt_txt}\" "
-                        f"({sc_count} scenes via {sc_method}, tx: {tx_label}, "
-                        f"LUT: {lut_name or 'auto'}, clarity {clarity_val:.2f}, "
-                        f"{'brand style ON' if l_prefs else 'manual'}, {target_lufs:.0f} LUFS)"
+                        f"({sc_count} scenes, tx: {tx_label}, LUT: {meta_payload['lut'] or 'auto'}{extras_txt})"
                     )
                     _log_video_change(prev_rel_norm, "edit" if version_num == 1 else "changes", edit_desc, inherit_from=src_rel_norm)
                     _log_video_change(clean_rel_norm, "edit" if version_num == 1 else "changes", edit_desc, inherit_from=src_rel_norm)
-                    _log_video_change(src_rel_norm, "edit" if version_num == 1 else "changes", f"Produced {prev_out.name} ({sc_count} scenes): \"{prompt_txt}\"")
+                    _log_video_change(src_rel_norm, "edit" if version_num == 1 else "changes", f"Produced {prev_out.name} ({sc_count} scenes{extras_txt}): \"{prompt_txt}\"")
                     if sc_count > 1:
-                        sc_note = f"Split into {sc_count} scenes ({sc_method}, avg {scene_manifest.get('avg_sec', 0)}s, transitions: {tx_label})"
+                        sc_note = f"Split into {sc_count} scenes ({sc_method}, avg {scene_manifest.get('avg_sec', 0)}s, tx: {tx_label}{extras_txt})"
                         _log_video_change(prev_rel_norm, "scenes", sc_note)
                         _log_video_change(clean_rel_norm, "scenes", sc_note)
-                    JM.update(jid_, status="done", progress=100, stage=f"Preview ready ({sc_count} scenes, watermarked)!", result={"preview_rel": prev_rel_norm, "version": version_num, "scene_count": sc_count})
+                    JM.update(jid_, status="done", progress=100, stage=f"Preview ready ({sc_count} scenes{extras_txt})!", result={"preview_rel": prev_rel_norm, "version": version_num, "scene_count": sc_count, "creative_applied": ca})
                 else:
                     JM.update(jid_, status="error", progress=0, stage="Preview render failed", result={"tail": tail_wm or tail_pol})
 
@@ -2127,6 +2168,15 @@ def main() -> None:
     no_auto = "--no-auto-install" in sys.argv
     port_args = [a for a in sys.argv[1:] if a.isdigit()]
     port = int(port_args[0]) if port_args else 8765
+    try:
+        import sqlite3
+        db_p = CLIENTS_DIR / ".ovs_jobs.db"
+        if db_p.exists():
+            with sqlite3.connect(str(db_p)) as conn:
+                conn.execute("UPDATE jobs SET status='cancelled', stage='Interrupted by restart' WHERE status IN ('running','queued')")
+                conn.commit()
+    except Exception:
+        pass
     try:
         bf = _backfill_history_from_disk()
         if bf:

@@ -1609,6 +1609,17 @@ function openStartEditModal(rel, name, cli, ep, isChange = false, prevPrompt = "
   document.getElementById("seSplitScenes").checked = true;
   document.getElementById("sePacing").value = "auto";
   document.getElementById("seTransition").value = "auto";
+  document.getElementById("seElements").checked = true;
+  document.getElementById("seBroll").checked = true;
+  document.getElementById("seSfx").checked = true;
+  document.getElementById("seCaptions").checked = true;
+  document.getElementById("seBar").checked = true;
+  const niceEp = String(ep || "").replace(/^ep\d+_?/i, "").replace(/_/g, " ").trim().replace(/\b\w/g, (m) => m.toUpperCase());
+  document.getElementById("seTitle").value = niceEp;
+  const msel = document.getElementById("seMusic");
+  msel.innerHTML = `<option value="auto">Auto (Matched to Prompt Mood)</option><option value="none">No Music</option>` +
+    (META.music || []).map((m) => `<option value="${esc(m)}">${esc(m.split("/").pop())}</option>`).join("");
+  msel.value = "auto";
   const hp = document.getElementById("seHistPreview");
   hp.classList.add("hide");
   hp.innerHTML = "";
@@ -1651,6 +1662,13 @@ async function submitStartEdit() {
         split_scenes: document.getElementById("seSplitScenes").checked,
         pacing: val("sePacing") || "auto",
         transition_style: val("seTransition") || "auto",
+        music_track: val("seMusic") || "auto",
+        title: val("seTitle") || "",
+        enable_elements: document.getElementById("seElements").checked,
+        enable_broll: document.getElementById("seBroll").checked,
+        enable_sfx: document.getElementById("seSfx").checked,
+        enable_captions: document.getElementById("seCaptions").checked,
+        enable_progress_bar: document.getElementById("seBar").checked,
       }) });
     closeModal("modalStartEdit");
     toast(`Producing v${d.version} Preview${d.learned_applied ? " (aligned to brand style)" : ""} (${d.job_id})`);
@@ -1788,8 +1806,24 @@ async function openScenesModal(rel, name) {
       return;
     }
     const m = d.manifest || {};
+    const ca = m.creative_applied || {};
     document.getElementById("scenesMeta").textContent =
       `${d.scene_count} scenes · Method: ${(m.method || "beats").replace(/_/g, " ")} · Avg ${m.avg_sec || 0}s/scene · ${m.resolution || ""} ${m.fps || ""}p · LUT: ${m.lut || "auto"} · Transitions: ${(m.transitions_used || []).join(", ") || "hard cut"}`;
+    const cStrip = document.getElementById("scenesCreative");
+    const pills = [];
+    if (ca.music_track) pills.push(`Music: ${ca.music_track}`);
+    if (ca.sfx_count) pills.push(`SFX: ${ca.sfx_count} cues`);
+    if (ca.broll_used?.length) pills.push(`Images / B-Roll: ${ca.broll_used.join(", ")}`);
+    if (ca.elements_added?.length) pills.push(`Elements: ${ca.elements_added.length} animated`);
+    if (ca.captions_groups) pills.push(`Captions: ${ca.captions_groups} groups`);
+    if (ca.progress_bar) pills.push(`Progress Bar: ON`);
+    if (ca.lut) pills.push(`LUT: ${ca.lut}`);
+    if (pills.length) {
+      cStrip.innerHTML = pills.map((p) => `<span class="creative-pill">${esc(p)}</span>`).join("");
+      cStrip.classList.remove("hide");
+    } else {
+      cStrip.classList.add("hide");
+    }
     grid.innerHTML = d.scenes.map((sc) => `
       <div class="scene-card" onclick="closeModal('modalScenes');openPlayer('${esc(sc.clip_rel)}','Scene ${sc.index}: ${esc(sc.role)}')">
         <div class="scene-thumb">
@@ -1800,7 +1834,7 @@ async function openScenesModal(rel, name) {
         <div class="scene-body">
           <div class="scene-role">${esc(sc.role || `Scene ${sc.index}`)}</div>
           <div class="scene-detail">${esc(sc.framing || "Wide")} · ${Number(sc.duration_sec || 0).toFixed(1)}s</div>
-          <div class="scene-tx">${sc.transition_in && sc.transition_in !== "none" ? `In: ${esc(sc.transition_in.replace(/_/g, " "))}` : "Opening shot"}</div>
+          <div class="scene-tx">${sc.transition_in && sc.transition_in !== "none" ? `In: ${esc(sc.transition_in.replace(/_/g, " "))}` : "Opening shot"}${sc.broll ? ` · + ${esc(sc.broll)}` : ""}</div>
         </div>
       </div>`).join("");
   } catch (e) {
