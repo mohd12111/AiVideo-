@@ -1002,6 +1002,7 @@ function setMcStep(step) {
   });
   document.getElementById("mcBackBtn").classList.toggle("hide", MC_STEP === 1);
   document.getElementById("mcNextBtn").classList.toggle("hide", MC_STEP === 3);
+  document.getElementById("mcQuickSaveBtn").classList.toggle("hide", MC_STEP === 3);
   document.getElementById("mcSaveBtn").classList.toggle("hide", MC_STEP !== 3);
   document.getElementById("mcQuickSaveBtn").textContent = MC_EDITING ? "Save Changes" : "Create Client Now";
   document.getElementById("mcSaveBtn").textContent = MC_EDITING ? "Save Client Profile" : "Create Client Folder";
