@@ -1008,12 +1008,31 @@ const _scoreGrade = (n) => (Number(n) >= 85 ? "Grade A — Ready for 4K" : (Numb
 function renderDashboard() {
   const db = META.dashboard || {};
   const set = (id, v) => { const el = document.getElementById(id); if (el) el.textContent = v; };
-  set("dbClients", String(db.total_clients || (META.client_cards || []).length || 0));
+  const totalVids = (db.raw_videos || 0) + (db.cut_videos || 0) + (db.preview_videos || 0) + (db.final_videos || 0);
+  const cards = META.client_cards || [];
+
+  set("dbClients", String(db.total_clients || cards.length || 0));
+  set("dbClientsSub", `${db.clients_with_style || 0} style${(db.clients_with_style||0)===1?'':'s'} learned`);
   set("dbEpisodes", String(db.total_episodes || 0));
+  set("dbEpisodesSub", `${db.raw_videos || 0} raw clip${(db.raw_videos||0)===1?'':'s'} ready`);
   set("dbFinal", String(db.final_videos || 0));
-  set("dbAvgScore", db.scored_count ? `${db.avg_score}` : "—");
+  set("dbStorageSub", `${db.total_gb || 0} GB total library`);
   set("dbStorage", `${db.total_gb || 0} GB`);
+  set("dbTotalLine", `${totalVids} video${totalVids===1?'':'s'} across 4 workflow stages`);
+  set("dbAvgScore", db.scored_count ? `${db.avg_score}` : "—");
+  set("dbScoredSub", `${db.scored_count || 0} of ${totalVids} scored`);
   set("dbScoredBadge", `${db.scored_count || 0} Scored`);
+
+  const gradeEl = document.getElementById("dbAvgGrade");
+  if (gradeEl) {
+    if (db.scored_count) {
+      const cls = _scoreCls(db.avg_score);
+      gradeEl.className = `score-pill ${cls}`;
+      gradeEl.textContent = db.avg_score >= 85 ? "Grade A" : (db.avg_score >= 70 ? "Grade B" : (db.avg_score >= 55 ? "Grade C" : "Fix"));
+    } else {
+      gradeEl.classList.add("hide");
+    }
+  }
 
   const pBars = document.getElementById("dbPipelineBars");
   if (pBars) {
@@ -1023,46 +1042,102 @@ function renderDashboard() {
       { lbl: "Previews (WM)", val: db.preview_videos || 0, color: "#d97706" },
       { lbl: "Final Exports", val: db.final_videos || 0, color: "#059669" },
     ];
-    const mx = Math.max(1, ...rows.map((r) => r.val));
-    pBars.innerHTML = rows.map((r) => `<div class="db-bar-row">
-      <div class="db-bar-lbl">${esc(r.lbl)}</div>
-      <div class="db-bar-track"><div class="db-bar-fill" style="width:${Math.round((r.val/mx)*100)}%;background:${r.color}"></div></div>
-      <div class="db-bar-val">${r.val}</div>
-    </div>`).join("");
+    const denom = Math.max(1, totalVids);
+    pBars.innerHTML = rows.map((r) => {
+      const pct = Math.round((r.val / denom) * 100);
+      return `<div class="db-bar-row">
+        <div class="db-bar-lbl">${esc(r.lbl)}</div>
+        <div class="db-bar-track"><div class="db-bar-fill" style="width:${pct}%;background:${r.color}"></div></div>
+        <div class="db-bar-val">${r.val} <span style="color:var(--subtle);font-weight:600">(${pct}%)</span></div>
+      </div>`;
+    }).join("");
   }
 
   const cList = document.getElementById("dbClientsList");
   if (cList) {
-    const cards = META.client_cards || [];
-    cList.innerHTML = cards.slice(0, 5).map((c) => `
-      <div class="db-cli-row" onclick="openClientEpisodes('${esc(c.slug)}')">
-        <div style="display:flex;align-items:center;gap:9px;min-width:0">
-          <span class="swatch" style="background:${esc(c.accent||'#2563eb')};width:12px;height:12px"></span>
-          <strong style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(c.name)}</strong>
-          ${c.learned_style?.has_style ? `<span class="mpill style-on">Style</span>` : ""}
+    cList.innerHTML = cards.slice(0, 5).map((c) => {
+      const pct = c.raw_video_count > 0 ? Math.min(100, Math.round((c.edited_video_count / c.raw_video_count) * 100)) : (c.edited_video_count > 0 ? 100 : 0);
+      const presetTxt = (c.preset || "general_clean").replace(/_/g, " ").replace(/\b\w/g, (m) => m.toUpperCase());
+      return `<div class="db-cli-card" onclick="openClientEpisodes('${esc(c.slug)}')">
+        <div class="db-cli-ava" style="background:${esc(c.accent||'#2563eb')}">
+          ${c.logo_rel ? `<img src="${mediaUrl(c.logo_rel)}" alt="" />` : esc((c.name || "C").slice(0, 2).toUpperCase())}
         </div>
-        <span style="font-size:11.5px;color:var(--subtle);white-space:nowrap">${c.episode_count} ep · ${c.raw_video_count} raw · ${c.edited_video_count} final</span>
-      </div>`).join("") || `<span style="color:var(--subtle);font-size:12.5px">No clients yet.</span>`;
+        <div style="flex:1;min-width:0">
+          <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">
+            <strong style="font-size:13.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(c.name)}</strong>
+            ${c.learned_style?.has_style ? `<span class="mpill style-on" style="font-size:10px;padding:1px 6px">Style</span>` : ""}
+          </div>
+          <div style="font-size:11px;color:var(--subtle)">${esc(presetTxt)} · ${c.episode_count} ep · ${c.raw_video_count} raw · ${c.edited_video_count} final</div>
+          <div class="db-cli-prog"><div style="width:${pct}%"></div></div>
+        </div>
+        <span style="font-size:12px;color:var(--primary);font-weight:700;flex-shrink:0">Open →</span>
+      </div>`;
+    }).join("") || `<span style="color:var(--subtle);font-size:12.5px">No clients yet.</span>`;
   }
+
+  // Collect all videos across all clients for Unscored + Recent gallery
+  const allVids = [];
+  for (const [cli, eps] of Object.entries(META.client_projects || {})) {
+    for (const ep of eps) {
+      for (const [bk, arr] of [["final", ep.outputs || []], ["preview", ep.previews || []], ["cuts", ep.cuts || []], ["raw", ep.files || []]]) {
+        for (const f of arr) {
+          if (f.kind === "video") allVids.push({ ...f, _client: cli, _ep: ep.name, _bucket: bk });
+        }
+      }
+    }
+  }
+  const scoredRels = new Set((db.scores || []).map((s) => s.rel));
 
   const sBody = document.getElementById("dbScoresBody");
   if (sBody) {
     const scs = db.scores || [];
     if (!scs.length) {
-      sBody.innerHTML = `<div class="empty" style="padding:22px"><h3>No videos scored yet</h3><p>Open any episode folder and click <b>Score</b> on a video to grade lighting, exposure, focus, framing, color &amp; shake (0–100).</p></div>`;
+      sBody.innerHTML = `<div class="empty" style="padding:20px"><h3>No videos scored yet</h3><p>Click <b>Score</b> on any video below to grade lighting, exposure, focus, framing, color &amp; shake (0–100).</p></div>`;
     } else {
       sBody.innerHTML = scs.map((sc) => {
         const cls = _scoreCls(sc.score_100);
-        return `<div class="db-score-row" onclick="openScoreModal('${esc(sc.rel)}')">
-          <span class="score-pill ${cls}" style="min-width:56px">${sc.score_100}/100</span>
+        const dims = sc.sub_scores || {};
+        const mini = ["focus", "camera_shake", "lighting", "headroom"]
+          .filter((k) => dims[k] !== undefined)
+          .map((k) => `<span class="mpill" style="font-size:10.5px;padding:2px 6px">${k.replace(/_/g, " ")} ${Math.round(Number(dims[k]))}</span>`)
+          .join("");
+        return `<div class="db-score-card" onclick="openScoreModal('${esc(sc.rel)}')">
+          <div class="db-score-thumb"><img src="${thumbUrl(sc.rel)}" loading="lazy" alt="" /></div>
+          <div class="db-score-ring-sm ${cls}">${sc.score_100}</div>
           <div style="flex:1;min-width:0">
-            <div style="font-weight:700;font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(sc.name)}</div>
-            <div style="font-size:11.5px;color:var(--subtle)">${esc(sc.client || '')} / ${esc(sc.folder || '')} · ${esc(sc.scored_at || '')}</div>
+            <div style="font-weight:800;font-size:13.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(sc.name)}</div>
+            <div style="font-size:11.5px;color:var(--subtle);margin-bottom:5px">${esc(sc.client || '')} / ${esc(sc.folder || '')} · ${esc(sc.scored_at || '')}</div>
+            <div class="meta-pills">${mini}</div>
           </div>
-          <span style="font-size:12px;color:var(--primary);font-weight:700">Breakdown →</span>
+          <span class="btn sec sm" style="flex-shrink:0">Breakdown →</span>
         </div>`;
       }).join("");
     }
+  }
+
+  // 1-Click Unscored Videos Strip
+  const unscored = allVids.filter((v) => !scoredRels.has(v.rel)).slice(0, 6);
+  const uWrap = document.getElementById("dbUnscoredWrap");
+  const uGrid = document.getElementById("dbUnscoredGrid");
+  if (uWrap && uGrid) {
+    uWrap.classList.toggle("hide", !unscored.length);
+    uGrid.innerHTML = unscored.map((v) => `<div class="db-mini-card">
+      <img src="${thumbUrl(v.rel)}" loading="lazy" alt="" />
+      <div style="flex:1;min-width:0">
+        <div style="font-weight:700;font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis" title="${esc(v.name)}">${esc(v.name)}</div>
+        <div style="font-size:10.5px;color:var(--subtle)">${esc(v._client)} · ${esc(v.meta?.res_label || v._bucket)}</div>
+      </div>
+      <button class="btn sec sm" onclick="runScoreVideo('${esc(v.rel)}','${esc(v._client)}','${esc(v._ep)}')">Score</button>
+    </div>`).join("");
+  }
+
+  // Recent Videos Visual Gallery
+  const rGrid = document.getElementById("dbRecentGrid");
+  const rCard = document.getElementById("dbRecentCard");
+  if (rGrid && rCard) {
+    const recent = allVids.slice().sort((a, z) => (z.mtime || 0) - (a.mtime || 0)).slice(0, 4);
+    rCard.classList.toggle("hide", !recent.length);
+    rGrid.innerHTML = recent.map((v) => _mediaCardHtml(v, v._bucket, v._bucket.toUpperCase(), v._client, v._ep, false)).join("");
   }
 }
 

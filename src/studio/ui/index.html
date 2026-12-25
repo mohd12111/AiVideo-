@@ -78,32 +78,93 @@
             <p>Live overview across all clients, pipeline folders, storage &amp; 0–100 video quality scores</p>
           </div>
           <div class="btn-row">
+            <button class="btn sec" onclick="switchView('clients')">All Clients</button>
             <button class="btn sec" onclick="openModal('modalNewClient')">+ New Client</button>
             <button class="btn" onclick="openAddVideoModal()">+ Upload Video</button>
           </div>
         </div>
-        <div class="grid4" style="margin-bottom:16px">
-          <div class="kpi"><div class="kpi-val num" id="dbClients">0</div><div class="kpi-lbl">Active Clients</div></div>
-          <div class="kpi"><div class="kpi-val num" id="dbEpisodes">0</div><div class="kpi-lbl">Episodes / Projects</div></div>
-          <div class="kpi"><div class="kpi-val num" id="dbFinal">0</div><div class="kpi-lbl">Final Exports</div></div>
-          <div class="kpi"><div class="kpi-val num" id="dbAvgScore">—</div><div class="kpi-lbl">Avg Video Score (0–100)</div></div>
-        </div>
-        <div class="grid2" style="margin-bottom:16px">
-          <div class="card" style="margin-bottom:0">
-            <div class="card-title"><span>Pipeline Breakdown</span><span class="mono" id="dbStorage">0 GB</span></div>
-            <div id="dbPipelineBars" class="db-bars"></div>
+
+        <div class="db-kpi-grid">
+          <div class="db-kpi" onclick="switchView('clients')">
+            <div class="db-kpi-icon blue"><svg class="ico" viewBox="0 0 24 24"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg></div>
+            <div>
+              <div class="db-kpi-lbl">Active Clients</div>
+              <div class="db-kpi-val num" id="dbClients">0</div>
+              <div class="db-kpi-sub" id="dbClientsSub">0 styles learned</div>
+            </div>
           </div>
-          <div class="card" style="margin-bottom:0">
-            <div class="card-title"><span>Client Readiness</span><button class="btn ghost sm" onclick="switchView('clients')">All Clients →</button></div>
+          <div class="db-kpi" onclick="switchView('clients')">
+            <div class="db-kpi-icon indigo"><svg class="ico" viewBox="0 0 24 24"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg></div>
+            <div>
+              <div class="db-kpi-lbl">Episodes / Projects</div>
+              <div class="db-kpi-val num" id="dbEpisodes">0</div>
+              <div class="db-kpi-sub" id="dbEpisodesSub">0 raw videos ready</div>
+            </div>
+          </div>
+          <div class="db-kpi" onclick="switchView('library')">
+            <div class="db-kpi-icon emerald"><svg class="ico" viewBox="0 0 24 24"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg></div>
+            <div>
+              <div class="db-kpi-lbl">Final Exports</div>
+              <div class="db-kpi-val num" id="dbFinal">0</div>
+              <div class="db-kpi-sub" id="dbStorageSub">0 GB total library</div>
+            </div>
+          </div>
+          <div class="db-kpi">
+            <div class="db-kpi-icon amber"><svg class="ico" viewBox="0 0 24 24"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg></div>
+            <div>
+              <div class="db-kpi-lbl">Avg Video Score</div>
+              <div style="display:flex;align-items:baseline;gap:8px">
+                <div class="db-kpi-val num" id="dbAvgScore">—</div>
+                <span class="score-pill mid hide" id="dbAvgGrade"></span>
+              </div>
+              <div class="db-kpi-sub" id="dbScoredSub">0 videos scored</div>
+            </div>
+          </div>
+        </div>
+
+        <div class="db-main-grid">
+          <div class="card db-panel">
+            <div class="card-title">
+              <span>Pipeline Breakdown</span>
+              <span class="badge ok" id="dbStorage">0 GB</span>
+            </div>
+            <div class="db-total-line" id="dbTotalLine">0 total videos across 4 workflow stages</div>
+            <div id="dbPipelineBars" class="db-bars"></div>
+            <div class="db-flow-strip">
+              <span class="flow-dot raw">Raw</span><span class="flow-arr">→</span>
+              <span class="flow-dot cuts">Cuts</span><span class="flow-arr">→</span>
+              <span class="flow-dot prev">Preview (WM)</span><span class="flow-arr">→</span>
+              <span class="flow-dot final">Final Export</span>
+            </div>
+          </div>
+
+          <div class="card db-panel">
+            <div class="card-title">
+              <span>Client Readiness</span>
+              <button class="btn ghost sm" onclick="switchView('clients')">All Clients →</button>
+            </div>
             <div id="dbClientsList" class="db-client-list"></div>
           </div>
         </div>
+
         <div class="card">
           <div class="card-title">
             <span>Video Quality Scores (0–100 · 9 Camera Dimensions)</span>
-            <span class="badge" id="dbScoredBadge">0 Scored</span>
+            <span class="badge ok" id="dbScoredBadge">0 Scored</span>
           </div>
           <div id="dbScoresBody"></div>
+          <div id="dbUnscoredWrap" class="hide" style="margin-top:16px;padding-top:14px;border-top:1px solid var(--border)">
+            <div class="card-title" style="margin-bottom:10px"><span>Score More Videos (1-Click Analysis)</span></div>
+            <div id="dbUnscoredGrid" class="db-mini-grid"></div>
+          </div>
+        </div>
+
+        <div class="card" id="dbRecentCard">
+          <div class="card-title">
+            <span>Recent Videos</span>
+            <button class="btn ghost sm" onclick="switchView('library')">Browse All →</button>
+          </div>
+          <div id="dbRecentGrid" class="media-grid"></div>
         </div>
       </section>
 
