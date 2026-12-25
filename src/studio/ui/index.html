@@ -855,6 +855,24 @@
   </div>
 </div>
 
+<!-- Modal: Reopen Final Video back to Edit Stage -->
+<div id="modalReopen" class="modal-bg hide" onclick="if(event.target===this) closeModal('modalReopen')">
+  <div class="modal">
+    <div class="modal-head"><h3>Send Final Video Back to Edit</h3><button class="btn ghost sm" onclick="closeModal('modalReopen')">Close</button></div>
+    <p style="font-size:13px;color:var(--muted);margin-bottom:14px">Mistake or need another change? Move <strong id="roName"></strong> out of <b>Final Export</b> back to an active edit stage (lossless, keeps your video score).</p>
+    <div class="grid2">
+      <button class="btn sec" style="height:auto;padding:12px;flex-direction:column;align-items:flex-start;gap:3px;text-align:left" onclick="submitReopen('cuts')">
+        <strong>Move to Cuts</strong>
+        <span style="font-size:11.5px;color:var(--subtle);font-weight:500">Continue editing with Start Edit</span>
+      </button>
+      <button class="btn warn-btn" style="height:auto;padding:12px;flex-direction:column;align-items:flex-start;gap:3px;text-align:left" onclick="submitReopen('preview')">
+        <strong>Move to Preview</strong>
+        <span style="font-size:11.5px;color:var(--warn);font-weight:500">Review again or request Changes</span>
+      </button>
+    </div>
+  </div>
+</div>
+
 <!-- Modal: Command Palette (Ctrl+K) -->
 <div id="palette" class="modal-bg hide" onclick="if(event.target===this) closePalette()">
   <div class="modal">

@@ -1038,6 +1038,33 @@ class StudioHandler(BaseHTTPRequestHandler):
             self._send_json({"ok": True, "old_rel": rel, "new_rel": dest.relative_to(ROOT).as_posix(), "name": dest.name})
             return
 
+        if parsed.path == "/api/final/reopen":
+            rel = str(data.get("path") or "")
+            dest_stage = str(data.get("stage") or "cuts").lower()
+            if dest_stage not in ("cuts", "preview"):
+                dest_stage = "cuts"
+            target = resolve_safe_media(rel, CLIENT_ONLY_ROOTS)
+            if target is None or target.suffix.lower() not in VIDEO_EXTS:
+                self._send_json({"error": "Invalid final video file."}, 403)
+                return
+            proj = resolve_project(folder, client=client, must_exist=False).ensure()
+            dest_dir = _bucket_dir(proj, dest_stage)
+            dest_dir.mkdir(parents=True, exist_ok=True)
+            dest = dest_dir / target.name
+            if dest.exists():
+                stem = target.stem
+                dest = dest_dir / f"{stem}_reopened_{time.strftime('%H%M%S')}{target.suffix}"
+            shutil.move(str(target), str(dest))
+            new_rel = dest.relative_to(ROOT).as_posix()
+            # Carry over cached video score to the new location
+            with _META_LOCK:
+                scores = _load_scores()
+                if rel in scores:
+                    scores[new_rel] = scores.pop(rel)
+                    _save_scores(scores)
+            self._send_json({"ok": True, "new_rel": new_rel, "stage": dest_stage, "name": dest.name})
+            return
+
         if parsed.path == "/api/file/move":
             rel = str(data.get("path") or "")
             target = resolve_safe_media(rel, CLIENT_ONLY_ROOTS)

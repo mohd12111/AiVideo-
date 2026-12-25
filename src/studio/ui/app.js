@@ -630,7 +630,8 @@ function _mediaCardHtml(item, badgeCls, badgeTxt, epClient, epName, withActions 
     } else if (CH_FOLDER === "final") {
       primaryRow = `<div class="card-primary-row">
         <button class="btn sec sm" onclick="openThumbsModal('${esc(item.rel)}','${esc(epClient)}','${esc(epName)}')">Thumbnail</button>
-        <button class="btn ghost sm" style="flex:0 0 auto;padding:5px 8px;border:1px solid var(--border)" title="Learn this video's style for future edits" onclick="learnStyleFromVideo('${esc(item.rel)}','${esc(epClient)}')">Learn Style</button>
+        <button class="btn warn-btn sm" style="flex:0 0 auto;padding:5px 8px" title="Shift back to Cuts or Preview if not final" onclick="openReopenModal('${esc(item.rel)}','${esc(item.name)}','${esc(epClient)}','${esc(epName)}')">Reopen</button>
+        <button class="btn ghost sm" style="flex:0 0 auto;padding:5px 7px;border:1px solid var(--border)" title="Learn this video's style for future edits" onclick="learnStyleFromVideo('${esc(item.rel)}','${esc(epClient)}')">Style</button>
       </div>`;
     }
   }
@@ -1740,6 +1741,28 @@ async function clearClientStyle() {
   } catch (e) { toast(e.message, 4500); }
 }
 
+/* Send Final Export back to Cuts or Preview (if finalized by mistake) */
+let RO_CTX = null;
+function openReopenModal(rel, name, cli, ep) {
+  RO_CTX = { rel, name, cli, ep };
+  document.getElementById("roName").textContent = name;
+  openModal("modalReopen");
+}
+async function submitReopen(stage) {
+  if (!LIVE || !RO_CTX) return;
+  try {
+    const d = await apiFetch("/api/final/reopen", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ path: RO_CTX.rel, client: RO_CTX.cli, folder: RO_CTX.ep, stage }),
+    });
+    closeModal("modalReopen");
+    toast(`Moved to ${stage === "preview" ? "Preview (Watermark)" : "Cuts"}!`);
+    await loadMeta();
+    openClientEpisodes(RO_CTX.cli, RO_CTX.ep, d.stage);
+  } catch (e) { toast(e.message, 4500); }
+}
+
 function openFinalizeModal(rel, cli, ep) {
   FIN_CTX = { rel, cli, ep };
   document.getElementById("finTitle").value = ep.replace(/_/g, " ").toUpperCase();
@@ -1971,7 +1994,7 @@ document.addEventListener("keydown", (e) => {
   if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") { e.preventDefault(); openPalette(); return; }
   if (e.key === "Escape") {
     closePalette(); closePlayer(); closeCompare();
-    ["modalNewClient", "modalNewEpisode", "modalQuickUpload", "modalRename", "modalMove", "modalDelete", "modalStartEdit", "modalFinalize", "modalThumbs", "modalClientStyle", "modalDeleteClient", "modalScore"].forEach(closeModal);
+    ["modalNewClient", "modalNewEpisode", "modalQuickUpload", "modalRename", "modalMove", "modalDelete", "modalStartEdit", "modalFinalize", "modalThumbs", "modalClientStyle", "modalDeleteClient", "modalScore", "modalReopen"].forEach(closeModal);
     return;
   }
   const pv = document.getElementById("plVid");
