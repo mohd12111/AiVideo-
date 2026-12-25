@@ -322,8 +322,8 @@ function renderClientVideosExplorer(card, eps) {
               <span class="mpill final">${b.final.length} final</span>
             </div>
             <div class="folder-foot">
-              <button class="btn sm" onclick="event.stopPropagation();openEpisodeFolder('${esc(ep.name)}')">Open Episode</button>
-              <button class="btn sec sm" onclick="event.stopPropagation();openAddVideoModal('${esc(ACTIVE_CLIENT)}','${esc(ep.name)}','raw')">+ Add Raw</button>
+              <button class="btn f-open" onclick="event.stopPropagation();openEpisodeFolder('${esc(ep.name)}')"><svg class="ico ico-sm" viewBox="0 0 24 24"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg> Open Episode</button>
+              <button class="btn sec f-upload" onclick="event.stopPropagation();openAddVideoModal('${esc(ACTIVE_CLIENT)}','${esc(ep.name)}','raw')"><svg class="ico ico-sm" viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg> Add Raw</button>
             </div>
           </div>
         </div>`;
@@ -373,9 +373,9 @@ function renderClientVideosExplorer(card, eps) {
             <div class="folder-path mono">${esc(m.sub(ep.name))}</div>
             <div style="font-size:12px;color:var(--muted)">${esc(d.desc)}</div>
             <div class="folder-foot">
-              <button class="btn sm" onclick="event.stopPropagation();openSubFolder('${d.key}')">Open</button>
-              <button class="btn sec sm" onclick="event.stopPropagation();openAddVideoModal('${esc(ACTIVE_CLIENT)}','${esc(ep.name)}','${d.key}')">+ Upload</button>
-              <button class="btn ghost sm" onclick="event.stopPropagation();ACTIVE_PROJECT='${esc(ep.name)}';openFolder('${m.openWhich}')">PC</button>
+              <button class="btn f-open" onclick="event.stopPropagation();openSubFolder('${d.key}')"><svg class="ico ico-sm" viewBox="0 0 24 24"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg> Open</button>
+              <button class="btn sec f-upload" onclick="event.stopPropagation();openAddVideoModal('${esc(ACTIVE_CLIENT)}','${esc(ep.name)}','${d.key}')"><svg class="ico ico-sm" viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg> Upload</button>
+              <button class="f-pc" title="Open folder in File Explorer" aria-label="Open folder in File Explorer" onclick="event.stopPropagation();ACTIVE_PROJECT='${esc(ep.name)}';openFolder('${m.openWhich}')"><svg class="ico ico-sm" viewBox="0 0 24 24"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/></svg></button>
             </div>
           </div>
         </div>`;
