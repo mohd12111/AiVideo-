@@ -612,6 +612,29 @@ input:focus, select:focus, textarea:focus { outline: none; border-color: var(--p
   background: var(--raw-bg); border: 1px solid rgba(29, 78, 216, 0.25);
 }
 
+/* Polished Client Hero Header */
+.client-hero-pro {
+  display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap;
+  background: var(--surface); border: 1px solid var(--border); border-radius: 14px;
+  padding: 16px 20px; margin-bottom: 14px; box-shadow: var(--shadow-sm);
+}
+.ch-left { display: flex; align-items: center; gap: 12px; min-width: 0; flex: 1; }
+.ch-title-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.ch-title-row h1 { font-size: 20px; font-weight: 800; letter-spacing: -0.025em; margin: 0; }
+.ch-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.ch-actions .btn { height: 34px; padding: 0 13px; }
+.ch-actions .f-pc, .ch-left .f-pc {
+  width: 34px; height: 34px; padding: 0; border-radius: var(--radius-sm);
+  border: 1px solid var(--border-hi); background: var(--surface); color: var(--muted);
+  display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0;
+  transition: background 140ms ease, border-color 140ms ease, color 140ms ease;
+}
+.ch-actions .f-pc:hover, .ch-left .f-pc:hover { background: var(--surface-2); border-color: var(--primary); color: var(--primary); }
+.client-hero-logo.clickable {
+  border: none; cursor: pointer; transition: transform 140ms ease, box-shadow 140ms ease;
+}
+.client-hero-logo.clickable:hover { transform: scale(1.05); box-shadow: var(--shadow-md); }
+
 @media (prefers-reduced-motion: reduce) {
   * { transition: none !important; animation: none !important; }
 }

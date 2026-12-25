@@ -345,13 +345,14 @@ function renderClientHub() {
   logoEl.style.background = card.accent || "#2563eb";
   logoEl.innerHTML = card.logo_rel ? `<img src="${mediaUrl(card.logo_rel)}" alt="" />` : esc((card.name || "C").slice(0, 2).toUpperCase());
   document.getElementById("chName").textContent = card.name;
-  document.getElementById("chStats").textContent = `${card.episode_count} episode(s) · ${card.raw_video_count} raw · ${card.edited_video_count} final`;
+  document.getElementById("chStats").textContent = `${card.episode_count} episode${card.episode_count===1?'':'s'} · ${card.raw_video_count} raw · ${card.edited_video_count} final`;
+  const pp = document.getElementById("chPresetPill");
+  if (pp) pp.textContent = (card.preset || "general_clean").replace(/_/g, " ").replace(/\b\w/g, (m) => m.toUpperCase());
+  const sp = document.getElementById("chStylePill");
+  const hasSt = Boolean(card.learned_style?.has_style);
+  if (sp) sp.classList.toggle("hide", !hasSt);
   const sBtn = document.getElementById("chStyleBtn");
-  if (sBtn) {
-    const hasSt = Boolean(card.learned_style?.has_style);
-    sBtn.classList.toggle("style-active", hasSt);
-    sBtn.textContent = hasSt ? "Style Learned ✓" : "Brand Style";
-  }
+  if (sBtn) sBtn.classList.toggle("style-active", hasSt);
   const eps = (META.client_projects || {})[ACTIVE_CLIENT] || [];
   if (CH_EP && !eps.some((e) => e.name === CH_EP)) { CH_EP = ""; CH_FOLDER = ""; }
   const epSelect = document.getElementById("chEpSelect");
@@ -1025,6 +1026,8 @@ function resetNewClientWizard() {
   document.getElementById("mcColorSwatches").innerHTML = "";
   document.getElementById("mcExtractBtn").classList.add("hide");
   document.getElementById("mcRefVideoWrap").classList.remove("hide");
+  document.getElementById("mcOpenFullStyleBtn").classList.add("hide");
+  document.getElementById("mcLearnedMini").classList.add("hide");
   document.getElementById("mcRefVideo").value = "";
   document.querySelectorAll("#mcToneChips .chip").forEach((c) => c.classList.remove("active"));
   setMcStep(1);
@@ -1036,7 +1039,17 @@ async function openEditClientModal() {
   document.getElementById("mcModalTitle").textContent = `Client Info — ${ACTIVE_CLIENT}`;
   document.getElementById("mcSlug").value = ACTIVE_CLIENT;
   document.getElementById("mcSlug").disabled = true;
-  document.getElementById("mcRefVideoWrap").classList.add("hide");
+  document.getElementById("mcRefVideoWrap").classList.remove("hide");
+  document.getElementById("mcOpenFullStyleBtn").classList.remove("hide");
+  document.getElementById("mcRefVideo").value = "";
+  const curCard = (META.client_cards || []).find((c) => c.slug === ACTIVE_CLIENT);
+  const lm = document.getElementById("mcLearnedMini");
+  if (curCard?.learned_style?.has_style) {
+    lm.textContent = `✓ Learned Style: ${curCard.learned_style.auto_summary}`;
+    lm.classList.remove("hide");
+  } else {
+    lm.classList.add("hide");
+  }
   try {
     const d = await apiFetch(`/api/client/profile?client=${encodeURIComponent(ACTIVE_CLIENT)}`);
     const p = d.profile || {};
@@ -1136,11 +1149,13 @@ async function submitNewClient() {
       await uploadOne(MC_PENDING_LOGO, slug, "brand", "logo", "up");
       MC_PENDING_LOGO = null;
     }
-    const refFile = !MC_EDITING ? document.getElementById("mcRefVideo")?.files?.[0] : null;
-    if (refFile) {
-      await uploadOne(refFile, slug, "style_ref", "style_ref", "up");
+    const refFiles = document.getElementById("mcRefVideo")?.files;
+    if (refFiles?.length) {
+      for (const rf of refFiles) {
+        await uploadOne(rf, slug, "style_ref", "style_ref", "up");
+      }
       apiFetch("/api/style/learn", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ client: slug }) }).catch(() => {});
-      toast(`Saved '${name}' & started learning style in background!`);
+      toast(`Saved '${name}' & learning style from ${refFiles.length} reference video(s)!`);
     } else {
       toast(MC_EDITING ? `Updated profile for '${name}'!` : `Created client '${name}'!`);
     }
