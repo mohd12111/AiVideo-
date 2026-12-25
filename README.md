@@ -1,8 +1,8 @@
-# Open Video Studio v4.0.0
+# Open Video Studio v5.0.0
 
 **Clarity-First 4K Video Editor, Paid-Client Agency Suite & Universal Business Ads Studio** — 100% local, zero paid APIs, zero AI tokens.
 
-Works identically in **PowerShell, Windows CMD, VS Code, Antigravity, Cursor, Git Bash, macOS, and Linux** — or double-click `Start_Video_Studio.bat` / `./start_studio.sh` with no terminal at all.
+Works identically in **PowerShell, Windows CMD, VS Code, Antigravity, Cursor, Git Bash, macOS, and Linux** — or double-click **`Start_Video_Studio.bat`** (frameless desktop app window) or **`index.html`** directly to browse **all 51 required modules**!
 
 ## One-Command Modular Install
 The default install is **lightweight & fast** (`FFmpeg`, `Python`, `Node`, `HyperFrames`, `requirements-core.txt`, lightweight speech/face models). Add optional heavy tools only when you need them:
@@ -59,7 +59,7 @@ python ovs.py test                                                  # Automated 
 ```
 
 ## Documentation
-- [Folder Guide](docs/FOLDER_GUIDE.md) · [Installation Guide](docs/INSTALL.md) · [Quality 4K & Clarity Guide](docs/QUALITY_GUIDE.md) · [Agency Workflow](docs/AGENCY_WORKFLOW.md) · [Presets, LUTs & Blueprints](docs/PRESETS.md) · [Hardware Guide](docs/HARDWARE_GUIDE.md) · [Troubleshooting](docs/TROUBLESHOOTING.md) · [Agent Guide](AGENTS.md)
+- [Studio App Guide](docs/STUDIO_APP_GUIDE.md) · [Director Guide](docs/DIRECTOR_GUIDE.md) · [Creative Toolkit](docs/CREATIVE_TOOLKIT.md) · [Folder Guide](docs/FOLDER_GUIDE.md) · [Installation Guide](docs/INSTALL.md) · [Quality 4K & Clarity Guide](docs/QUALITY_GUIDE.md) · [Agency Workflow](docs/AGENCY_WORKFLOW.md) · [Agent Guide](AGENTS.md)
 
 ## License
 MIT — see [LICENSE](LICENSE). External open-source tools and CC0 assets remain under their own licenses.

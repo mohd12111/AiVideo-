@@ -1,10 +1,12 @@
 #!/usr/bin/env python3
 """
-Open Video Studio v3.3.0 — Local Zero-Token Web UI (Film Mode + Converting Ads Mode).
-Pure Python standard library HTTP server — zero web framework dependencies.
-Uses canonical clients/<client>/ layout, 4K master defaults, streaming 2 GB uploads
-with safe extension allowlisting, active-job locking (HTTP 409), and Ad Copy Preview.
-Opens at http://127.0.0.1:8765
+Open Video Studio v5.0.0 — Desktop-Grade Local Studio Server.
+Serves the unified 9-view SPA + All 51 Modules Hub (`src/studio/ui/index.html`),
+SQLite persistent job queue with Cancel & progress (`jobs.py`), safe HTTP 206
+byte-range media streaming (`media_stream.py`), streaming 2 GB uploads, and the
+8-stage Master Auto-Produce pipeline (`pipeline_runner.py`).
+
+Strictly bound to 127.0.0.1 (never 0.0.0.0). Zero external web frameworks!
 """
 from __future__ import annotations
 
@@ -13,7 +15,6 @@ import os
 import re
 import subprocess
 import sys
-import threading
 import urllib.parse
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -21,213 +22,112 @@ from typing import Any
 
 ROOT = Path(__file__).resolve().parents[2]
 SRC = ROOT / "src"
+STUDIO_DIR = Path(__file__).resolve().parent
+UI_DIR = STUDIO_DIR / "ui"
+
 sys.path.insert(0, str(SRC / "core"))
+sys.path.insert(0, str(STUDIO_DIR))
 from paths import CLIENTS_DIR, PRESETS_DIR, list_clients, resolve_project, safe_slug  # noqa: E402
+from jobs import JobManager  # noqa: E402
+from media_stream import resolve_safe_media, serve_media  # noqa: E402
+from pipeline_runner import run_master_pipeline  # noqa: E402
 
 LUTS_DIR = ROOT / "assets" / "luts"
 BLUEPRINTS_DIR = PRESETS_DIR / "ad_blueprints"
 ARCS_DIR = PRESETS_DIR / "story_arcs"
-UI_HTML = Path(__file__).resolve().parent / "studio_ui.html"
-
 MAX_UPLOAD_MB = int(os.environ.get("OVS_MAX_UPLOAD_MB", "2048"))
 MAX_UPLOAD_BYTES = MAX_UPLOAD_MB * 1024 * 1024
-UPLOAD_CHUNK = 1024 * 1024  # 1 MB streaming chunks
-ALLOWED_UPLOAD_EXTS = {
+UPLOAD_CHUNK = 1024 * 1024
+ALLOWED_EXTS = {
     ".mp4", ".mov", ".mkv", ".avi", ".webm", ".m4v",
     ".jpg", ".jpeg", ".png", ".webp",
-    ".wav", ".mp3", ".m4a", ".json",
+    ".wav", ".mp3", ".m4a", ".json", ".txt",
 }
+VIDEO_EXTS = {".mp4", ".mov", ".mkv", ".avi", ".webm", ".m4v"}
+ALLOWED_MEDIA_ROOTS = [CLIENTS_DIR, ROOT / "assets"]
 
-JOBS: dict[str, dict[str, Any]] = {}
-JOBS_LOCK = threading.Lock()
+JM = JobManager(CLIENTS_DIR / ".ovs_jobs.db")
 
 
 def safe_filename(name: str) -> str:
-    # Strip any directory segments and block traversal ("..", absolute paths)
     base = Path(name.replace("\\", "/")).name
     base = re.sub(r"[^a-zA-Z0-9._\- ]", "_", base).strip(" .")
     return base or "upload.bin"
 
 
-def _list_json_dir(directory: Path) -> list[dict[str, str]]:
+def _list_json_dir(d: Path) -> list[dict[str, str]]:
     out = []
-    if directory.exists():
-        for p in sorted(directory.glob("*.json")):
+    if d.exists():
+        for p in sorted(d.glob("*.json")):
             try:
-                d = json.loads(p.read_text(encoding="utf-8"))
-                out.append({"id": d.get("id", p.stem), "name": d.get("name", p.stem)})
+                data = json.loads(p.read_text(encoding="utf-8"))
+                out.append({"id": data.get("id", p.stem), "name": data.get("name", p.stem)})
             except Exception:
                 continue
     return out
 
 
+def _probe_deps() -> dict[str, bool]:
+    out = {"core": True}
+    for mod in ("faster_whisper", "rembg", "librosa"):
+        try:
+            __import__(mod)
+            out[mod] = True
+        except Exception:
+            out[mod] = False
+    return out
+
+
 def list_meta() -> dict[str, Any]:
     CLIENTS_DIR.mkdir(parents=True, exist_ok=True)
-    clients = list_clients()
-    client_projects: dict[str, list[dict[str, Any]]] = {}
+    clients = list_clients() or ["default_client"]
+    projects_map: dict[str, list[dict[str, Any]]] = {}
     for c in clients:
-        up_root = CLIENTS_DIR / c / "01_raw_uploads"
+        cdir = CLIENTS_DIR / c
+        up_root = cdir / "01_raw_uploads"
         projs = []
         if up_root.exists():
             for d in sorted(x for x in up_root.iterdir() if x.is_dir()):
-                files = sorted(f.name for f in d.iterdir() if f.is_file() and f.suffix.lower() in ALLOWED_UPLOAD_EXTS)
-                projs.append({"name": d.name, "files": files})
-        client_projects[c] = projs
+                files = [{"name": f.name, "size": f.stat().st_size, "rel": f.relative_to(ROOT).as_posix()}
+                         for f in sorted(d.iterdir()) if f.is_file() and f.suffix.lower() in ALLOWED_EXTS]
+                deliv_dir = cdir / "03_final_deliveries" / d.name
+                outputs = []
+                if deliv_dir.exists():
+                    for f in sorted(deliv_dir.rglob("*")):
+                        if f.is_file() and f.suffix.lower() in {".mp4", ".png", ".jpg", ".zip", ".md", ".txt"}:
+                            outputs.append({"name": f.relative_to(deliv_dir).as_posix(), "size": f.stat().st_size, "rel": f.relative_to(ROOT).as_posix()})
+                qa_dir = cdir / "02_auto_workspace" / "analysis_and_scripts" / d.name
+                proofs = []
+                if qa_dir.exists():
+                    for f in sorted(qa_dir.rglob("*.png")):
+                        proofs.append({"name": f.name, "rel": f.relative_to(ROOT).as_posix()})
+                projs.append({"name": d.name, "files": files, "outputs": outputs, "proofs": proofs})
+        projects_map[c] = projs
     luts = sorted(p.name for p in LUTS_DIR.glob("*.cube")) if LUTS_DIR.exists() else []
+    music = sorted(f.relative_to(ROOT).as_posix() for f in (ROOT / "assets" / "audio" / "music").glob("*") if f.is_file()) if (ROOT / "assets" / "audio" / "music").exists() else []
     return {
-        "clients": clients or ["default_client"],
-        "client_projects": client_projects,
+        "version": "5.0.0",
+        "clients": clients,
+        "client_projects": projects_map,
         "presets": _list_json_dir(PRESETS_DIR),
         "blueprints": _list_json_dir(BLUEPRINTS_DIR),
         "story_arcs": _list_json_dir(ARCS_DIR),
         "motion_styles": _list_json_dir(PRESETS_DIR / "motion_styles"),
         "luts": luts,
+        "music": music,
+        "deps": _probe_deps(),
         "max_upload_mb": MAX_UPLOAD_MB,
     }
 
 
-def _job_key(client: str, folder: str) -> str:
-    return f"{safe_slug(client)}/{safe_slug(folder, 'project_01')}"
-
-
-def _try_start_job(key: str) -> bool:
-    with JOBS_LOCK:
-        cur = JOBS.get(key)
-        if cur and cur.get("status") == "running":
-            return False
-        JOBS[key] = {"status": "running", "logs": []}
-        return True
-
-
-def _run_subprocess(job_key: str, cmd: list[str]) -> bool:
-    with JOBS_LOCK:
-        JOBS[job_key]["logs"].append("$ " + " ".join(cmd))
-    p = subprocess.run(cmd, capture_output=True, text=True)
-    with JOBS_LOCK:
-        if p.stdout.strip():
-            JOBS[job_key]["logs"].extend(p.stdout.strip().splitlines()[-14:])
-        if p.stderr.strip():
-            JOBS[job_key]["logs"].extend(p.stderr.strip().splitlines()[-10:])
-    return p.returncode == 0
-
-
-def run_film_job(client: str, folder: str, opts: dict[str, Any]) -> None:
-    jkey = _job_key(client, folder)
-    try:
-        py = sys.executable
-        proj = resolve_project(folder, client=client, must_exist=False).ensure()
-        preset = opts.get("preset", "general_clean")
-        aspect = opts.get("aspect", "auto")
-        clarity = float(opts.get("clarity", 0.14))
-        cmd = [
-            py, str(SRC / "core" / "auto_edit.py"),
-            proj.project, "--client", proj.client,
-            "--preset", preset, "--aspect", aspect, "--clarity", f"{clarity:.2f}",
-            "--caption-style", str(opts.get("caption_style", "auto")),
-            "--voice-preset", str(opts.get("voice_preset", "auto")),
-            "--duck-preset", str(opts.get("duck_preset", "auto")),
-            "--music-gap-db", str(float(opts.get("music_gap_db", 18.0))),
-            "--voice-gain-db", str(float(opts.get("voice_gain_db", 0.0))),
-        ]
-        if opts.get("auto_plan"):
-            cmd.append("--auto-plan")
-        ok = _run_subprocess(jkey, cmd)
-        polished = proj.polished_video
-        if ok and polished.exists():
-            stage_video = polished
-            target_res = opts.get("resolution", "4k")
-            target_fps = str(int(opts.get("fps", 30)))
-            target_prof = opts.get("quality_profile", "auto")
-            if opts.get("actor_restore"):
-                restored_out = proj.previews_dir / f"{proj.project}_actor_restored.mp4"
-                ok_restore = _run_subprocess(jkey, [
-                    py, str(SRC / "media" / "actor_restore.py"),
-                    "--input", str(stage_video), "--out", str(restored_out),
-                    "--target-res", target_res, "--mode", "natural_cpu",
-                    "--compare", str(proj.analysis_dir / "qa" / "actor_before_after.png"),
-                ])
-                if ok_restore and restored_out.exists():
-                    stage_video = restored_out
-            if opts.get("auto_repair_audio"):
-                repaired_out = proj.previews_dir / f"{proj.project}_audio_repaired.mp4"
-                ok_rep = _run_subprocess(jkey, [
-                    py, str(SRC / "audio" / "audio_repair.py"),
-                    "--input", str(stage_video), "--out", str(repaired_out),
-                    "--repair-preset", "all_auto",
-                ])
-                if ok_rep and repaired_out.exists():
-                    stage_video = repaired_out
-            if opts.get("fix_exposure"):
-                exp_out = proj.previews_dir / f"{proj.project}_exposed.mp4"
-                ok_exp = _run_subprocess(jkey, [
-                    py, str(SRC / "media" / "local_polish.py"),
-                    str(stage_video), str(exp_out), "--fix-exposure", "--clarity", "0.0",
-                ])
-                if ok_exp and exp_out.exists():
-                    stage_video = exp_out
-            if opts.get("film_look"):
-                cinema_out = proj.previews_dir / f"{proj.project}_cinema_master.mp4"
-                lut = ROOT / "assets" / "luts" / opts.get("lut", "neutral_film_balance.cube")
-                _run_subprocess(jkey, [
-                    py, str(SRC / "media" / "film_emulation.py"),
-                    "--input", str(stage_video), "--out", str(cinema_out),
-                    "--lut", str(lut), "--halation", str(opts.get("halation", 0.0)),
-                ])
-                if cinema_out.exists():
-                    stage_video = cinema_out
-            master_out = proj.previews_dir / f"{proj.project}_{target_res}_{target_fps}p_{target_prof}.mp4"
-            _run_subprocess(jkey, [
-                py, str(SRC / "media" / "master_export.py"),
-                "--input", str(stage_video), "--out", str(master_out),
-                "--res", target_res, "--fps", target_fps, "--profile", target_prof,
-            ])
-            final_vid = master_out if master_out.exists() else stage_video
-            _run_subprocess(jkey, [
-                py, str(SRC / "core" / "qa_report.py"),
-                "--video", str(final_vid),
-                "--ref", str(proj.merged_video) if proj.merged_video.exists() else "",
-                "--out-dir", str(proj.analysis_dir / "qa"),
-            ])
-        with JOBS_LOCK:
-            JOBS[jkey]["status"] = "done" if ok else "error"
-    except Exception as exc:
-        with JOBS_LOCK:
-            JOBS[jkey]["logs"].append(f"ERROR: {exc}")
-            JOBS[jkey]["status"] = "error"
-
-
-def run_ad_job(client: str, folder: str, opts: dict[str, Any]) -> None:
-    jkey = _job_key(client, folder)
-    try:
-        proj = resolve_project(folder, client=client, must_exist=False).ensure()
-        brief = {
-            "business_name": str(opts.get("business_name", "")).strip(),
-            "business_type": str(opts.get("business_type", "ecommerce_product")).strip(),
-            "hook_a": str(opts.get("hook_a", "")).strip(),
-            "hook_b": str(opts.get("hook_b", "")).strip(),
-            "key_benefit": str(opts.get("key_benefit", "")).strip(),
-            "offer": str(opts.get("offer", "")).strip(),
-            "trust_fact": str(opts.get("trust_fact", "")).strip(),
-            "cta": str(opts.get("cta", "")).strip(),
-            "brand_color": str(opts.get("brand_color", "")).strip(),
-        }
-        (proj.raw_dir / "ad_brief.json").write_text(json.dumps(brief, indent=2), encoding="utf-8")
-        cmd = [
-            sys.executable, str(SRC / "ads" / "ad_builder.py"),
-            proj.project, "--client", proj.client,
-            "--blueprint", opts.get("blueprint", "product_showcase_offer"),
-            "--formats", opts.get("formats", "9:16-4k,1:1-4k"),
-            "--variants", str(int(opts.get("variants", 2))),
-        ]
-        if opts.get("allow_placeholders"):
-            cmd.append("--allow-placeholders")
-        ok = _run_subprocess(jkey, cmd)
-        with JOBS_LOCK:
-            JOBS[jkey]["status"] = "done" if ok else "error"
-    except Exception as exc:
-        with JOBS_LOCK:
-            JOBS[jkey]["logs"].append(f"ERROR: {exc}")
-            JOBS[jkey]["status"] = "error"
+def _static_type(p: Path) -> str:
+    return {
+        ".html": "text/html; charset=utf-8",
+        ".css": "text/css; charset=utf-8",
+        ".js": "application/javascript; charset=utf-8",
+        ".svg": "image/svg+xml",
+        ".png": "image/png",
+    }.get(p.suffix.lower(), "application/octet-stream")
 
 
 class StudioHandler(BaseHTTPRequestHandler):
@@ -235,28 +135,63 @@ class StudioHandler(BaseHTTPRequestHandler):
         raw = json.dumps(payload).encode("utf-8")
         self.send_response(code)
         self.send_header("Content-Type", "application/json")
+        self.send_header("Access-Control-Allow-Origin", "*")
         self.send_header("Content-Length", str(len(raw)))
         self.end_headers()
         self.wfile.write(raw)
 
+    def do_OPTIONS(self) -> None:
+        self.send_response(204)
+        self.send_header("Access-Control-Allow-Origin", "*")
+        self.send_header("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
+        self.send_header("Access-Control-Allow-Headers", "Content-Type")
+        self.end_headers()
+
     def do_GET(self) -> None:
         parsed = urllib.parse.urlparse(self.path)
-        if parsed.path == "/":
-            raw = UI_HTML.read_bytes()
+        path = parsed.path
+        if path in ("/", "/index.html"):
+            f = UI_DIR / "index.html"
+            raw = f.read_bytes()
             self.send_response(200)
             self.send_header("Content-Type", "text/html; charset=utf-8")
             self.send_header("Content-Length", str(len(raw)))
             self.end_headers()
             self.wfile.write(raw)
-        elif parsed.path == "/api/meta":
+        elif path.startswith("/ui/"):
+            rel = Path(path[4:]).name
+            f = (UI_DIR / rel).resolve()
+            if UI_DIR.resolve() not in f.parents or not f.is_file():
+                self._send_json({"error": "not found"}, 404)
+                return
+            raw = f.read_bytes()
+            self.send_response(200)
+            self.send_header("Content-Type", _static_type(f))
+            self.send_header("Content-Length", str(len(raw)))
+            self.end_headers()
+            self.wfile.write(raw)
+        elif path == "/api/meta":
             self._send_json(list_meta())
-        elif parsed.path.startswith("/api/status"):
+        elif path == "/api/modules":
+            sys.path.insert(0, str(ROOT))
+            import ovs
+            deps = _probe_deps()
+            mods = [{"id": k, "script": v.relative_to(ROOT).as_posix()} for k, v in ovs.COMMANDS.items()]
+            self._send_json({"count": len(mods), "deps": deps, "modules": mods})
+        elif path == "/api/jobs":
+            self._send_json({"jobs": JM.list_jobs(25)})
+        elif path.startswith("/api/jobs/"):
+            jid = path.rsplit("/", 1)[-1]
+            job = JM.get_job(jid)
+            self._send_json(job if job else {"error": "not found"}, 200 if job else 404)
+        elif path == "/api/media":
             qs = urllib.parse.parse_qs(parsed.query)
-            client = safe_slug((qs.get("client") or ["default_client"])[0])
-            folder = safe_slug((qs.get("folder") or [parsed.path.rsplit("/", 1)[-1]])[0], "project_01")
-            jkey = _job_key(client, folder)
-            with JOBS_LOCK:
-                self._send_json(JOBS.get(jkey, {"status": "idle", "logs": []}))
+            rel = (qs.get("path") or [""])[0]
+            target = resolve_safe_media(rel, ALLOWED_MEDIA_ROOTS)
+            if target is None:
+                self._send_json({"error": "Forbidden or missing media file."}, 403)
+                return
+            serve_media(self, target)
         else:
             self._send_json({"error": "not found"}, 404)
 
@@ -264,54 +199,46 @@ class StudioHandler(BaseHTTPRequestHandler):
         qs = urllib.parse.parse_qs(parsed.query)
         client = safe_slug((qs.get("client") or ["default_client"])[0])
         folder = safe_slug((qs.get("folder") or ["project_01"])[0], "project_01")
-        raw_name = (qs.get("file") or ["upload.bin"])[0]
-        fname = safe_filename(raw_name)
+        fname = safe_filename((qs.get("file") or ["upload.bin"])[0])
         ext = Path(fname).suffix.lower()
-        if ext not in ALLOWED_UPLOAD_EXTS:
-            self._send_json({
-                "error": f"Unsupported file type '{ext or '(none)'}'. Allowed: {', '.join(sorted(ALLOWED_UPLOAD_EXTS))}"
-            }, 415)
+        if ext not in ALLOWED_EXTS:
+            self._send_json({"error": f"Unsupported file type '{ext}'. Allowed: {', '.join(sorted(ALLOWED_EXTS))}"}, 415)
             return
-
-        ln_header = self.headers.get("Content-Length")
-        if ln_header is None:
-            self._send_json({"error": "Missing Content-Length header."}, 411)
+        ln_hdr = self.headers.get("Content-Length")
+        if ln_hdr is None:
+            self._send_json({"error": "Missing Content-Length."}, 411)
             return
         try:
-            ln = int(ln_header)
+            ln = int(ln_hdr)
         except ValueError:
-            self._send_json({"error": "Invalid Content-Length header."}, 400)
+            self._send_json({"error": "Invalid Content-Length."}, 400)
             return
         if ln < 0 or ln > MAX_UPLOAD_BYTES:
-            self._send_json({
-                "error": f"File too large ({round(ln / (1024*1024), 1)} MB). Max allowed is {MAX_UPLOAD_MB} MB (set OVS_MAX_UPLOAD_MB to adjust)."
-            }, 413)
+            self._send_json({"error": f"File exceeds {MAX_UPLOAD_MB} MB limit (OVS_MAX_UPLOAD_MB)."}, 413)
             return
 
         proj = resolve_project(folder, client=client, must_exist=False).ensure()
         dest = (proj.raw_dir / fname).resolve()
-        # Final path-traversal assertion
         if proj.raw_dir.resolve() not in dest.parents:
-            self._send_json({"error": "Invalid destination path."}, 400)
+            self._send_json({"error": "Invalid path."}, 400)
             return
-
         part = dest.with_suffix(dest.suffix + ".part")
         written = 0
         try:
-            remaining = ln
+            rem = ln
             with part.open("wb") as fh:
-                while remaining > 0:
-                    chunk = self.rfile.read(min(UPLOAD_CHUNK, remaining))
-                    if not chunk:
+                while rem > 0:
+                    buf = self.rfile.read(min(UPLOAD_CHUNK, rem))
+                    if not buf:
                         break
-                    written += len(chunk)
+                    written += len(buf)
                     if written > MAX_UPLOAD_BYTES:
-                        raise OverflowError("Upload exceeded maximum allowed size.")
-                    fh.write(chunk)
-                    remaining -= len(chunk)
+                        raise OverflowError("Upload exceeded limit.")
+                    fh.write(buf)
+                    rem -= len(buf)
             if written != ln:
                 part.unlink(missing_ok=True)
-                self._send_json({"error": "Incomplete upload received."}, 400)
+                self._send_json({"error": "Incomplete upload."}, 400)
                 return
             part.replace(dest)
         except OverflowError as exc:
@@ -322,8 +249,7 @@ class StudioHandler(BaseHTTPRequestHandler):
             part.unlink(missing_ok=True)
             self._send_json({"error": f"Upload failed: {exc}"}, 500)
             return
-
-        self._send_json({"ok": True, "client": proj.client, "folder": proj.project, "path": str(dest), "bytes": written})
+        self._send_json({"ok": True, "client": proj.client, "folder": proj.project, "file": fname, "bytes": written, "rel": dest.relative_to(ROOT).as_posix()})
 
     def do_POST(self) -> None:
         parsed = urllib.parse.urlparse(self.path)
@@ -333,7 +259,7 @@ class StudioHandler(BaseHTTPRequestHandler):
 
         ln = int(self.headers.get("Content-Length", "0"))
         if ln > 2 * 1024 * 1024:
-            self._send_json({"error": "JSON payload too large."}, 413)
+            self._send_json({"error": "JSON too large."}, 413)
             return
         body = self.rfile.read(ln) if ln > 0 else b"{}"
         try:
@@ -342,80 +268,162 @@ class StudioHandler(BaseHTTPRequestHandler):
             self._send_json({"error": "invalid json"}, 400)
             return
 
-        client = safe_slug(data.get("client", "default_client"))
-        folder = safe_slug(data.get("folder", "project_01"), "project_01")
+        client = safe_slug(str(data.get("client") or "default_client"))
+        folder = safe_slug(str(data.get("folder") or "project_01"), "project_01")
+        jkey = f"{client}/{folder}"
+        py = sys.executable
+
+        if parsed.path == "/api/jobs/cancel":
+            ok = JM.cancel(str(data.get("id") or ""))
+            self._send_json({"ok": ok})
+            return
+
+        if parsed.path == "/api/client/init":
+            args = [py, str(SRC / "agency" / "brand_kit.py"), "init", client,
+                    "--name", str(data.get("name") or client),
+                    "--preset", str(data.get("preset") or "general_clean"),
+                    "--accent", str(data.get("accent") or "#d9a441"),
+                    "--cta", str(data.get("cta") or "LEARN MORE")]
+            p = subprocess.run(args, capture_output=True, text=True)
+            self._send_json({"ok": p.returncode == 0, "client": client, "log": (p.stdout + p.stderr).strip()}, 200 if p.returncode == 0 else 500)
+            return
+
+        if parsed.path == "/api/open-folder":
+            proj = resolve_project(folder, client=client, must_exist=False)
+            target = proj.deliveries_dir if data.get("which") == "deliveries" else proj.raw_dir
+            target.mkdir(parents=True, exist_ok=True)
+            if os.name == "nt":
+                os.startfile(str(target))  # type: ignore[attr-defined]
+            else:
+                subprocess.Popen(["open" if sys.platform == "darwin" else "xdg-open", str(target)])
+            self._send_json({"ok": True, "path": str(target)})
+            return
 
         if parsed.path == "/api/direct":
             sys.path.insert(0, str(SRC / "core"))
             from director import direct_prompt
-            plan = direct_prompt(str(data.get("prompt", "")))
-            self._send_json({"ok": True, "plan": plan})
-            return
-
-        if parsed.path == "/api/cine-score":
-            proj = resolve_project(folder, client=client, must_exist=False)
-            vids = sorted(p for p in proj.raw_dir.iterdir() if p.is_file() and p.suffix.lower() in {".mp4", ".mov", ".mkv", ".avi", ".webm", ".m4v"}) if proj.raw_dir.exists() else []
-            if not vids:
-                self._send_json({"ok": False, "error": f"No video clips found in {proj.raw_dir}"}, 404)
-                return
-            sys.path.insert(0, str(SRC / "core"))
-            from cinematography_qa import analyze_cinematography
-            res = analyze_cinematography(vids[0], proj.analysis_dir / "cine_qa")
-            self._send_json({"ok": True, "cine": res})
-            return
-
-        if parsed.path == "/api/understand":
-            proj = resolve_project(folder, client=client, must_exist=False)
-            if not proj.raw_dir.exists():
-                self._send_json({"ok": False, "error": f"Project folder not found: {proj.raw_dir}"}, 404)
-                return
-            sys.path.insert(0, str(SRC / "core"))
-            from content_intel import understand_project
-            try:
-                res = understand_project(str(proj.raw_dir), client=proj.client)
-                self._send_json({"ok": True, "intel": res})
-            except Exception as exc:
-                self._send_json({"ok": False, "error": str(exc)}, 500)
+            self._send_json({"ok": True, "plan": direct_prompt(str(data.get("prompt") or ""))})
             return
 
         if parsed.path == "/api/preview-ad-copy":
             sys.path.insert(0, str(SRC / "ads"))
             from ad_builder import validate_and_resolve_copy
             try:
-                copy = validate_and_resolve_copy(
-                    data, folder, int(data.get("variants", 2)),
-                    allow_placeholders=bool(data.get("allow_placeholders", False)),
-                )
+                copy = validate_and_resolve_copy(data, folder, int(data.get("variants", 2)), bool(data.get("allow_placeholders")))
                 self._send_json({"ok": True, "copy": copy})
             except ValueError as exc:
                 self._send_json({"ok": False, "error": str(exc)}, 400)
             return
 
-        jkey = _job_key(client, folder)
-        if parsed.path == "/api/run-film":
-            if not _try_start_job(jkey):
-                self._send_json({"error": f"Job already running for '{jkey}'. Wait for it to finish."}, 409)
+        if parsed.path == "/api/pipeline":
+            if JM.has_active(jkey):
+                self._send_json({"error": f"Job already running/queued for '{jkey}'."}, 409)
                 return
-            threading.Thread(target=run_film_job, args=(client, folder, data), daemon=True).start()
-            self._send_json({"ok": True, "client": client, "folder": folder, "job_key": jkey})
-        elif parsed.path == "/api/run-ad":
+            jid = JM.enqueue(jkey, f"8-Stage Auto-Produce ({folder})", client, folder,
+                             lambda id_: run_master_pipeline(JM, id_, client, folder, data))
+            self._send_json({"ok": True, "job_id": jid})
+            return
+
+        if parsed.path == "/api/action":
+            action = str(data.get("action") or "")
+            if JM.has_active(jkey):
+                self._send_json({"error": f"Job already running/queued for '{jkey}'."}, 409)
+                return
+            proj = resolve_project(folder, client=client, must_exist=False).ensure()
+            vids = sorted(p for p in proj.raw_dir.iterdir() if p.is_file() and p.suffix.lower() in VIDEO_EXTS)
+            src_v = str(vids[0]) if vids else ""
+            if action == "thumbnails":
+                if not src_v:
+                    self._send_json({"error": f"No videos found in {proj.raw_dir}"}, 400)
+                    return
+                deliv_v = proj.deliveries_dir / f"{proj.project}_MASTER.mp4"
+                target_v = str(deliv_v if deliv_v.exists() else src_v)
+                title = str(data.get("title") or proj.project.replace("_", " ").upper())
+                out_d = proj.deliveries_dir / "thumbnails"
+                cmd = [py, str(SRC / "agency" / "thumbnail_maker.py"), "--video", target_v, "--title", title,
+                       "--subtitle", str(data.get("subtitle") or ""), "--client", client, "--project", folder,
+                       "--out-dir", str(out_d)]
+                if data.get("accent"):
+                    cmd += ["--accent", str(data["accent"])]
+            elif action == "cine-score":
+                if not src_v:
+                    self._send_json({"error": f"No videos found in {proj.raw_dir}"}, 400)
+                    return
+                cmd = [py, str(SRC / "core" / "cinematography_qa.py"), "--video", src_v, "--out-dir", str(proj.analysis_dir / "cine_qa")]
+            elif action == "understand":
+                cmd = [py, str(SRC / "core" / "content_intel.py"), str(proj.raw_dir), "--client", client]
+            elif action == "story-edit":
+                cmd = [py, str(SRC / "core" / "story_editor.py"), str(proj.raw_dir), "--client", client, "--style", str(data.get("style") or "auto")]
+            elif action == "audio-repair":
+                if not src_v:
+                    self._send_json({"error": f"No videos found in {proj.raw_dir}"}, 400)
+                    return
+                out_p = proj.previews_dir / f"{proj.project}_audio_clean.mp4"
+                cmd = [py, str(SRC / "audio" / "audio_repair.py"), "--input", src_v, "--out", str(out_p), "--repair-preset", str(data.get("preset") or "all_auto")]
+            elif action == "style-gallery":
+                if not src_v:
+                    self._send_json({"error": f"No videos found in {proj.raw_dir}"}, 400)
+                    return
+                cmd = [py, str(SRC / "graphics" / "style_gallery.py"), "--video", src_v, "--client", client, "--out", str(proj.analysis_dir / "qa" / "STYLE_GALLERY.png")]
+            elif action == "audit-source":
+                if not src_v:
+                    self._send_json({"error": f"No videos found in {proj.raw_dir}"}, 400)
+                    return
+                cmd = [py, str(SRC / "core" / "source_audit.py"), src_v]
+            elif action == "doctor":
+                cmd = [py, str(SRC / "core" / "doctor.py"), "--no-write-profile"]
+            elif action == "hygiene":
+                cmd = [py, str(ROOT / "tests" / "check_repo_hygiene.py")]
+            elif action == "updates":
+                cmd = [py, str(SRC / "core" / "self_learn.py"), "updates"]
+            elif action == "deliver":
+                deliv_v = proj.deliveries_dir / f"{proj.project}_MASTER.mp4"
+                if not deliv_v.exists() and not src_v:
+                    self._send_json({"error": "No video found to package."}, 400)
+                    return
+                cmd = [py, str(SRC / "agency" / "delivery_pack.py"), "--client", client, "--project", folder,
+                       "--video", str(deliv_v if deliv_v.exists() else src_v), "--title", str(data.get("title") or folder.upper())]
+            else:
+                self._send_json({"error": f"Unknown action '{action}'."}, 400)
+                return
+
+            def _run(jid_: str) -> None:
+                ok, tail = JM.run_cmd(jid_, cmd, stage=action)
+                JM.update(jid_, status="done" if ok else "error", stage="Complete" if ok else "Failed", progress=100 if ok else 0, result={"tail": tail})
+
+            jid = JM.enqueue(jkey, f"{action} ({folder})", client, folder, _run)
+            self._send_json({"ok": True, "job_id": jid})
+            return
+
+        if parsed.path == "/api/run-ad":
             sys.path.insert(0, str(SRC / "ads"))
             from ad_builder import validate_and_resolve_copy
             try:
-                validate_and_resolve_copy(
-                    data, folder, int(data.get("variants", 2)),
-                    allow_placeholders=bool(data.get("allow_placeholders", False)),
-                )
+                validate_and_resolve_copy(data, folder, int(data.get("variants", 2)), bool(data.get("allow_placeholders")))
             except ValueError as exc:
                 self._send_json({"error": str(exc)}, 400)
                 return
-            if not _try_start_job(jkey):
-                self._send_json({"error": f"Job already running for '{jkey}'. Wait for it to finish."}, 409)
+            if JM.has_active(jkey):
+                self._send_json({"error": f"Job already running/queued for '{jkey}'."}, 409)
                 return
-            threading.Thread(target=run_ad_job, args=(client, folder, data), daemon=True).start()
-            self._send_json({"ok": True, "client": client, "folder": folder, "job_key": jkey})
-        else:
-            self._send_json({"error": "not found"}, 404)
+            proj = resolve_project(folder, client=client, must_exist=False).ensure()
+            (proj.raw_dir / "ad_brief.json").write_text(json.dumps(data, indent=2), encoding="utf-8")
+            cmd = [py, str(SRC / "ads" / "ad_builder.py"), folder, "--client", client,
+                   "--blueprint", str(data.get("blueprint") or "product_showcase_offer"),
+                   "--formats", str(data.get("formats") or "9:16-4k,1:1-4k,16:9-4k"),
+                   "--variants", str(int(data.get("variants", 2)))]
+            if data.get("allow_placeholders"):
+                cmd.append("--allow-placeholders")
+
+            def _run_ad(jid_: str) -> None:
+                ok, tail = JM.run_cmd(jid_, cmd, stage="Generating 4K Ads")
+                JM.update(jid_, status="done" if ok else "error", stage="Complete" if ok else "Failed", progress=100 if ok else 0, result={"tail": tail})
+
+            jid = JM.enqueue(jkey, f"4K Ads ({folder})", client, folder, _run_ad)
+            self._send_json({"ok": True, "job_id": jid})
+            return
+
+        self._send_json({"error": "not found"}, 404)
 
     def log_message(self, fmt: str, *args: Any) -> None:
         return
@@ -424,7 +432,7 @@ class StudioHandler(BaseHTTPRequestHandler):
 def main() -> None:
     port = int(sys.argv[1]) if len(sys.argv) > 1 else 8765
     srv = ThreadingHTTPServer(("127.0.0.1", port), StudioHandler)
-    print(f"Open Video Studio v3.3.0 running at http://127.0.0.1:{port} (max upload: {MAX_UPLOAD_MB} MB)")
+    print(f"Open Video Studio v5.0.0 running at http://127.0.0.1:{port} (max upload: {MAX_UPLOAD_MB} MB)")
     try:
         srv.serve_forever()
     except KeyboardInterrupt:

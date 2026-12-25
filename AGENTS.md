@@ -1,4 +1,4 @@
-# Agent Guide — Open Video Studio v4.0.0
+# Agent Guide — Open Video Studio v5.0.0
 
 Instructions for AI coding agents (**Antigravity**, **Cursor**, **Claude Code**, **VS Code Copilot**) working inside this repository.
 
@@ -31,7 +31,7 @@ src/
   ads/                       # ad_analyzer, ad_builder
   agency/                    # brand_kit, review_draft, safezone_proof, thumbnail_maker,
                              # revision_log, license_manifest, project_sheet, delivery_pack
-  studio/                    # studio_app.py, studio_ui.html (Web Studio v3.3.0)
+  studio/                    # studio_app, jobs (SQLite), media_stream (206), pipeline_runner, ui/{index,modules_data,styles,app}
 presets/                     # 6 industry presets, 4 story_arcs/, 5 ad_blueprints/
 assets/                      # luts/ (8 .cube), templates/{general,cinema,ads,commercial}/
 docs/                        # INSTALL, FOLDER_GUIDE, QUALITY_GUIDE, AGENCY_WORKFLOW, PRESETS, HARDWARE_GUIDE, TROUBLESHOOTING
