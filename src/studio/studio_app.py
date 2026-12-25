@@ -1,15 +1,13 @@
 #!/usr/bin/env python3
 """
-Open Video Studio v5.0.0 — Desktop-Grade Local Studio Server.
-Serves the unified 9-view SPA + All 51 Modules Hub (`src/studio/ui/index.html`),
-SQLite persistent job queue with Cancel & progress (`jobs.py`), safe HTTP 206
-byte-range media streaming (`media_stream.py`), streaming 2 GB uploads, and the
-8-stage Master Auto-Produce pipeline (`pipeline_runner.py`).
-
-Strictly bound to 127.0.0.1 (never 0.0.0.0). Zero external web frameworks!
+Open Video Studio v5.1.0 — Desktop-Grade Local Studio Server (Light Mode Pro UI).
+Adds cached real video thumbnail generation (/api/thumb), rich all-clients & all-episodes
+RAW vs. EDITED metadata, new episode creation (/api/project/init), and safe media deletion.
+Strictly bound to 127.0.0.1. Zero external web frameworks!
 """
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import re
@@ -35,6 +33,7 @@ from pipeline_runner import run_master_pipeline  # noqa: E402
 LUTS_DIR = ROOT / "assets" / "luts"
 BLUEPRINTS_DIR = PRESETS_DIR / "ad_blueprints"
 ARCS_DIR = PRESETS_DIR / "story_arcs"
+THUMB_CACHE = CLIENTS_DIR / ".ovs_thumbs"
 MAX_UPLOAD_MB = int(os.environ.get("OVS_MAX_UPLOAD_MB", "2048"))
 MAX_UPLOAD_BYTES = MAX_UPLOAD_MB * 1024 * 1024
 UPLOAD_CHUNK = 1024 * 1024
@@ -44,6 +43,7 @@ ALLOWED_EXTS = {
     ".wav", ".mp3", ".m4a", ".json", ".txt",
 }
 VIDEO_EXTS = {".mp4", ".mov", ".mkv", ".avi", ".webm", ".m4v"}
+IMAGE_EXTS = {".jpg", ".jpeg", ".png", ".webp"}
 ALLOWED_MEDIA_ROOTS = [CLIENTS_DIR, ROOT / "assets"]
 
 JM = JobManager(CLIENTS_DIR / ".ovs_jobs.db")
@@ -78,36 +78,167 @@ def _probe_deps() -> dict[str, bool]:
     return out
 
 
+def _make_cached_thumb(target: Path) -> Path | None:
+    """Extract & cache a crisp 480px JPEG poster frame for any client video/image (fast, local)."""
+    ext = target.suffix.lower()
+    if ext not in VIDEO_EXTS and ext not in IMAGE_EXTS:
+        return None
+    THUMB_CACHE.mkdir(parents=True, exist_ok=True)
+    sig = f"{target.resolve()}|{target.stat().st_mtime_ns}|{target.stat().st_size}"
+    digest = hashlib.sha1(sig.encode("utf-8")).hexdigest()[:16]
+    cache_jpg = THUMB_CACHE / f"{digest}.jpg"
+    if cache_jpg.exists() and cache_jpg.stat().st_size > 200:
+        return cache_jpg
+    try:
+        if ext in IMAGE_EXTS:
+            from PIL import Image, ImageOps
+            img = Image.open(target).convert("RGB")
+            img = ImageOps.fit(img, (480, 270), method=Image.Resampling.LANCZOS, centering=(0.5, 0.35))
+            img.save(cache_jpg, "JPEG", quality=82)
+            return cache_jpg
+        # Fast FFmpeg seek to 1.0s (fallback to 0.0s for very short clips)
+        for ss in ("1.0", "0.2", "0.0"):
+            r = subprocess.run([
+                "ffmpeg", "-y", "-hide_banner", "-loglevel", "error",
+                "-ss", ss, "-i", str(target), "-frames:v", "1",
+                "-vf", "scale=480:-2:flags=lanczos", "-q:v", "4", str(cache_jpg),
+            ], capture_output=True, timeout=10)
+            if r.returncode == 0 and cache_jpg.exists() and cache_jpg.stat().st_size > 200:
+                return cache_jpg
+    except Exception:
+        return None
+    return None
+
+
+def _file_entry(f: Path, bucket: str) -> dict[str, Any]:
+    ext = f.suffix.lower()
+    kind = "video" if ext in VIDEO_EXTS else ("image" if ext in IMAGE_EXTS else "other")
+    return {
+        "name": f.name,
+        "size": f.stat().st_size,
+        "mtime": int(f.stat().st_mtime),
+        "rel": f.relative_to(ROOT).as_posix(),
+        "kind": kind,
+        "bucket": bucket,
+    }
+
+
 def list_meta() -> dict[str, Any]:
     CLIENTS_DIR.mkdir(parents=True, exist_ok=True)
-    clients = list_clients() or ["default_client"]
+    clients = list_clients()
+    client_cards: list[dict[str, Any]] = []
     projects_map: dict[str, list[dict[str, Any]]] = {}
+
     for c in clients:
         cdir = CLIENTS_DIR / c
+        # Load brand.json if available
+        brand = {"name": c.replace("_", " ").title(), "accent": "#2563eb", "preset": "general_clean", "logo_rel": ""}
+        bj = cdir / "brand.json"
+        if bj.exists():
+            try:
+                bd = json.loads(bj.read_text(encoding="utf-8"))
+                brand["name"] = bd.get("name") or brand["name"]
+                brand["accent"] = bd.get("accent_color") or bd.get("accent") or brand["accent"]
+                brand["preset"] = bd.get("preset") or brand["preset"]
+            except Exception:
+                pass
+        lg_dir = cdir / "assets" / "logos"
+        if lg_dir.exists():
+            logos = sorted(p for p in lg_dir.iterdir() if p.is_file() and p.suffix.lower() in IMAGE_EXTS)
+            if logos:
+                brand["logo_rel"] = logos[0].relative_to(ROOT).as_posix()
+
+        # Union episode names from BOTH 01_raw_uploads/ and 03_final_deliveries/
         up_root = cdir / "01_raw_uploads"
-        projs = []
+        deliv_root = cdir / "03_final_deliveries"
+        ep_names: set[str] = set()
         if up_root.exists():
-            for d in sorted(x for x in up_root.iterdir() if x.is_dir()):
-                files = [{"name": f.name, "size": f.stat().st_size, "rel": f.relative_to(ROOT).as_posix()}
-                         for f in sorted(d.iterdir()) if f.is_file() and f.suffix.lower() in ALLOWED_EXTS]
-                deliv_dir = cdir / "03_final_deliveries" / d.name
-                outputs = []
-                if deliv_dir.exists():
-                    for f in sorted(deliv_dir.rglob("*")):
-                        if f.is_file() and f.suffix.lower() in {".mp4", ".png", ".jpg", ".zip", ".md", ".txt"}:
-                            outputs.append({"name": f.relative_to(deliv_dir).as_posix(), "size": f.stat().st_size, "rel": f.relative_to(ROOT).as_posix()})
-                qa_dir = cdir / "02_auto_workspace" / "analysis_and_scripts" / d.name
-                proofs = []
-                if qa_dir.exists():
-                    for f in sorted(qa_dir.rglob("*.png")):
-                        proofs.append({"name": f.name, "rel": f.relative_to(ROOT).as_posix()})
-                projs.append({"name": d.name, "files": files, "outputs": outputs, "proofs": proofs})
+            ep_names |= {d.name for d in up_root.iterdir() if d.is_dir()}
+        if deliv_root.exists():
+            ep_names |= {d.name for d in deliv_root.iterdir() if d.is_dir()}
+
+        projs: list[dict[str, Any]] = []
+        raw_total = edited_total = 0
+        cover_rel = ""
+
+        for ep in sorted(ep_names):
+            raw_dir = up_root / ep
+            deliv_dir = deliv_root / ep
+            qa_dir = cdir / "02_auto_workspace" / "analysis_and_scripts" / ep
+
+            raw_files = [_file_entry(f, "raw") for f in sorted(raw_dir.iterdir()) if f.is_file() and f.suffix.lower() in ALLOWED_EXTS] if raw_dir.exists() else []
+            edited_files: list[dict[str, Any]] = []
+            thumbs: list[dict[str, Any]] = []
+            if deliv_dir.exists():
+                for f in sorted(deliv_dir.rglob("*")):
+                    if not f.is_file():
+                        continue
+                    ext = f.suffix.lower()
+                    entry = _file_entry(f, "edited")
+                    entry["name"] = f.relative_to(deliv_dir).as_posix()
+                    if ext in VIDEO_EXTS or ext in {".zip", ".md", ".txt"}:
+                        edited_files.append(entry)
+                    elif ext in IMAGE_EXTS:
+                        thumbs.append(entry)
+
+            proofs = []
+            if qa_dir.exists():
+                for f in sorted(qa_dir.rglob("*.png")):
+                    proofs.append({"name": f.name, "rel": f.relative_to(ROOT).as_posix()})
+
+            # Pick best episode poster (edited thumbnail -> edited video -> raw video -> raw image)
+            ep_poster = ""
+            for cand_list, filt in (
+                (thumbs, lambda x: "THUMBNAIL_16x9" in x["name"] or "THUMB_01" in x["name"]),
+                (thumbs, lambda x: "THUMB" in x["name"].upper()),
+                (edited_files, lambda x: x["kind"] == "video"),
+                (raw_files, lambda x: x["kind"] == "video"),
+                (raw_files, lambda x: x["kind"] == "image"),
+            ):
+                hit = next((x for x in cand_list if filt(x)), None)
+                if hit:
+                    ep_poster = hit["rel"]
+                    break
+            if not cover_rel and ep_poster:
+                cover_rel = ep_poster
+
+            raw_v_cnt = sum(1 for x in raw_files if x["kind"] == "video")
+            ed_v_cnt = sum(1 for x in edited_files if x["kind"] == "video")
+            raw_total += raw_v_cnt
+            edited_total += ed_v_cnt
+
+            projs.append({
+                "name": ep,
+                "client": c,
+                "poster_rel": ep_poster,
+                "raw_videos": raw_v_cnt,
+                "edited_videos": ed_v_cnt,
+                "thumb_count": len(thumbs),
+                "files": raw_files,
+                "outputs": edited_files,
+                "thumbs": thumbs,
+                "proofs": proofs,
+            })
+
         projects_map[c] = projs
+        client_cards.append({
+            "slug": c,
+            "name": brand["name"],
+            "accent": brand["accent"],
+            "preset": brand["preset"],
+            "logo_rel": brand["logo_rel"],
+            "cover_rel": cover_rel,
+            "episode_count": len(projs),
+            "raw_video_count": raw_total,
+            "edited_video_count": edited_total,
+        })
+
     luts = sorted(p.name for p in LUTS_DIR.glob("*.cube")) if LUTS_DIR.exists() else []
     music = sorted(f.relative_to(ROOT).as_posix() for f in (ROOT / "assets" / "audio" / "music").glob("*") if f.is_file()) if (ROOT / "assets" / "audio" / "music").exists() else []
     return {
-        "version": "5.0.0",
-        "clients": clients,
+        "version": "5.1.0",
+        "clients": clients or ["default_client"],
+        "client_cards": client_cards,
         "client_projects": projects_map,
         "presets": _list_json_dir(PRESETS_DIR),
         "blueprints": _list_json_dir(BLUEPRINTS_DIR),
@@ -151,15 +282,14 @@ class StudioHandler(BaseHTTPRequestHandler):
         parsed = urllib.parse.urlparse(self.path)
         path = parsed.path
         if path in ("/", "/index.html"):
-            f = UI_DIR / "index.html"
-            raw = f.read_bytes()
+            raw = (UI_DIR / "index.html").read_bytes()
             self.send_response(200)
             self.send_header("Content-Type", "text/html; charset=utf-8")
             self.send_header("Content-Length", str(len(raw)))
             self.end_headers()
             self.wfile.write(raw)
-        elif path.startswith("/ui/"):
-            rel = Path(path[4:]).name
+        elif path.startswith("/ui/") or path in ("/styles.css", "/app.js", "/modules_data.js"):
+            rel = Path(path[4:] if path.startswith("/ui/") else path[1:]).name
             f = (UI_DIR / rel).resolve()
             if UI_DIR.resolve() not in f.parents or not f.is_file():
                 self._send_json({"error": "not found"}, 404)
@@ -175,15 +305,31 @@ class StudioHandler(BaseHTTPRequestHandler):
         elif path == "/api/modules":
             sys.path.insert(0, str(ROOT))
             import ovs
-            deps = _probe_deps()
             mods = [{"id": k, "script": v.relative_to(ROOT).as_posix()} for k, v in ovs.COMMANDS.items()]
-            self._send_json({"count": len(mods), "deps": deps, "modules": mods})
+            self._send_json({"count": len(mods), "deps": _probe_deps(), "modules": mods})
         elif path == "/api/jobs":
             self._send_json({"jobs": JM.list_jobs(25)})
         elif path.startswith("/api/jobs/"):
-            jid = path.rsplit("/", 1)[-1]
-            job = JM.get_job(jid)
+            job = JM.get_job(path.rsplit("/", 1)[-1])
             self._send_json(job if job else {"error": "not found"}, 200 if job else 404)
+        elif path == "/api/thumb":
+            qs = urllib.parse.parse_qs(parsed.query)
+            rel = (qs.get("path") or [""])[0]
+            target = resolve_safe_media(rel, ALLOWED_MEDIA_ROOTS)
+            if target is None:
+                self._send_json({"error": "Forbidden or missing"}, 403)
+                return
+            jpg = _make_cached_thumb(target)
+            if jpg is None:
+                self._send_json({"error": "Cannot generate thumbnail"}, 404)
+                return
+            raw = jpg.read_bytes()
+            self.send_response(200)
+            self.send_header("Content-Type", "image/jpeg")
+            self.send_header("Cache-Control", "max-age=3600")
+            self.send_header("Content-Length", str(len(raw)))
+            self.end_headers()
+            self.wfile.write(raw)
         elif path == "/api/media":
             qs = urllib.parse.parse_qs(parsed.query)
             rel = (qs.get("path") or [""])[0]
@@ -198,7 +344,7 @@ class StudioHandler(BaseHTTPRequestHandler):
     def _handle_upload(self, parsed: urllib.parse.ParseResult) -> None:
         qs = urllib.parse.parse_qs(parsed.query)
         client = safe_slug((qs.get("client") or ["default_client"])[0])
-        folder = safe_slug((qs.get("folder") or ["project_01"])[0], "project_01")
+        folder = safe_slug((qs.get("folder") or ["episode_01"])[0], "episode_01")
         fname = safe_filename((qs.get("file") or ["upload.bin"])[0])
         ext = Path(fname).suffix.lower()
         if ext not in ALLOWED_EXTS:
@@ -269,28 +415,33 @@ class StudioHandler(BaseHTTPRequestHandler):
             return
 
         client = safe_slug(str(data.get("client") or "default_client"))
-        folder = safe_slug(str(data.get("folder") or "project_01"), "project_01")
+        folder = safe_slug(str(data.get("folder") or "episode_01"), "episode_01")
         jkey = f"{client}/{folder}"
         py = sys.executable
 
         if parsed.path == "/api/jobs/cancel":
-            ok = JM.cancel(str(data.get("id") or ""))
-            self._send_json({"ok": ok})
+            self._send_json({"ok": JM.cancel(str(data.get("id") or ""))})
             return
 
         if parsed.path == "/api/client/init":
             args = [py, str(SRC / "agency" / "brand_kit.py"), "init", client,
                     "--name", str(data.get("name") or client),
                     "--preset", str(data.get("preset") or "general_clean"),
-                    "--accent", str(data.get("accent") or "#d9a441"),
+                    "--accent", str(data.get("accent") or "#2563eb"),
                     "--cta", str(data.get("cta") or "LEARN MORE")]
             p = subprocess.run(args, capture_output=True, text=True)
             self._send_json({"ok": p.returncode == 0, "client": client, "log": (p.stdout + p.stderr).strip()}, 200 if p.returncode == 0 else 500)
             return
 
+        if parsed.path == "/api/project/init":
+            proj = resolve_project(folder, client=client, must_exist=False).ensure()
+            self._send_json({"ok": True, "client": proj.client, "folder": proj.project, "raw_dir": str(proj.raw_dir)})
+            return
+
         if parsed.path == "/api/open-folder":
             proj = resolve_project(folder, client=client, must_exist=False)
-            target = proj.deliveries_dir if data.get("which") == "deliveries" else proj.raw_dir
+            which = data.get("which")
+            target = proj.deliveries_dir if which == "deliveries" else (proj.client_dir if which == "client" else proj.raw_dir)
             target.mkdir(parents=True, exist_ok=True)
             if os.name == "nt":
                 os.startfile(str(target))  # type: ignore[attr-defined]
@@ -432,7 +583,7 @@ class StudioHandler(BaseHTTPRequestHandler):
 def main() -> None:
     port = int(sys.argv[1]) if len(sys.argv) > 1 else 8765
     srv = ThreadingHTTPServer(("127.0.0.1", port), StudioHandler)
-    print(f"Open Video Studio v5.0.0 running at http://127.0.0.1:{port} (max upload: {MAX_UPLOAD_MB} MB)")
+    print(f"Open Video Studio v5.1.0 running at http://127.0.0.1:{port} (max upload: {MAX_UPLOAD_MB} MB)")
     try:
         srv.serve_forever()
     except KeyboardInterrupt:

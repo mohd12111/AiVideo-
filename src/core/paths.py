@@ -74,7 +74,7 @@ class ProjectPaths:
 def list_clients() -> list[str]:
     if not CLIENTS_DIR.exists():
         return []
-    return sorted(d.name for d in CLIENTS_DIR.iterdir() if d.is_dir())
+    return sorted(d.name for d in CLIENTS_DIR.iterdir() if d.is_dir() and not d.name.startswith("."))
 
 
 def _infer_from_path(raw: Path) -> ProjectPaths | None:

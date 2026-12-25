@@ -1,107 +1,181 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" data-theme="light">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Open Video Studio v5.0 — All 51 Modules</title>
+  <title>Open Video Studio v5.1 — Clients &amp; 4K Studio</title>
   <link rel="stylesheet" href="styles.css" />
 </head>
 <body>
 <div class="app">
-  <!-- Top Context Bar -->
+  <!-- Top Bar -->
   <header class="topbar">
-    <div class="brand"><span class="brand-dot"></span>Open Video Studio <span class="ver">v5.0.0</span></div>
-    <div class="ctx-group">
-      <input id="clientInput" list="clientList" placeholder="client slug" value="default_client" title="Client folder inside clients/" />
-      <datalist id="clientList"></datalist>
-      <input id="projectInput" list="projectList" placeholder="episode / project" value="episode_01" title="Project folder inside 01_raw_uploads/" />
-      <datalist id="projectList"></datalist>
+    <div class="brand">
+      <div class="brand-mark"><svg class="ico" viewBox="0 0 24 24"><polygon points="6 4 20 12 6 20 6 4" fill="currentColor" stroke="none"/></svg></div>
+      Open Video Studio <span class="ver">v5.1</span>
     </div>
+    <div class="ctx-bar" aria-label="Active client and episode">
+      <select id="clientSelect" aria-label="Active client" onchange="onSelectClient(this.value)"></select>
+      <span class="ctx-slash">/</span>
+      <select id="projectSelect" aria-label="Active episode" onchange="onSelectProject(this.value)"></select>
+    </div>
+    <button class="btn sec sm" onclick="openModal('modalNewClient')">+ New Client</button>
+    <button class="btn sm" onclick="openAddVideoModal()">+ Add Video</button>
     <div class="spacer"></div>
-    <button class="btn sec sm" onclick="openPalette()" title="Search any module (Ctrl+K)">Search Ctrl+K</button>
-    <div id="connPill" class="pill offline"><span class="dot"></span><span id="connText">Checking backend...</span></div>
+    <button class="icon-btn" onclick="openPalette()" title="Search all 51 modules (Ctrl+K)" aria-label="Search modules">
+      <svg class="ico" viewBox="0 0 24 24"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+    </button>
+    <button class="icon-btn" id="themeBtn" onclick="toggleTheme()" title="Switch Light / Dark mode" aria-label="Switch theme">
+      <svg class="ico" id="themeIcon" viewBox="0 0 24 24"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
+    </button>
+    <div id="connPill" class="pill offline"><span class="dot"></span><span id="connText">Checking...</span></div>
   </header>
 
   <div class="workspace">
-    <!-- Left Sidebar (9 Clean Workspaces) -->
-    <nav class="sidebar" id="sidebar">
-      <button class="nav-item active" data-view="home">Home</button>
-      <button class="nav-item" data-view="media">Media &amp; Inspect</button>
-      <button class="nav-item" data-view="edit">Auto Edit &amp; Story</button>
-      <button class="nav-item" data-view="creative">Creative Studio</button>
-      <button class="nav-item" data-view="audio">Audio Studio</button>
-      <button class="nav-item" data-view="quality">Quality &amp; Restore</button>
-      <button class="nav-item" data-view="ads">Converting Ads</button>
-      <button class="nav-item" data-view="deliver">Deliver &amp; Thumbs</button>
+    <!-- Left Sidebar -->
+    <nav class="sidebar" aria-label="Studio navigation">
+      <div class="nav-label">Library</div>
+      <button class="nav-item active" data-view="clients">
+        <svg class="ico" viewBox="0 0 24 24"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+        All Clients <span class="nav-count" id="navClientsCount">0</span>
+      </button>
+      <button class="nav-item" data-view="library">
+        <svg class="ico" viewBox="0 0 24 24"><rect x="2" y="3" width="20" height="14" rx="2"/><path d="m8 21 4-4 4 4"/></svg>
+        Episodes &amp; Thumbs
+      </button>
+      <button class="nav-item" data-view="media">
+        <svg class="ico" viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+        Upload &amp; Inspect
+      </button>
+
+      <div class="nav-label">Production</div>
+      <button class="nav-item" data-view="edit">
+        <svg class="ico" viewBox="0 0 24 24"><path d="m12 3-1.9 5.8L4 11l6.1 2.2L12 19l1.9-5.8L20 11l-6.1-2.2z"/></svg>
+        Auto Edit &amp; Story
+      </button>
+      <button class="nav-item" data-view="creative">
+        <svg class="ico" viewBox="0 0 24 24"><circle cx="13.5" cy="6.5" r=".5" fill="currentColor"/><circle cx="17.5" cy="10.5" r=".5" fill="currentColor"/><circle cx="8.5" cy="7.5" r=".5" fill="currentColor"/><circle cx="6.5" cy="12.5" r=".5" fill="currentColor"/><path d="M12 2C6.5 2 2 6.5 2 12s4.5 10 10 10c.9 0 1.6-.7 1.6-1.6 0-.4-.2-.8-.4-1.1-.3-.3-.4-.7-.4-1.1 0-.9.7-1.6 1.6-1.6H16c3.3 0 6-2.7 6-6 0-5-4.5-8.6-10-8.6z"/></svg>
+        Creative Studio
+      </button>
+      <button class="nav-item" data-view="audio">
+        <svg class="ico" viewBox="0 0 24 24"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" y1="19" x2="12" y2="22"/></svg>
+        Audio Studio
+      </button>
+      <button class="nav-item" data-view="quality">
+        <svg class="ico" viewBox="0 0 24 24"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+        Quality &amp; Proofs
+      </button>
+      <button class="nav-item" data-view="ads">
+        <svg class="ico" viewBox="0 0 24 24"><path d="M3 11l18-5v12L3 14v-3z"/><path d="M11.6 16.8a3 3 0 1 1-5.8-1.6"/></svg>
+        Converting Ads
+      </button>
+      <button class="nav-item" data-view="deliver">
+        <svg class="ico" viewBox="0 0 24 24"><path d="M21 8v13H3V8"/><rect x="1" y="3" width="22" height="5" rx="1"/><path d="M10 12h4"/></svg>
+        Deliver &amp; Thumbs
+      </button>
+
       <div class="nav-sep"></div>
-      <button class="nav-item" data-view="modules">All Modules <span class="nav-count" id="modCount">51</span></button>
-      <button class="nav-item" data-view="system">System &amp; Updates</button>
+      <button class="nav-item" data-view="modules">
+        <svg class="ico" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg>
+        All Modules <span class="nav-count" id="modCount">51</span>
+      </button>
+      <button class="nav-item" data-view="system">
+        <svg class="ico" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.77 1 1.51 1H21a2 2 0 1 1 0 4h-.09c-.74 0-1.25.4-1.51 1z"/></svg>
+        System &amp; Updates
+      </button>
     </nav>
 
-    <!-- Main Workspace Canvas -->
+    <!-- Main Canvas -->
     <main class="main">
       <div id="offlineBanner" class="offline-banner hide">
-        <strong>Offline Preview Mode:</strong> You are viewing all <b>51 modules</b> directly from <code>index.html</code>. To upload files, preview 4K video, or run jobs, double-click <b>Start_Video_Studio.bat</b> (or run <code>python ovs.py studio</code>) — this page connects automatically!
+        <span><strong>Offline Preview:</strong> Double-click <b>Start_Video_Studio.bat</b> (or run <code>python ovs.py studio</code>) to load real client thumbnails, upload videos &amp; run jobs.</span>
+        <button class="btn sec sm" onclick="copyCmd('python ovs.py studio')">Copy Command</button>
       </div>
 
-      <!-- 1. HOME -->
-      <section class="view" id="view-home">
+      <!-- 1. ALL CLIENTS (HERO HOME) -->
+      <section class="view" id="view-clients">
         <div class="page-head">
-          <div><h2>Studio Dashboard</h2><p>100% free · Offline · Zero AI tokens · All 51 tools inside one desktop app</p></div>
-          <div class="btn-row" style="margin:0"><button class="btn sec" onclick="openFolder('raw')">Open Raw Folder</button><button class="btn" onclick="switchView('edit')">Auto-Produce Video</button></div>
+          <div>
+            <h1>All Clients</h1>
+            <p>Browse every client, see raw &amp; edited video counts, add videos, or launch a new client workspace</p>
+          </div>
+          <div class="btn-row">
+            <button class="btn sec" onclick="openModal('modalNewEpisode')">+ New Episode</button>
+            <button class="btn" onclick="openModal('modalNewClient')">+ New Client</button>
+          </div>
         </div>
-        <div class="grid4" style="margin-bottom:14px">
-          <div class="card" style="margin:0"><div class="stat-num num" id="statClients">—</div><div class="stat-lbl">Clients</div></div>
-          <div class="card" style="margin:0"><div class="stat-num num" id="statMods">51</div><div class="stat-lbl">Built-in Modules</div></div>
-          <div class="card" style="margin:0"><div class="stat-num num">4K</div><div class="stat-lbl">Master Default</div></div>
-          <div class="card" style="margin:0"><div class="stat-num num">$0</div><div class="stat-lbl">API / Token Cost</div></div>
+        <div class="grid4" style="margin-bottom:18px">
+          <div class="kpi"><div class="kpi-val num" id="kpiClients">0</div><div class="kpi-lbl">Total Clients</div></div>
+          <div class="kpi"><div class="kpi-val num" id="kpiEpisodes">0</div><div class="kpi-lbl">Episodes / Projects</div></div>
+          <div class="kpi"><div class="kpi-val num" id="kpiRaw">0</div><div class="kpi-lbl">Raw Videos</div></div>
+          <div class="kpi"><div class="kpi-val num" id="kpiEdited">0</div><div class="kpi-lbl">Edited Masters</div></div>
         </div>
-        <div class="card">
-          <div class="card-title">Prompt Director (Auto-Sets Camera, LUT, Music, Pacing &amp; Captions)</div>
+        <div class="clients-grid" id="clientsGrid"></div>
+        <div class="card" style="margin-top:20px">
+          <div class="card-title">Prompt Director (Optional — Sets LUT, Pacing, Captions &amp; Mix)</div>
           <div style="display:flex;gap:10px">
             <input id="homeDirector" placeholder="e.g. Make this look like a Netflix documentary with calm pacing" />
-            <button class="btn" onclick="runDirector('homeDirector')">Direct</button>
+            <button class="btn" onclick="runDirector('homeDirector')">Apply Look</button>
           </div>
-          <pre id="directorOut" class="job-logs hide" style="margin-top:10px;max-height:180px"></pre>
-        </div>
-        <div class="card">
-          <div class="card-title">Create New Client Workspace</div>
-          <div class="grid3">
-            <div><label>Client Slug</label><input id="newClientSlug" placeholder="acme_cafe" /></div>
-            <div><label>Display Name</label><input id="newClientName" placeholder="Acme Cafe" /></div>
-            <div><label>Brand Accent Hex</label><input id="newClientAccent" value="#d9a441" /></div>
-          </div>
-          <div class="btn-row"><button class="btn" onclick="createClient()">Create Client Folder</button></div>
+          <pre id="directorOut" class="job-logs hide" style="margin-top:10px;max-height:170px"></pre>
         </div>
       </section>
 
-      <!-- 2. MEDIA & INSPECT -->
+      <!-- 2. EPISODES & THUMBNAILS (RAW + EDITED) -->
+      <section class="view hide" id="view-library">
+        <div class="page-head">
+          <div>
+            <h2 id="libTitle">Episodes &amp; Thumbnails</h2>
+            <p id="libSub">All raw uploads, edited masters &amp; generated thumbnails side by side</p>
+          </div>
+          <div class="btn-row">
+            <button class="btn sec" onclick="openFolder('client')">Open Client Folder</button>
+            <button class="btn sec" onclick="openModal('modalNewEpisode')">+ New Episode</button>
+            <button class="btn" onclick="openAddVideoModal()">+ Add Video</button>
+          </div>
+        </div>
+        <div class="chips" style="margin-bottom:14px">
+          <button class="chip active" data-ef="all" onclick="setEpFilter('all', this)">All Media</button>
+          <button class="chip" data-ef="raw" onclick="setEpFilter('raw', this)">Raw Uploads</button>
+          <button class="chip" data-ef="edited" onclick="setEpFilter('edited', this)">Edited Masters</button>
+          <button class="chip" data-ef="thumb" onclick="setEpFilter('thumb', this)">Thumbnails</button>
+          <div class="spacer"></div>
+          <select id="libClientFilter" style="width:200px" onchange="onSelectClient(this.value)" aria-label="Filter by client"></select>
+        </div>
+        <div id="episodesContainer"></div>
+      </section>
+
+      <!-- 3. UPLOAD & INSPECT -->
       <section class="view hide" id="view-media">
         <div class="page-head">
-          <div><h2>Media &amp; Inspect</h2><p>Drag-and-drop streaming uploads (up to 2 GB/file) + instant playback &amp; source checks</p></div>
+          <div><h2>Upload &amp; Inspect</h2><p>Drag-and-drop streaming uploads (up to 2 GB/file) into the active client episode</p></div>
         </div>
         <div class="card">
           <div class="drop" id="dropZone" onclick="document.getElementById('fileInput').click()">
             <strong>Drop videos, photos, audio or brief files here</strong> — or click to browse<br/>
-            <span style="font-size:11.5px">Saves straight into <code>clients/&lt;client&gt;/01_raw_uploads/&lt;project&gt;/</code></span>
+            <span style="font-size:12px" id="dropHint">Saves straight into clients/&lt;client&gt;/01_raw_uploads/&lt;episode&gt;/</span>
             <input id="fileInput" type="file" multiple class="hide" accept=".mp4,.mov,.mkv,.avi,.webm,.m4v,.jpg,.jpeg,.png,.webp,.wav,.mp3,.m4a,.json,.txt" />
           </div>
-          <div class="btn-row">
+          <div id="uploadProgWrap" class="hide" style="margin-top:12px">
+            <div style="display:flex;justify-content:space-between;font-size:12px;margin-bottom:4px"><span id="uploadLabel">Uploading...</span><span class="num" id="uploadPct">0%</span></div>
+            <div class="bar"><div id="uploadBar" style="width:0%"></div></div>
+          </div>
+          <div class="btn-row" style="margin-top:14px">
             <button class="btn sec" onclick="runAction('audit-source')">Audit Source Quality</button>
             <button class="btn sec" onclick="runAction('cine-score')">Cinematography Score (0–100)</button>
             <button class="btn sec" onclick="runAction('understand')">Auto-Understand Video</button>
           </div>
         </div>
-        <div class="grid2">
-          <div class="card"><div class="card-title">Project Clips</div><div class="clip-list" id="clipList"><span style="color:var(--muted)">Select a client/project to see clips.</span></div></div>
-          <div class="card"><div class="card-title">Live Player &amp; Proof Viewer</div><div class="preview-box" id="mediaPreview"><span style="color:var(--muted)">Click any clip or proof to preview</span></div></div>
+        <div class="card">
+          <div class="card-title">Clips in Selected Episode</div>
+          <div class="media-grid" id="inspectGrid"></div>
         </div>
       </section>
 
-      <!-- 3. AUTO EDIT & STORY -->
+      <!-- 4. AUTO EDIT & 8-STAGE PIPELINE -->
       <section class="view hide" id="view-edit">
         <div class="page-head">
-          <div><h2>Auto Edit &amp; 8-Stage Production Pipeline</h2><p>Runs Audio Repair → Camera → Light/Focus → Story → 3D/2D Elements → Music/TX → Final 4K, Thumbnails &amp; QA</p></div>
+          <div><h2>Auto Edit &amp; 8-Stage Pipeline</h2><p>Audio Repair → Camera → Light &amp; Focus → Story → 3D/2D Elements → Music/TX → Final 4K, Thumbnails &amp; QA</p></div>
         </div>
         <div class="pipeline" id="pipelineBar">
           <div class="stage" data-s="1"><b>1. Audit &amp; Cut</b><span>Pending</span></div>
@@ -115,116 +189,117 @@
         </div>
         <div class="card">
           <div class="grid3">
-            <div><label>Episode Title (Thumbnails &amp; Chapters)</label><input id="epTitle" placeholder="HOW IT WORKS" /></div>
-            <div><label>Story Style</label><select id="storyStyle"><option value="auto">Auto-Detect</option><option value="documentary">Documentary</option><option value="commercial">Commercial</option><option value="vlog">Vlog</option><option value="wedding">Wedding</option><option value="real_estate">Real Estate</option><option value="corporate">Corporate</option><option value="product_ad">Product Ad</option><option value="social_reel">Social Reel</option><option value="tutorial_explainer">Tutorial</option><option value="event_recap">Event Recap</option></select></div>
-            <div><label>Camera Operator</label><select id="camMode"><option value="auto">Auto (Face / Subject)</option><option value="track_face">Track Face</option><option value="reframe_shorts">16:9 → 9:16 Shorts</option><option value="multi_subject">Multi-Subject</option><option value="off">Off (Keep Original)</option></select></div>
-            <div><label>Output Resolution</label><select id="pipeRes"><option value="4k" selected>4K (2160p Master)</option><option value="1080p">1080p (Full HD)</option><option value="native">Keep Native</option></select></div>
-            <div><label>LUT Grade</label><select id="pipeLut"></select></div>
-            <div><label>Clarity (CAS 0–0.6)</label><input id="pipeClarity" type="number" step="0.02" min="0" max="0.6" value="0.14" /></div>
+            <div><label class="fl">Episode Title (Thumbnails &amp; Chapters)</label><input id="epTitle" placeholder="HOW IT WORKS" /></div>
+            <div><label class="fl">Story Style</label><select id="storyStyle"><option value="auto">Auto-Detect</option><option value="documentary">Documentary</option><option value="commercial">Commercial</option><option value="vlog">Vlog</option><option value="wedding">Wedding</option><option value="real_estate">Real Estate</option><option value="corporate">Corporate</option><option value="product_ad">Product Ad</option><option value="social_reel">Social Reel</option><option value="tutorial_explainer">Tutorial</option><option value="event_recap">Event Recap</option></select></div>
+            <div><label class="fl">Camera Operator</label><select id="camMode"><option value="auto">Auto (Face / Subject)</option><option value="track_face">Track Face</option><option value="reframe_shorts">16:9 → 9:16 Shorts</option><option value="multi_subject">Multi-Subject</option><option value="off">Off (Keep Original)</option></select></div>
+            <div><label class="fl">Output Resolution</label><select id="pipeRes"><option value="4k" selected>4K (2160p Master)</option><option value="1080p">1080p (Full HD)</option><option value="native">Keep Native</option></select></div>
+            <div><label class="fl">Color LUT</label><select id="pipeLut"></select></div>
+            <div><label class="fl">Clarity (CAS 0–0.6)</label><input id="pipeClarity" type="number" step="0.02" min="0" max="0.6" value="0.14" /></div>
           </div>
-          <div style="margin-top:10px"><label>Optional Director Prompt</label><input id="pipePrompt" placeholder="e.g. Clean Apple-style product showcase with calm pacing" /></div>
-          <div class="grid3" style="margin-top:10px">
-            <label class="chk"><input type="checkbox" id="optRepair" checked /> Auto-Repair Audio First</label>
-            <label class="chk"><input type="checkbox" id="optExposure" checked /> Auto-Fix Exposure/Lighting</label>
-            <label class="chk"><input type="checkbox" id="optRestore" /> Restore Soft Actor Face</label>
-            <label class="chk"><input type="checkbox" id="optTrim" /> Auto-Trim Dead Silence</label>
+          <div style="margin-top:12px"><label class="fl">Optional Director Prompt</label><input id="pipePrompt" placeholder="e.g. Clean Apple-style product showcase with calm pacing" /></div>
+          <div class="grid4" style="margin-top:12px">
+            <label class="chk"><input type="checkbox" id="optRepair" checked /> Audio Repair First</label>
+            <label class="chk"><input type="checkbox" id="optExposure" checked /> Auto-Fix Exposure</label>
+            <label class="chk"><input type="checkbox" id="optRestore" /> Restore Soft Face</label>
+            <label class="chk"><input type="checkbox" id="optTrim" /> Trim Dead Silence</label>
           </div>
-          <div class="btn-row">
-            <button class="btn" onclick="runPipeline()">▶ Auto-Produce Final Video (8 Stages)</button>
+          <div class="btn-row" style="margin-top:14px">
+            <button class="btn" onclick="runPipeline()">Auto-Produce Final Video (8 Stages)</button>
             <button class="btn sec" onclick="runAction('story-edit', {style: val('storyStyle')})">Story Edit EDL Only</button>
           </div>
         </div>
       </section>
 
-      <!-- 4. CREATIVE STUDIO -->
+      <!-- 5. CREATIVE STUDIO -->
       <section class="view hide" id="view-creative">
         <div class="page-head"><div><h2>Creative Studio</h2><p>8 modern 4K caption styles, 18 transitions, 12 elements, 4K parallax &amp; 8 cinema LUTs</p></div></div>
         <div class="card">
-          <div class="card-title">Client Style Gallery (8 Captions + 4 Sample Elements on Your Actual Frame)</div>
-          <div class="btn-row" style="margin-top:0"><button class="btn" onclick="runAction('style-gallery')">Generate Style Gallery PNG</button></div>
-          <div class="preview-box" id="galleryPreview" style="margin-top:12px"><span style="color:var(--muted)">Click Generate Style Gallery PNG to preview all 8 caption styles</span></div>
+          <div class="card-title">Client Style Gallery (8 Captions + 4 Sample Elements on Real Footage)</div>
+          <button class="btn" onclick="runAction('style-gallery')">Generate Style Gallery PNG</button>
+          <div class="preview-box" id="galleryPreview" style="margin-top:14px"><span>Click Generate Style Gallery PNG to preview all 8 caption styles</span></div>
         </div>
       </section>
 
-      <!-- 5. AUDIO STUDIO -->
+      <!-- 6. AUDIO STUDIO -->
       <section class="view hide" id="view-audio">
-        <div class="page-head"><div><h2>Audio Repair &amp; Auto-Balance Studio</h2><p>Auto-detects noise floor &amp; 50/60 Hz hum · Cleans fan, AC, wind, traffic, clicks &amp; mild echo</p></div></div>
+        <div class="page-head"><div><h2>Audio Repair &amp; Auto-Balance</h2><p>Auto-detects noise floor &amp; 50/60 Hz hum · Cleans fan, AC, wind, traffic, clicks &amp; mild echo</p></div></div>
         <div class="card">
           <div class="grid2">
-            <div><label>Repair Preset</label><select id="audioPreset"><option value="all_auto" selected>All Auto (Auto-Detect Problems)</option><option value="home_office">Home Office (Fan + AC + Keyboard)</option><option value="outdoor_street">Outdoor Street (Wind + Traffic)</option><option value="echo_room">Echo Room (Tighten Mild Echo)</option><option value="clean_studio">Clean Studio (Clicks + Enhance)</option></select></div>
-            <div><label>Target Loudness</label><select id="audioLufs"><option value="-14">-14 LUFS (Reels / YouTube)</option><option value="-16">-16 LUFS (Podcast)</option><option value="-24">-24 LUFS (Cinema)</option></select></div>
+            <div><label class="fl">Repair Preset</label><select id="audioPreset"><option value="all_auto" selected>All Auto (Auto-Detect Problems)</option><option value="home_office">Home Office (Fan + AC + Keyboard)</option><option value="outdoor_street">Outdoor Street (Wind + Traffic)</option><option value="echo_room">Echo Room (Tighten Mild Echo)</option><option value="clean_studio">Clean Studio (Clicks + Enhance)</option></select></div>
+            <div><label class="fl">Target Loudness</label><select id="audioLufs"><option value="-14">-14 LUFS (Reels / YouTube)</option><option value="-16">-16 LUFS (Podcast)</option><option value="-24">-24 LUFS (Cinema)</option></select></div>
           </div>
-          <div class="btn-row"><button class="btn" onclick="runAction('audio-repair', {preset: val('audioPreset')})">Run Audio Repair Studio</button></div>
+          <div class="btn-row" style="margin-top:14px"><button class="btn" onclick="runAction('audio-repair', {preset: val('audioPreset')})">Run Audio Repair Studio</button></div>
         </div>
       </section>
 
-      <!-- 6. QUALITY & RESTORE -->
+      <!-- 7. QUALITY & PROOFS -->
       <section class="view hide" id="view-quality">
-        <div class="page-head"><div><h2>Quality, Clarity &amp; Visual Proofs</h2><p>Zero-blur 4K preservation, zoomed Before/After clarity checks, Cine Score &amp; QA reports</p></div></div>
+        <div class="page-head"><div><h2>Quality &amp; Visual Proofs</h2><p>Zero-blur 4K checks, Cine Score overlay, Style Gallery &amp; Before/After clarity proofs</p></div></div>
         <div class="card">
-          <div class="card-title">Proof Gallery for This Project</div>
-          <div class="chips" id="proofChips"></div>
-          <div class="preview-box" id="proofPreview"><span style="color:var(--muted)">Run QA, Cine Score, or Style Gallery to inspect visual proofs here</span></div>
+          <div class="card-title">Proofs for Active Episode</div>
+          <div class="chips" id="proofChips" style="margin-bottom:12px"></div>
+          <div class="preview-box" id="proofPreview"><span>Select a proof chip above (or run Cine Score / QA)</span></div>
         </div>
       </section>
 
-      <!-- 7. CONVERTING ADS -->
+      <!-- 8. CONVERTING ADS -->
       <section class="view hide" id="view-ads">
         <div class="page-head"><div><h2>Universal Converting Ads (4K)</h2><p>Strict zero-fabricated-claims validation + Preview Copy before rendering</p></div></div>
         <div class="card">
           <div class="grid2">
-            <div><label>Business Name *</label><input id="adBiz" placeholder="Acme Goods" /></div>
-            <div><label>Blueprint</label><select id="adBlueprint"></select></div>
-            <div><label>Hook Headline A *</label><input id="adHookA" placeholder="Required — real headline" /></div>
-            <div><label>Hook Headline B</label><input id="adHookB" placeholder="Second hook for A/B test" /></div>
-            <div><label>Benefit (optional)</label><input id="adBenefit" /></div>
-            <div><label>Offer / Price (optional)</label><input id="adOffer" /></div>
-            <div><label>Trust Fact (optional)</label><input id="adTrust" /></div>
-            <div><label>CTA Button *</label><input id="adCta" placeholder="SHOP NOW / CALL US" /></div>
-            <div><label>Formats</label><input id="adFormats" value="9:16-4k,1:1-4k,16:9-4k" /></div>
-            <div><label>Variants</label><select id="adVars"><option value="1">1</option><option value="2" selected>2</option></select></div>
+            <div><label class="fl">Business Name *</label><input id="adBiz" placeholder="Acme Goods" /></div>
+            <div><label class="fl">Blueprint</label><select id="adBlueprint"></select></div>
+            <div><label class="fl">Hook Headline A *</label><input id="adHookA" placeholder="Required — real headline" /></div>
+            <div><label class="fl">Hook Headline B</label><input id="adHookB" placeholder="Second hook for A/B test" /></div>
+            <div><label class="fl">Benefit (optional)</label><input id="adBenefit" /></div>
+            <div><label class="fl">Offer / Price (optional)</label><input id="adOffer" /></div>
+            <div><label class="fl">Trust Fact (optional)</label><input id="adTrust" /></div>
+            <div><label class="fl">CTA Button *</label><input id="adCta" placeholder="SHOP NOW / CALL US" /></div>
+            <div><label class="fl">Formats</label><input id="adFormats" value="9:16-4k,1:1-4k,16:9-4k" /></div>
+            <div><label class="fl">Variants</label><select id="adVars"><option value="1">1</option><option value="2" selected>2</option></select></div>
           </div>
-          <label class="chk" style="margin-top:8px"><input type="checkbox" id="adAllowPh" /> Allow visibly marked <code>[DRAFT PLACEHOLDER]</code> text</label>
-          <div class="btn-row">
+          <label class="chk" style="margin-top:10px"><input type="checkbox" id="adAllowPh" /> Allow visibly marked <code>[DRAFT PLACEHOLDER]</code> text</label>
+          <div class="btn-row" style="margin-top:12px">
             <button class="btn sec" onclick="previewAdCopy()">Preview Copy First</button>
             <button class="btn" onclick="runAd()">Generate 4K Converting Ads</button>
           </div>
-          <pre id="adCopyOut" class="job-logs hide" style="margin-top:10px"></pre>
+          <pre id="adCopyOut" class="job-logs hide" style="margin-top:12px"></pre>
         </div>
       </section>
 
-      <!-- 8. DELIVER & BEST EPISODE THUMBNAILS -->
+      <!-- 9. DELIVER & BEST THUMBNAILS -->
       <section class="view hide" id="view-deliver">
-        <div class="page-head"><div><h2>Best Episode Thumbnails &amp; Delivery</h2><p>Auto-picks top 3 sharpest face-scored frames → 3 styles (16:9, 9:16, 1:1) inside this episode folder</p></div><button class="btn sec" onclick="openFolder('deliveries')">Open Delivery Folder</button></div>
+        <div class="page-head">
+          <div><h2>Best Episode Thumbnails &amp; Delivery</h2><p>Top 3 sharpest face-scored frames → 3 styles (16:9, 9:16, 1:1) saved inside this episode</p></div>
+          <button class="btn sec" onclick="openFolder('deliveries')">Open Delivery Folder</button>
+        </div>
         <div class="card">
-          <div class="card-title">Generate Best Thumbnails for Current Video Episode (100% Free)</div>
           <div class="grid3">
-            <div><label>Thumbnail Title</label><input id="thTitle" placeholder="HOW IT WORKS" /></div>
-            <div><label>Episode Tag (optional)</label><input id="thSub" placeholder="EPISODE 01" /></div>
-            <div><label>Brand Accent Hex</label><input id="thAccent" placeholder="#f5c96a (auto from brand.json)" /></div>
+            <div><label class="fl">Thumbnail Title</label><input id="thTitle" placeholder="HOW IT WORKS" /></div>
+            <div><label class="fl">Episode Label (optional)</label><input id="thSub" placeholder="EPISODE 01" /></div>
+            <div><label class="fl">Brand Accent Hex</label><input id="thAccent" placeholder="Auto from brand.json" /></div>
           </div>
-          <div class="btn-row">
+          <div class="btn-row" style="margin-top:12px">
             <button class="btn" onclick="runAction('thumbnails', {title: val('thTitle'), subtitle: val('thSub'), accent: val('thAccent')})">Generate 3 Best Thumbnails</button>
             <button class="btn sec" onclick="runAction('deliver', {title: val('thTitle')})">Build Delivery Pack ZIP</button>
           </div>
-          <div class="preview-box" id="thumbPreview" style="margin-top:12px"><span style="color:var(--muted)">THUMBNAIL_SHEET.png will appear here</span></div>
+          <div class="preview-box" id="thumbPreview" style="margin-top:14px"><span>THUMBNAIL_SHEET.png will appear here</span></div>
         </div>
-        <div class="card"><div class="card-title">Final Deliverables in This Episode Folder</div><div class="clip-list" id="outputList"><span style="color:var(--muted)">No exports yet for this episode.</span></div></div>
       </section>
 
-      <!-- 9. ALL 51 MODULES HUB -->
+      <!-- 10. ALL 51 MODULES -->
       <section class="view hide" id="view-modules">
-        <div class="page-head"><div><h2>All 51 Required Modules</h2><p>Every backend tool in Open Video Studio — searchable, live-status aware, ready from one screen</p></div></div>
-        <div style="margin-bottom:10px"><input id="modSearch" placeholder="Search all 51 modules (e.g. thumbnail, echo, 4k, caption, director, ad)..." oninput="renderModules()" /></div>
-        <div class="chips" id="modChips"></div>
+        <div class="page-head"><div><h2>All 51 Required Modules</h2><p>Every local tool in Open Video Studio — searchable, live-status aware, 100% free</p></div></div>
+        <div style="margin-bottom:12px"><input id="modSearch" placeholder="Search all 51 modules (e.g. thumbnail, echo, 4k, caption, director, ad)..." oninput="renderModules()" /></div>
+        <div class="chips" id="modChips" style="margin-bottom:14px"></div>
         <div class="mod-grid" id="modGrid"></div>
       </section>
 
-      <!-- 10. SYSTEM & UPDATES -->
+      <!-- 11. SYSTEM & UPDATES -->
       <section class="view hide" id="view-system">
-        <div class="page-head"><div><h2>System Health, Self-Learning &amp; Updates</h2><p>Check tools, privacy hygiene, and newer versions (read-only — never changes anything silently)</p></div></div>
+        <div class="page-head"><div><h2>System Health, Self-Learning &amp; Updates</h2><p>Check tools, privacy hygiene, and newer versions safely</p></div></div>
         <div class="card">
-          <div class="btn-row" style="margin-top:0">
+          <div class="btn-row">
             <button class="btn" onclick="runAction('doctor')">Run System Doctor</button>
             <button class="btn sec" onclick="runAction('updates')">Check Tool Updates</button>
             <button class="btn sec" onclick="runAction('hygiene')">Run Git Hygiene Scan</button>
@@ -233,15 +308,55 @@
       </section>
     </main>
 
-    <!-- Right Live Job Queue Drawer -->
-    <aside class="jobs-drawer">
-      <div class="card-title" style="margin-bottom:4px">Job Queue <button class="btn sec sm" onclick="refreshJobs()">Refresh</button></div>
-      <div id="jobsList" style="display:flex;flex-direction:column;gap:8px"><span style="color:var(--muted);font-size:12px">No active jobs yet.</span></div>
+    <!-- Right Live Job Queue -->
+    <aside class="jobs-drawer" aria-label="Job Queue">
+      <div class="card-title" style="margin-bottom:2px">Job Queue <button class="btn sec sm" onclick="refreshJobs()">Refresh</button></div>
+      <div id="jobsList" style="display:flex;flex-direction:column;gap:8px"><span style="color:var(--subtle);font-size:12.5px">No active jobs yet.</span></div>
     </aside>
   </div>
 </div>
 
-<!-- Command Palette (Ctrl+K) -->
+<!-- Modal: New Client -->
+<div id="modalNewClient" class="modal-bg hide" onclick="if(event.target===this) closeModal('modalNewClient')">
+  <div class="modal">
+    <div class="modal-head"><h3>Create New Client</h3><button class="btn ghost sm" onclick="closeModal('modalNewClient')">Close</button></div>
+    <div class="grid2">
+      <div><label class="fl">Client Folder Slug *</label><input id="mcSlug" placeholder="acme_cafe" /></div>
+      <div><label class="fl">Display Name *</label><input id="mcName" placeholder="Acme Cafe" /></div>
+      <div><label class="fl">Brand Accent Color</label><input id="mcAccent" type="color" value="#2563eb" style="height:40px;padding:3px" /></div>
+      <div><label class="fl">Default Preset</label><select id="mcPreset"><option value="general_clean">General Clean</option><option value="ecommerce_product">E-Commerce Product</option><option value="food_beverage">Food &amp; Beverage</option><option value="industrial_mechanical">Industrial / Mechanical</option><option value="real_estate_local">Real Estate / Local</option><option value="software_saas">Software / SaaS</option></select></div>
+    </div>
+    <div class="btn-row" style="margin-top:16px;justify-content:flex-end">
+      <button class="btn sec" onclick="closeModal('modalNewClient')">Cancel</button>
+      <button class="btn" onclick="submitNewClient()">Create Client Folder</button>
+    </div>
+  </div>
+</div>
+
+<!-- Modal: New Episode -->
+<div id="modalNewEpisode" class="modal-bg hide" onclick="if(event.target===this) closeModal('modalNewEpisode')">
+  <div class="modal">
+    <div class="modal-head"><h3>Create New Episode / Project</h3><button class="btn ghost sm" onclick="closeModal('modalNewEpisode')">Close</button></div>
+    <div class="grid2">
+      <div><label class="fl">Client</label><select id="meClient"></select></div>
+      <div><label class="fl">Episode Name *</label><input id="meName" placeholder="ep02_product_demo" /></div>
+    </div>
+    <div class="btn-row" style="margin-top:16px;justify-content:flex-end">
+      <button class="btn sec" onclick="closeModal('modalNewEpisode')">Cancel</button>
+      <button class="btn" onclick="submitNewEpisode()">Create Episode</button>
+    </div>
+  </div>
+</div>
+
+<!-- Modal: Media Lightbox Player -->
+<div id="modalPlayer" class="modal-bg hide" onclick="if(event.target===this) closePlayer()">
+  <div class="modal wide">
+    <div class="modal-head"><h3 id="playerTitle">Preview</h3><button class="btn ghost sm" onclick="closePlayer()">Close</button></div>
+    <div class="preview-box" id="playerBox" style="min-height:360px"></div>
+  </div>
+</div>
+
+<!-- Modal: Command Palette (Ctrl+K) -->
 <div id="palette" class="modal-bg hide" onclick="if(event.target===this) closePalette()">
   <div class="modal">
     <input id="palSearch" placeholder="Jump to any of the 51 modules..." oninput="renderPalette()" />
@@ -249,7 +364,7 @@
   </div>
 </div>
 
-<div id="toast" class="toast hide"></div>
+<div id="toast" class="toast hide" role="status" aria-live="polite"></div>
 <script src="modules_data.js"></script>
 <script src="app.js"></script>
 </body>
