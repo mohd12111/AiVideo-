@@ -728,10 +728,50 @@ function _renderPlayerMedia() {
   const box = document.getElementById("playerBox");
   const low = PLAYER_REL.toLowerCase();
   const url = PLAYER_USE_PROXY ? `${API}/api/proxy?path=${encodeURIComponent(PLAYER_REL)}` : `${mediaUrl(PLAYER_REL)}&t=${Date.now()}`;
-  if (/\.(mp4|mov|mkv|webm|m4v)$/.test(low)) box.innerHTML = `<video id="plVid" src="${url}" controls autoplay preload="metadata"></video>`;
-  else if (/\.(png|jpg|jpeg|webp)$/.test(low)) box.innerHTML = `<img src="${url}" alt="${esc(PLAYER_TITLE)}" />`;
-  else if (/\.(wav|mp3|m4a)$/.test(low)) box.innerHTML = `<audio src="${url}" controls autoplay style="width:90%"></audio>`;
-  else box.innerHTML = `<a class="btn" href="${url}" target="_blank">Open File</a>`;
+  if (/\.(mp4|mov|mkv|webm|m4v)$/.test(low)) {
+    box.innerHTML = `<video id="plVid" src="${url}" controls autoplay preload="metadata"></video>`;
+  } else if (/\.(png|jpg|jpeg|webp)$/.test(low)) {
+    box.innerHTML = `<img src="${url}" alt="${esc(PLAYER_TITLE)}" />`;
+  } else if (/\.(wav|mp3|m4a)$/.test(low)) {
+    box.innerHTML = `<audio src="${url}" controls autoplay style="width:90%"></audio>`;
+  } else if (/\.(json|txt|md|csv|srt|ass|edl)$/.test(low)) {
+    box.innerHTML = `<div class="text-viewer-wrap"><span style="color:#94a3b8;font-size:12px">Loading ${esc(PLAYER_TITLE)}...</span></div>`;
+    fetch(url).then((r) => { if (!r.ok) throw new Error(`HTTP ${r.status}`); return r.text(); }).then((txt) => {
+      let formatted = txt;
+      if (low.endsWith(".json")) {
+        try { formatted = JSON.stringify(JSON.parse(txt), null, 2); } catch {}
+      }
+      box.innerHTML = `<div class="text-viewer-wrap">
+        <textarea id="plTextEditor" class="text-viewer-area" spellcheck="false"></textarea>
+        <div class="btn-row" style="justify-content:space-between">
+          <span style="font-size:11.5px;color:#94a3b8">${low.endsWith('.json') ? 'JSON validated automatically before saving' : 'Edit text directly and save'}</span>
+          <div class="btn-row">
+            <button class="btn sec sm" onclick="copyCmd(document.getElementById('plTextEditor').value)">Copy</button>
+            <button class="btn sm" onclick="savePlayerTextFile()">Save Changes</button>
+          </div>
+        </div>
+      </div>`;
+      document.getElementById("plTextEditor").value = formatted;
+    }).catch((err) => {
+      box.innerHTML = `<div style="padding:24px;color:#f87171;font-size:13px">Could not load file: ${esc(err.message)}</div>`;
+    });
+  } else {
+    box.innerHTML = `<a class="btn" href="${url}" download>Download File</a>`;
+  }
+}
+async function savePlayerTextFile() {
+  const ta = document.getElementById("plTextEditor");
+  if (!ta || !PLAYER_REL) return;
+  try {
+    const d = await apiFetch("/api/file/save-text", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ path: PLAYER_REL, content: ta.value }),
+    });
+    ta.value = d.content;
+    toast(`Saved ${PLAYER_TITLE}!`);
+    loadMeta();
+  } catch (e) { toast(e.message, 4500); }
 }
 function togglePlayerProxy() {
   PLAYER_USE_PROXY = !PLAYER_USE_PROXY;

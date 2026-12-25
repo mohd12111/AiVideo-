@@ -795,6 +795,24 @@ class StudioHandler(BaseHTTPRequestHandler):
             self._send_json({"ok": p.returncode == 0, "log": (p.stdout + p.stderr).strip()}, 200 if p.returncode == 0 else 500)
             return
 
+        if parsed.path == "/api/file/save-text":
+            rel = str(data.get("path") or "")
+            content = str(data.get("content") if data.get("content") is not None else "")
+            target = resolve_safe_media(rel, CLIENT_ONLY_ROOTS)
+            if target is None or target.suffix.lower() not in {".json", ".txt", ".md", ".csv", ".srt", ".ass", ".edl"}:
+                self._send_json({"error": "Forbidden or non-text file."}, 403)
+                return
+            if target.suffix.lower() == ".json":
+                try:
+                    parsed_obj = json.loads(content)
+                    content = json.dumps(parsed_obj, indent=2) + "\n"
+                except Exception as exc:
+                    self._send_json({"error": f"Invalid JSON: {exc}"}, 400)
+                    return
+            target.write_text(content, encoding="utf-8")
+            self._send_json({"ok": True, "size": target.stat().st_size, "content": content})
+            return
+
         if parsed.path == "/api/file/rename":
             rel = str(data.get("path") or "")
             new_raw = str(data.get("new_name") or "").strip()
