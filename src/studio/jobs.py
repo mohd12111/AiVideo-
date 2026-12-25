@@ -6,6 +6,7 @@ Pure Python stdlib — zero external web or queue dependencies.
 from __future__ import annotations
 
 import json
+import os
 import sqlite3
 import subprocess
 import threading
@@ -15,6 +16,7 @@ from pathlib import Path
 from typing import Any, Callable
 
 DB_LOCK = threading.Lock()
+_NO_WIN = 0x08000000 if os.name == "nt" else 0
 
 
 class JobManager:
@@ -125,7 +127,13 @@ class JobManager:
             self.update(jid, stage=stage, log=f"$ {' '.join(cmd)}")
         else:
             self.update(jid, log=f"$ {' '.join(cmd)}")
-        proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+        proc = subprocess.Popen(
+            cmd,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.STDOUT,
+            text=True,
+            creationflags=_NO_WIN,
+        )
         self._active_procs[jid] = proc
         out_lines: list[str] = []
         assert proc.stdout is not None

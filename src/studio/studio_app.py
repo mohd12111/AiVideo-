@@ -17,6 +17,7 @@ import sys
 import threading
 import time
 import urllib.parse
+import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any
@@ -32,6 +33,10 @@ from paths import CLIENTS_DIR, PRESETS_DIR, list_clients, resolve_project, safe_
 from jobs import JobManager  # noqa: E402
 from media_stream import resolve_safe_media, serve_media  # noqa: E402
 from pipeline_runner import run_master_pipeline  # noqa: E402
+import ai_router  # noqa: E402
+
+STUDIO_VERSION = "5.7.0"
+_NO_WIN = 0x08000000 if os.name == "nt" else 0
 
 LUTS_DIR = ROOT / "assets" / "luts"
 BLUEPRINTS_DIR = PRESETS_DIR / "ad_blueprints"
@@ -353,7 +358,7 @@ def list_meta() -> dict[str, Any]:
     luts = sorted(p.name for p in LUTS_DIR.glob("*.cube")) if LUTS_DIR.exists() else []
     music = sorted(f.relative_to(ROOT).as_posix() for f in (ROOT / "assets" / "audio" / "music").glob("*") if f.is_file()) if (ROOT / "assets" / "audio" / "music").exists() else []
     return {
-        "version": "5.6.0",
+        "version": STUDIO_VERSION,
         "clients": clients or ["default_client"],
         "client_cards": client_cards,
         "client_projects": projects_map,
@@ -447,6 +452,52 @@ class StudioHandler(BaseHTTPRequestHandler):
             self.send_header("Content-Length", str(len(raw)))
             self.end_headers()
             self.wfile.write(raw)
+        elif path == "/api/ai/config":
+            self._send_json(ai_router.get_public_config())
+        elif path == "/api/system/status":
+            hf_exe = shutil.which("hyperframes") or shutil.which("hyperframes.cmd")
+            def _ver(cmd: list[str]) -> str:
+                try:
+                    r = subprocess.run(cmd, capture_output=True, text=True, timeout=5, creationflags=_NO_WIN)
+                    ln = ((r.stdout or r.stderr).strip().splitlines() or ["ok"])[0]
+                    return ln[:64]
+                except Exception:
+                    return "not found"
+            latest_tag = "offline"
+            update_available = False
+            try:
+                req = urllib.request.Request(
+                    "https://api.github.com/repos/mohd12111/AiVideo-/tags",
+                    headers={"User-Agent": f"open-video-studio/{STUDIO_VERSION}"},
+                )
+                with urllib.request.urlopen(req, timeout=4) as resp:
+                    tags = json.loads(resp.read().decode("utf-8"))
+                if tags:
+                    latest_tag = str(tags[0].get("name") or "").strip()
+                    cur_v = tuple(int(x) for x in STUDIO_VERSION.split(".") if x.isdigit())
+                    lat_v = tuple(int(x) for x in latest_tag.lstrip("v").split(".") if x.isdigit())
+                    update_available = bool(lat_v and lat_v > cur_v)
+            except Exception:
+                pass
+            self._send_json({
+                "current_version": STUDIO_VERSION,
+                "latest_tag": latest_tag,
+                "update_available": update_available,
+                "is_git_repo": (ROOT / ".git").exists(),
+                "tools": {
+                    "ffmpeg": _ver(["ffmpeg", "-version"]) if shutil.which("ffmpeg") else "not found",
+                    "node": _ver(["node", "--version"]) if shutil.which("node") else "not found",
+                    "hyperframes": _ver([hf_exe, "--version"]) if hf_exe else "not found",
+                    "yt_dlp": _ver(["yt-dlp", "--version"]) if shutil.which("yt-dlp") else "not found",
+                    "auto_editor": _ver(["auto-editor", "--version"]) if shutil.which("auto-editor") else "not found",
+                },
+                "deps": _probe_deps(),
+                "models": {
+                    "yunet": (ROOT / "assets" / "models" / "face_detection_yunet_2023mar.onnx").exists(),
+                    "rnnoise": (ROOT / "assets" / "models" / "sh.rnnn").exists(),
+                },
+                "ai": ai_router.get_public_config(),
+            })
         elif path == "/api/probe":
             qs = urllib.parse.parse_qs(parsed.query)
             rel = (qs.get("path") or [""])[0]
@@ -771,10 +822,102 @@ class StudioHandler(BaseHTTPRequestHandler):
             self._send_json({"ok": True, "path": str(target)})
             return
 
+        if parsed.path == "/api/ai/config":
+            try:
+                cfg = ai_router.save_config(data)
+                self._send_json({"ok": True, "config": cfg})
+            except ValueError as exc:
+                self._send_json({"ok": False, "error": str(exc)}, 400)
+            return
+
+        if parsed.path == "/api/ai/clear-key":
+            self._send_json({"ok": True, "config": ai_router.clear_key()})
+            return
+
+        if parsed.path == "/api/ai/test":
+            res = ai_router.test_connection()
+            self._send_json(res, 200 if res.get("ok") else 400)
+            return
+
+        if parsed.path == "/api/ai/ollama-models":
+            url = str(data.get("base_url") or "http://127.0.0.1:11434")
+            self._send_json(ai_router.list_ollama_models(url))
+            return
+
+        if parsed.path == "/api/system/update":
+            target = str(data.get("target") or "all").strip().lower()
+            valid = {"all", "repo", "python", "hyperframes", "tools", "models"}
+            if target not in valid:
+                self._send_json({"error": f"Unknown update target '{target}'."}, 400)
+                return
+            ukey = f"system/update_{target}"
+            if JM.has_active(ukey) or JM.has_active("system/update_all"):
+                self._send_json({"error": "An update job is already running in the background."}, 409)
+                return
+
+            def _run_update(jid_: str) -> None:
+                steps: list[tuple[str, list[str]]] = []
+                if target in ("all", "repo") and (ROOT / ".git").exists():
+                    steps.append(("Checking repo for new features (git pull)", ["git", "-C", str(ROOT), "pull", "--ff-only"]))
+                if target in ("all", "python"):
+                    reqs = [
+                        str(ROOT / r)
+                        for r in ("requirements-core.txt", "requirements-transcribe.txt", "requirements-cutout.txt", "requirements-audio.txt")
+                        if (ROOT / r).exists()
+                    ]
+                    for rf in reqs:
+                        steps.append((f"Updating {Path(rf).stem}", [py, "-m", "pip", "install", "--quiet", "--upgrade", "-r", rf]))
+                if target in ("all", "hyperframes"):
+                    npm_exe = shutil.which("npm") or shutil.which("npm.cmd")
+                    if npm_exe:
+                        steps.append(("Updating HyperFrames CLI", [npm_exe, "install", "-g", "hyperframes@latest"]))
+                if target in ("all", "tools"):
+                    if shutil.which("yt-dlp"):
+                        steps.append(("Updating yt-dlp", ["yt-dlp", "-U"]))
+                    if os.name == "nt" and shutil.which("winget"):
+                        steps.append(("Checking FFmpeg update", ["winget", "upgrade", "--id", "Gyan.FFmpeg", "--silent", "--accept-source-agreements", "--accept-package-agreements"]))
+                if target in ("all", "models") and (ROOT / "src" / "core" / "download_assets.py").exists():
+                    steps.append(("Checking free CC0 models", [py, str(ROOT / "src" / "core" / "download_assets.py"), "--minimal"]))
+
+                if not steps:
+                    JM.update(jid_, status="done", stage="Everything already up to date", progress=100, log="No update steps needed.")
+                    return
+
+                warns = 0
+                for idx, (label, cmd) in enumerate(steps, 1):
+                    pct = int(((idx - 1) / len(steps)) * 90) + 5
+                    JM.update(jid_, progress=pct)
+                    ok, _ = JM.run_cmd(jid_, cmd, stage=f"[{idx}/{len(steps)}] {label}")
+                    if not ok:
+                        warns += 1
+                        JM.update(jid_, log=f"WARN: '{label}' returned non-zero (skipped safely).")
+                JM.update(
+                    jid_,
+                    status="done",
+                    stage="All updates finished (background)" if warns == 0 else f"Updated with {warns} warning(s)",
+                    progress=100,
+                )
+
+            jid = JM.enqueue(ukey, f"Update: {target}", "system", "updates", _run_update)
+            self._send_json({"ok": True, "job_id": jid, "target": target})
+            return
+
         if parsed.path == "/api/direct":
             sys.path.insert(0, str(SRC / "core"))
             from director import direct_prompt
-            self._send_json({"ok": True, "plan": direct_prompt(str(data.get("prompt") or ""))})
+            prompt_txt = str(data.get("prompt") or "")
+            plan = direct_prompt(prompt_txt)
+            # Optional enrichment ONLY if user enabled local Ollama or free-tier BYO API
+            ai_cfg = ai_router.load_config()
+            if ai_cfg.get("provider") != "local_builtin":
+                ai_note = ai_router.generate_text(
+                    f"Give 2 short practical editing tips for a video direction: '{prompt_txt}'. Keep it under 40 words.",
+                    system="You are a concise film editor.",
+                )
+                if ai_note.get("ok") and ai_note.get("text"):
+                    plan["ai_director_note"] = ai_note["text"]
+                    plan["ai_provider"] = ai_cfg["provider"]
+            self._send_json({"ok": True, "plan": plan})
             return
 
         if parsed.path == "/api/preview-ad-copy":
@@ -940,7 +1083,7 @@ def main() -> None:
     if not no_auto:
         _auto_install_missing_on_boot()
     srv = ThreadingHTTPServer(("127.0.0.1", port), StudioHandler)
-    print(f"Open Video Studio v5.6.0 running at http://127.0.0.1:{port} (max upload: {MAX_UPLOAD_MB} MB)")
+    print(f"Open Video Studio v{STUDIO_VERSION} running at http://127.0.0.1:{port} (max upload: {MAX_UPLOAD_MB} MB)")
     try:
         srv.serve_forever()
     except KeyboardInterrupt:

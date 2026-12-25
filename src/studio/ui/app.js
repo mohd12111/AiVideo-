@@ -103,6 +103,7 @@ function switchView(name) {
   if (name === "clients") renderClients();
   if (name === "media") renderInspectGrid();
   if (name === "modules") renderModules();
+  if (name === "system") loadSystemStatus();
 }
 document.querySelectorAll(".nav-item").forEach((b) => b.addEventListener("click", () => switchView(b.dataset.view)));
 
@@ -966,6 +967,151 @@ async function createDesktopIcon() {
     const d = await apiFetch("/api/create-icon", { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" });
     toast(d.ok ? "Desktop icon 'Open Video Studio' created!" : "Failed to create icon");
   } catch (e) { toast(e.message, 4500); }
+}
+
+/* System & Background Updates + Optional Free/Local AI Config (v5.7.0) */
+let AI_PROVIDERS = {};
+
+async function loadSystemStatus() {
+  if (!LIVE) return;
+  try {
+    const s = await apiFetch("/api/system/status");
+    const badge = document.getElementById("sysVerBadge");
+    if (s.update_available) {
+      badge.className = "badge miss";
+      badge.textContent = `Update: v${s.current_version} -> ${s.latest_tag}`;
+    } else {
+      badge.className = "badge ok";
+      badge.textContent = `v${s.current_version} · Up to Date (${s.latest_tag})`;
+    }
+    document.getElementById("sysRepoInfo").textContent = s.is_git_repo
+      ? `Git connected · Current v${s.current_version} · Latest tag: ${s.latest_tag}`
+      : `Not a git clone — update manually or clone from GitHub`;
+    document.getElementById("sysPyInfo").textContent = Object.entries(s.deps || {}).map(([k, v]) => `${k}: ${v ? "OK" : "missing"}`).join(" · ");
+    document.getElementById("sysHfInfo").textContent = `HyperFrames: ${s.tools?.hyperframes || "not found"} · Node: ${s.tools?.node || "not found"}`;
+    document.getElementById("sysToolsInfo").textContent = `yt-dlp: ${s.tools?.yt_dlp || "not found"} · FFmpeg: ${(s.tools?.ffmpeg || "").split(" ").slice(0, 3).join(" ")}`;
+    document.getElementById("sysModelsInfo").textContent = `YuNet face: ${s.models?.yunet ? "OK" : "missing"} · RNNoise: ${s.models?.rnnoise ? "OK" : "missing"}`;
+
+    if (s.ai) _applyAiConfigToUi(s.ai);
+  } catch (e) {
+    toast(e.message, 4000);
+  }
+}
+
+async function triggerSystemUpdate(target) {
+  if (!LIVE) { toast("Backend offline"); return; }
+  try {
+    const d = await apiFetch("/api/system/update", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ target }),
+    });
+    toast(`Running silent background update: ${target} (${d.job_id})`);
+    refreshJobs();
+  } catch (e) {
+    toast(e.message, 4500);
+  }
+}
+
+function _applyAiConfigToUi(ai) {
+  AI_PROVIDERS = ai.providers || {};
+  document.getElementById("aiProvider").value = ai.provider || "local_builtin";
+  document.getElementById("aiModel").value = ai.model || "";
+  document.getElementById("aiBaseUrl").value = ai.base_url || "";
+  document.getElementById("aiApiKey").value = "";
+  const badge = document.getElementById("aiSavedBadge");
+  const pMeta = AI_PROVIDERS[ai.provider] || {};
+  if (ai.provider === "local_builtin") {
+    badge.className = "badge ok";
+    badge.textContent = "Local Default (Zero API)";
+  } else if (ai.has_key) {
+    badge.className = "badge ok";
+    badge.textContent = `Key Saved (${ai.api_key_masked})`;
+  } else if (pMeta.kind === "local") {
+    badge.className = "badge ok";
+    badge.textContent = "Local Model";
+  } else {
+    badge.className = "badge miss";
+    badge.textContent = "Paste API Key";
+  }
+  document.getElementById("aiClearKeyBtn").classList.toggle("hide", !ai.has_key);
+  onAiProviderChange(true);
+}
+
+function onAiProviderChange(keepValues = false) {
+  const prov = val("aiProvider") || "local_builtin";
+  const meta = AI_PROVIDERS[prov] || {};
+  const needsUrl = prov === "ollama" || prov === "lmstudio";
+  const needsKey = prov !== "local_builtin";
+  document.getElementById("aiUrlWrap").classList.toggle("hide", !needsUrl);
+  document.getElementById("aiKeyWrap").classList.toggle("hide", !needsKey);
+  document.getElementById("aiDetectBtn").classList.toggle("hide", prov !== "ollama");
+  if (!keepValues && meta.default_url) document.getElementById("aiBaseUrl").value = meta.default_url;
+  if (!keepValues && meta.default_model) document.getElementById("aiModel").value = meta.default_model;
+  document.getElementById("aiApiKey").placeholder = prov === "ollama" || prov === "lmstudio"
+    ? "Optional (leave blank for local)"
+    : "Paste your free-tier API key here";
+}
+
+function _setAiStatus(msg, ok = true) {
+  const box = document.getElementById("aiStatusBox");
+  box.textContent = msg;
+  box.className = "sys-status " + (ok ? "ok" : "err");
+}
+
+async function saveAiConfig() {
+  if (!LIVE) { toast("Backend offline"); return; }
+  const payload = {
+    provider: val("aiProvider"),
+    base_url: val("aiBaseUrl"),
+    model: val("aiModel"),
+  };
+  const k = val("aiApiKey");
+  if (k) payload.api_key = k;
+  try {
+    const d = await apiFetch("/api/ai/config", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload) });
+    _applyAiConfigToUi(d.config);
+    _setAiStatus(`Saved locally (${d.config.provider} · ${d.config.model}).`, true);
+    toast("AI settings saved locally!");
+  } catch (e) {
+    _setAiStatus(e.message, false);
+  }
+}
+
+async function clearAiKey() {
+  if (!LIVE) return;
+  try {
+    const d = await apiFetch("/api/ai/clear-key", { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" });
+    _applyAiConfigToUi(d.config);
+    _setAiStatus("Saved API key removed from this PC.", true);
+  } catch (e) { _setAiStatus(e.message, false); }
+}
+
+async function testAiConfig() {
+  if (!LIVE) { toast("Backend offline"); return; }
+  _setAiStatus("Testing connection...", true);
+  try {
+    const d = await apiFetch("/api/ai/test", { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" });
+    _setAiStatus(d.message || "Connected!", true);
+  } catch (e) {
+    _setAiStatus(e.message, false);
+  }
+}
+
+async function detectOllamaModels() {
+  const base_url = val("aiBaseUrl") || "http://127.0.0.1:11434";
+  try {
+    const d = await apiFetch("/api/ai/ollama-models", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ base_url }) });
+    if (d.ok && d.models?.length) {
+      document.getElementById("aiModelList").innerHTML = d.models.map((m) => `<option value="${esc(m)}"></option>`).join("");
+      document.getElementById("aiModel").value = d.models[0];
+      _setAiStatus(`Found ${d.models.length} local Ollama model(s): ${d.models.join(", ")}`, true);
+    } else {
+      _setAiStatus(d.error || "No local Ollama models found. Run: ollama pull llama3.2", false);
+    }
+  } catch (e) {
+    _setAiStatus(e.message, false);
+  }
 }
 
 function renderModules() {

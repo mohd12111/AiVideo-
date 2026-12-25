@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Open Video Studio v5.6 — Clients &amp; 4K Studio</title>
+  <title>Open Video Studio v5.7 — Clients &amp; 4K Studio</title>
   <link rel="stylesheet" href="styles.css" />
 </head>
 <body>
@@ -12,7 +12,7 @@
   <header class="topbar">
     <div class="brand">
       <div class="brand-mark"><svg class="ico" viewBox="0 0 24 24"><polygon points="6 4 20 12 6 20 6 4" fill="currentColor" stroke="none"/></svg></div>
-      Open Video Studio <span class="ver">v5.6</span>
+      Open Video Studio <span class="ver">v5.7</span>
     </div>
     <div class="ctx-bar" aria-label="Active client and episode">
       <select id="clientSelect" aria-label="Active client" onchange="onSelectClient(this.value)"></select>
@@ -295,13 +295,100 @@
 
       <!-- 11. SYSTEM & UPDATES -->
       <section class="view hide" id="view-system">
-        <div class="page-head"><div><h2>System Health, Self-Learning &amp; Updates</h2><p>Check tools, privacy hygiene, and newer versions safely</p></div></div>
-        <div class="card">
+        <div class="page-head">
+          <div>
+            <h2>System &amp; Background Updates</h2>
+            <p>Update repos, tools &amp; models silently in the background (zero popups) — plus optional free &amp; local AI models</p>
+          </div>
           <div class="btn-row">
-            <button class="btn" onclick="installDep('all')">Install All Required Tools</button>
+            <button class="btn sec" onclick="loadSystemStatus()">Check Updates</button>
+            <button class="btn" onclick="triggerSystemUpdate('all')">Update All (Background)</button>
+          </div>
+        </div>
+
+        <!-- Card 1: Silent Background Tool & Repo Updates -->
+        <div class="card">
+          <div class="card-title">
+            <span>Tools, Repo &amp; Feature Updates</span>
+            <span id="sysVerBadge" class="badge">Checking...</span>
+          </div>
+          <div class="sys-list">
+            <div class="sys-row">
+              <div><strong>Repo &amp; New Features</strong><div class="sys-sub" id="sysRepoInfo">Pulls latest Open Video Studio features silently via git pull</div></div>
+              <button class="btn sec sm" onclick="triggerSystemUpdate('repo')">Update</button>
+            </div>
+            <div class="sys-row">
+              <div><strong>Python Packages</strong><div class="sys-sub" id="sysPyInfo">OpenCV, Whisper, Rembg, Librosa, SoundFile, PySubs2</div></div>
+              <button class="btn sec sm" onclick="triggerSystemUpdate('python')">Update</button>
+            </div>
+            <div class="sys-row">
+              <div><strong>HyperFrames CLI</strong><div class="sys-sub" id="sysHfInfo">HTML-to-video motion engine</div></div>
+              <button class="btn sec sm" onclick="triggerSystemUpdate('hyperframes')">Update</button>
+            </div>
+            <div class="sys-row">
+              <div><strong>External Tools (FFmpeg / yt-dlp)</strong><div class="sys-sub" id="sysToolsInfo">Media processing &amp; reference downloader</div></div>
+              <button class="btn sec sm" onclick="triggerSystemUpdate('tools')">Update</button>
+            </div>
+            <div class="sys-row">
+              <div><strong>Free CC0 Local Models</strong><div class="sys-sub" id="sysModelsInfo">YuNet face detector &amp; RNNoise speech denoiser</div></div>
+              <button class="btn sec sm" onclick="triggerSystemUpdate('models')">Update</button>
+            </div>
+          </div>
+          <p class="sys-note">All updates run <strong>100% silently in the background</strong> — track progress live in the Job Queue on the right (no terminal popups).</p>
+        </div>
+
+        <!-- Card 2: Optional AI Provider & API Key (Free & Local) -->
+        <div class="card">
+          <div class="card-title">
+            <span>AI Provider &amp; Optional API Key (Free &amp; Local)</span>
+            <span id="aiSavedBadge" class="badge ok">Local Default</span>
+          </div>
+          <div class="grid2">
+            <div>
+              <label class="fl">AI Provider</label>
+              <select id="aiProvider" onchange="onAiProviderChange()">
+                <option value="local_builtin">Built-in Local Engine (Default — 100% Offline)</option>
+                <option value="ollama">Ollama Local (Free &amp; Offline)</option>
+                <option value="lmstudio">LM Studio / Custom Local (OpenAI-Compatible)</option>
+                <option value="gemini_free">Google Gemini Free Tier (BYO API Key)</option>
+                <option value="groq_free">Groq Free Tier (BYO API Key)</option>
+                <option value="openrouter_free">OpenRouter Free Models (:free, BYO Key)</option>
+                <option value="huggingface_free">Hugging Face Free Inference (BYO Key)</option>
+              </select>
+            </div>
+            <div>
+              <label class="fl">Model Name</label>
+              <div style="display:flex;gap:6px">
+                <input id="aiModel" list="aiModelList" placeholder="builtin-cv-v5" />
+                <datalist id="aiModelList"></datalist>
+                <button class="btn sec sm hide" id="aiDetectBtn" onclick="detectOllamaModels()">Detect</button>
+              </div>
+            </div>
+            <div id="aiUrlWrap" class="hide">
+              <label class="fl">Local / Custom Base URL</label>
+              <input id="aiBaseUrl" placeholder="http://127.0.0.1:11434" />
+            </div>
+            <div id="aiKeyWrap" class="hide">
+              <label class="fl">Paste API Key (Stored Locally Only)</label>
+              <input id="aiApiKey" type="password" autocomplete="off" placeholder="Paste your free-tier API key here" />
+            </div>
+          </div>
+          <div class="btn-row" style="margin-top:14px">
+            <button class="btn" onclick="saveAiConfig()">Save AI Settings</button>
+            <button class="btn sec" onclick="testAiConfig()">Test Connection</button>
+            <button class="btn danger sm" id="aiClearKeyBtn" onclick="clearAiKey()">Clear Saved Key</button>
+          </div>
+          <div id="aiStatusBox" class="sys-status hide"></div>
+          <p class="sys-note">Keys are saved <strong>strictly on this PC</strong> inside gitignored <code>clients/.ovs_ai_config.json</code> and never committed or uploaded. Built-in Local Engine requires zero keys.</p>
+        </div>
+
+        <!-- Card 3: Quick Health & Shortcuts -->
+        <div class="card">
+          <div class="card-title">Quick Maintenance &amp; Shortcuts</div>
+          <div class="btn-row">
+            <button class="btn sec" onclick="installDep('all')">Install Missing Modules</button>
             <button class="btn sec" onclick="createDesktopIcon()">Create Desktop Icon</button>
             <button class="btn sec" onclick="runAction('doctor')">Run System Doctor</button>
-            <button class="btn sec" onclick="runAction('updates')">Check Tool Updates</button>
             <button class="btn sec" onclick="runAction('hygiene')">Run Git Hygiene Scan</button>
           </div>
         </div>
