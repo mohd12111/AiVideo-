@@ -11,8 +11,11 @@ import hashlib
 import json
 import os
 import re
+import shutil
 import subprocess
 import sys
+import threading
+import time
 import urllib.parse
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -34,6 +37,10 @@ LUTS_DIR = ROOT / "assets" / "luts"
 BLUEPRINTS_DIR = PRESETS_DIR / "ad_blueprints"
 ARCS_DIR = PRESETS_DIR / "story_arcs"
 THUMB_CACHE = CLIENTS_DIR / ".ovs_thumbs"
+PROXY_CACHE = CLIENTS_DIR / ".ovs_proxies"
+META_CACHE_FILE = CLIENTS_DIR / ".ovs_meta_cache.json"
+TRASH_DIR = CLIENTS_DIR / ".trash"
+_META_LOCK = threading.Lock()
 MAX_UPLOAD_MB = int(os.environ.get("OVS_MAX_UPLOAD_MB", "2048"))
 MAX_UPLOAD_BYTES = MAX_UPLOAD_MB * 1024 * 1024
 UPLOAD_CHUNK = 1024 * 1024
@@ -45,6 +52,7 @@ ALLOWED_EXTS = {
 VIDEO_EXTS = {".mp4", ".mov", ".mkv", ".avi", ".webm", ".m4v"}
 IMAGE_EXTS = {".jpg", ".jpeg", ".png", ".webp"}
 ALLOWED_MEDIA_ROOTS = [CLIENTS_DIR, ROOT / "assets"]
+CLIENT_ONLY_ROOTS = [CLIENTS_DIR]
 
 JM = JobManager(CLIENTS_DIR / ".ovs_jobs.db")
 
@@ -110,10 +118,112 @@ def _make_cached_thumb(target: Path) -> Path | None:
     return None
 
 
+def _res_label(w: int, h: int) -> str:
+    long_side = max(w, h)
+    if long_side >= 3800:
+        return "4K"
+    if long_side >= 2500:
+        return "2K"
+    if long_side >= 1900:
+        return "1080p"
+    if long_side >= 1200:
+        return "720p"
+    if long_side > 0:
+        return f"{min(w, h)}p"
+    return ""
+
+
+def _load_meta_cache() -> dict[str, dict[str, Any]]:
+    try:
+        if META_CACHE_FILE.exists():
+            return json.loads(META_CACHE_FILE.read_text(encoding="utf-8"))
+    except Exception:
+        pass
+    return {}
+
+
+def _save_meta_cache(cache: dict[str, dict[str, Any]]) -> None:
+    try:
+        META_CACHE_FILE.parent.mkdir(parents=True, exist_ok=True)
+        META_CACHE_FILE.write_text(json.dumps(cache), encoding="utf-8")
+    except Exception:
+        pass
+
+
+def _probe_video_meta(target: Path, force: bool = False) -> dict[str, Any]:
+    """Fast cached ffprobe metadata (resolution, FPS, duration, codec)."""
+    if target.suffix.lower() not in VIDEO_EXTS or not target.exists():
+        return {}
+    st = target.stat()
+    sig = f"{target.resolve()}|{st.st_mtime_ns}|{st.st_size}"
+    with _META_LOCK:
+        cache = _load_meta_cache()
+        if not force and sig in cache:
+            return cache[sig]
+    info: dict[str, Any] = {}
+    try:
+        r = subprocess.run([
+            "ffprobe", "-v", "error", "-select_streams", "v:0",
+            "-show_entries", "stream=width,height,codec_name,r_frame_rate:format=duration",
+            "-of", "json", str(target),
+        ], capture_output=True, text=True, timeout=8)
+        if r.returncode == 0:
+            data = json.loads(r.stdout or "{}")
+            st0 = (data.get("streams") or [{}])[0]
+            w = int(st0.get("width") or 0)
+            h = int(st0.get("height") or 0)
+            fps_raw = str(st0.get("r_frame_rate") or "0/1")
+            fps = 0.0
+            if "/" in fps_raw:
+                num, den = fps_raw.split("/", 1)
+                fps = round(float(num) / float(den), 2) if float(den or 0) else 0.0
+            dur = round(float((data.get("format") or {}).get("duration") or 0.0), 1)
+            info = {
+                "width": w, "height": h,
+                "res_label": _res_label(w, h),
+                "fps": int(round(fps)) if abs(fps - round(fps)) < 0.08 else fps,
+                "duration": dur,
+                "codec": str(st0.get("codec_name") or ""),
+            }
+            with _META_LOCK:
+                cache = _load_meta_cache()
+                cache[sig] = info
+                _save_meta_cache(cache)
+    except Exception:
+        return {}
+    return info
+
+
+def _make_browser_proxy(target: Path) -> Path | None:
+    """Create or return a lightweight 720p H.264 stream proxy for smooth browser scrubbing."""
+    if target.suffix.lower() not in VIDEO_EXTS or not target.exists():
+        return None
+    PROXY_CACHE.mkdir(parents=True, exist_ok=True)
+    st = target.stat()
+    sig = f"{target.resolve()}|{st.st_mtime_ns}|{st.st_size}"
+    digest = hashlib.sha1(sig.encode("utf-8")).hexdigest()[:16]
+    proxy = PROXY_CACHE / f"{digest}_720p.mp4"
+    if proxy.exists() and proxy.stat().st_size > 1000:
+        return proxy
+    tmp = proxy.with_suffix(".tmp.mp4")
+    r = subprocess.run([
+        "ffmpeg", "-y", "-hide_banner", "-loglevel", "error",
+        "-i", str(target),
+        "-vf", "scale='min(1280,iw)':'min(1280,ih)':force_original_aspect_ratio=decrease:force_divisible_by=2",
+        "-c:v", "libx264", "-preset", "veryfast", "-crf", "26", "-pix_fmt", "yuv420p",
+        "-c:a", "aac", "-b:a", "128k", "-movflags", "+faststart", str(tmp),
+    ], capture_output=True, timeout=180)
+    if r.returncode == 0 and tmp.exists() and tmp.stat().st_size > 1000:
+        tmp.replace(proxy)
+        return proxy
+    tmp.unlink(missing_ok=True)
+    return None
+
+
 def _file_entry(f: Path, bucket: str) -> dict[str, Any]:
     ext = f.suffix.lower()
     kind = "video" if ext in VIDEO_EXTS else ("image" if ext in IMAGE_EXTS else "other")
-    return {
+    entry: dict[str, Any] = {
         "name": f.name,
         "size": f.stat().st_size,
         "mtime": int(f.stat().st_mtime),
@@ -121,6 +231,11 @@ def _file_entry(f: Path, bucket: str) -> dict[str, Any]:
         "kind": kind,
         "bucket": bucket,
     }
+    if kind == "video":
+        meta = _probe_video_meta(f)
+        if meta:
+            entry["meta"] = meta
+    return entry
 
 
 def list_meta() -> dict[str, Any]:
@@ -238,7 +353,7 @@ def list_meta() -> dict[str, Any]:
     luts = sorted(p.name for p in LUTS_DIR.glob("*.cube")) if LUTS_DIR.exists() else []
     music = sorted(f.relative_to(ROOT).as_posix() for f in (ROOT / "assets" / "audio" / "music").glob("*") if f.is_file()) if (ROOT / "assets" / "audio" / "music").exists() else []
     return {
-        "version": "5.5.0",
+        "version": "5.6.0",
         "clients": clients or ["default_client"],
         "client_cards": client_cards,
         "client_projects": projects_map,
@@ -332,14 +447,32 @@ class StudioHandler(BaseHTTPRequestHandler):
             self.send_header("Content-Length", str(len(raw)))
             self.end_headers()
             self.wfile.write(raw)
-        elif path == "/api/media":
+        elif path == "/api/probe":
             qs = urllib.parse.parse_qs(parsed.query)
             rel = (qs.get("path") or [""])[0]
             target = resolve_safe_media(rel, ALLOWED_MEDIA_ROOTS)
             if target is None:
                 self._send_json({"error": "Forbidden or missing media file."}, 403)
                 return
-            serve_media(self, target)
+            self._send_json({"ok": True, "rel": rel, "meta": _probe_video_meta(target, force=True)})
+        elif path == "/api/proxy":
+            qs = urllib.parse.parse_qs(parsed.query)
+            rel = (qs.get("path") or [""])[0]
+            target = resolve_safe_media(rel, CLIENT_ONLY_ROOTS)
+            if target is None:
+                self._send_json({"error": "Forbidden or missing media file."}, 403)
+                return
+            proxy = _make_browser_proxy(target)
+            serve_media(self, proxy if proxy else target)
+        elif path == "/api/media":
+            qs = urllib.parse.parse_qs(parsed.query)
+            rel = (qs.get("path") or [""])[0]
+            dl = (qs.get("download") or ["0"])[0] == "1"
+            target = resolve_safe_media(rel, ALLOWED_MEDIA_ROOTS)
+            if target is None:
+                self._send_json({"error": "Forbidden or missing media file."}, 403)
+                return
+            serve_media(self, target, download=dl)
         else:
             self._send_json({"error": "not found"}, 404)
 
@@ -481,6 +614,140 @@ class StudioHandler(BaseHTTPRequestHandler):
             ps1 = ROOT / "install" / "create_desktop_icon.ps1"
             p = subprocess.run(["powershell", "-ExecutionPolicy", "Bypass", "-File", str(ps1)], capture_output=True, text=True)
             self._send_json({"ok": p.returncode == 0, "log": (p.stdout + p.stderr).strip()}, 200 if p.returncode == 0 else 500)
+            return
+
+        if parsed.path == "/api/file/rename":
+            rel = str(data.get("path") or "")
+            new_raw = str(data.get("new_name") or "").strip()
+            target = resolve_safe_media(rel, CLIENT_ONLY_ROOTS)
+            if target is None:
+                self._send_json({"error": "Forbidden or missing file."}, 403)
+                return
+            if not new_raw:
+                self._send_json({"error": "Enter a new filename."}, 400)
+                return
+            new_name = safe_filename(new_raw)
+            if Path(new_name).suffix.lower() != target.suffix.lower():
+                new_name = f"{Path(new_name).stem}{target.suffix}"
+            dest = (target.parent / new_name).resolve()
+            if target.parent.resolve() not in dest.parents:
+                self._send_json({"error": "Invalid target filename."}, 400)
+                return
+            if dest.exists():
+                self._send_json({"error": f"'{new_name}' already exists in this folder."}, 409)
+                return
+            target.rename(dest)
+            self._send_json({"ok": True, "old_rel": rel, "new_rel": dest.relative_to(ROOT).as_posix(), "name": dest.name})
+            return
+
+        if parsed.path == "/api/file/move":
+            rel = str(data.get("path") or "")
+            target = resolve_safe_media(rel, CLIENT_ONLY_ROOTS)
+            if target is None:
+                self._send_json({"error": "Forbidden or missing file."}, 403)
+                return
+            d_cli = safe_slug(str(data.get("dest_client") or client))
+            d_ep = safe_slug(str(data.get("dest_episode") or folder), "episode_01")
+            d_bucket = str(data.get("dest_bucket") or "raw").lower()
+            d_proj = resolve_project(d_ep, client=d_cli, must_exist=False).ensure()
+            if d_bucket == "edited":
+                dest_dir = d_proj.deliveries_dir
+            elif d_bucket == "ads":
+                dest_dir = d_proj.deliveries_dir / "ads"
+            elif d_bucket == "thumbs":
+                dest_dir = d_proj.deliveries_dir / "thumbnails"
+            else:
+                dest_dir = d_proj.raw_dir
+            dest_dir.mkdir(parents=True, exist_ok=True)
+            dest = (dest_dir / target.name).resolve()
+            if dest_dir.resolve() not in dest.parents:
+                self._send_json({"error": "Invalid move destination."}, 400)
+                return
+            if dest.exists():
+                self._send_json({"error": f"'{target.name}' already exists in {d_cli}/{d_ep}/{d_bucket}."}, 409)
+                return
+            shutil.move(str(target), str(dest))
+            self._send_json({"ok": True, "new_rel": dest.relative_to(ROOT).as_posix(), "dest": f"{d_cli}/{d_ep}/{d_bucket}"})
+            return
+
+        if parsed.path == "/api/file/delete":
+            rel = str(data.get("path") or "")
+            target = resolve_safe_media(rel, CLIENT_ONLY_ROOTS)
+            if target is None:
+                self._send_json({"error": "Forbidden or missing file."}, 403)
+                return
+            sub = target.relative_to(CLIENTS_DIR)
+            stamp = time.strftime("%Y%m%d_%H%M%S")
+            trash_dest = TRASH_DIR / f"{stamp}_{sub.as_posix().replace('/', '__')}"
+            trash_dest.parent.mkdir(parents=True, exist_ok=True)
+            shutil.move(str(target), str(trash_dest))
+            self._send_json({"ok": True, "trashed": True, "trash_name": trash_dest.name})
+            return
+
+        if parsed.path == "/api/snapshot":
+            rel = str(data.get("path") or "")
+            target = resolve_safe_media(rel, CLIENT_ONLY_ROOTS)
+            if target is None or target.suffix.lower() not in VIDEO_EXTS:
+                self._send_json({"error": "Forbidden or invalid video file."}, 403)
+                return
+            t_sec = max(0.0, float(data.get("time_sec") or 0.0))
+            proj = resolve_project(folder, client=client, must_exist=False).ensure()
+            out_dir = proj.deliveries_dir / "thumbnails"
+            out_dir.mkdir(parents=True, exist_ok=True)
+            safe_stem = re.sub(r"[^a-zA-Z0-9_\-]", "_", target.stem)[:48]
+            out_jpg = out_dir / f"{safe_stem}_snap_{int(round(t_sec * 10)):04d}.jpg"
+            r = subprocess.run([
+                "ffmpeg", "-y", "-hide_banner", "-loglevel", "error",
+                "-ss", f"{t_sec:.2f}", "-i", str(target), "-frames:v", "1", "-q:v", "2", str(out_jpg),
+            ], capture_output=True, text=True, timeout=15)
+            if r.returncode != 0 or not out_jpg.exists():
+                self._send_json({"error": f"Snapshot failed: {r.stderr.strip()[:200]}"}, 500)
+                return
+            self._send_json({"ok": True, "rel": out_jpg.relative_to(ROOT).as_posix(), "name": out_jpg.name})
+            return
+
+        if parsed.path == "/api/merge":
+            files_in = data.get("files") or []
+            if not isinstance(files_in, list) or len(files_in) < 2:
+                self._send_json({"error": "Select at least 2 raw clips to merge."}, 400)
+                return
+            resolved_clips: list[Path] = []
+            for rf in files_in:
+                tp = resolve_safe_media(str(rf), CLIENT_ONLY_ROOTS)
+                if tp is None or tp.suffix.lower() not in VIDEO_EXTS:
+                    self._send_json({"error": f"Invalid clip: {rf}"}, 403)
+                    return
+                resolved_clips.append(tp)
+            if JM.has_active(jkey):
+                self._send_json({"error": f"Job already running/queued for '{jkey}'."}, 409)
+                return
+            proj = resolve_project(folder, client=client, must_exist=False).ensure()
+            list_file = proj.merged_dir / f"{proj.project}_concat.txt"
+            out_ws = proj.merged_dir / f"{proj.project}_merged.mp4"
+            out_deliv = proj.deliveries_dir / f"{proj.project}_MERGED.mp4"
+            lines = [f"file '{str(c.resolve()).replace(chr(39), chr(39)+chr(92)+chr(39)+chr(39))}'" for c in resolved_clips]
+            list_file.write_text("\n".join(lines), encoding="utf-8")
+
+            def _run_merge(jid_: str) -> None:
+                # Fast stream-copy first (zero quality loss), fallback to high-clarity re-encode if codecs differ
+                ok, tail = JM.run_cmd(jid_, [
+                    "ffmpeg", "-y", "-hide_banner", "-f", "concat", "-safe", "0", "-i", str(list_file),
+                    "-c", "copy", "-movflags", "+faststart", str(out_ws),
+                ], stage=f"Merging {len(resolved_clips)} clips (lossless)")
+                if not ok:
+                    ok, tail = JM.run_cmd(jid_, [
+                        "ffmpeg", "-y", "-hide_banner", "-f", "concat", "-safe", "0", "-i", str(list_file),
+                        "-c:v", "libx264", "-preset", "medium", "-crf", "17", "-pix_fmt", "yuv420p",
+                        "-c:a", "aac", "-b:a", "256k", "-movflags", "+faststart", str(out_ws),
+                    ], stage="Merging clips (high-clarity fallback)")
+                if ok and out_ws.exists():
+                    shutil.copy2(str(out_ws), str(out_deliv))
+                JM.update(jid_, status="done" if ok else "error",
+                          stage="Merged into Edited Videos!" if ok else "Merge failed",
+                          progress=100 if ok else 0, result={"tail": tail})
+
+            jid = JM.enqueue(jkey, f"Merge {len(resolved_clips)} clips ({folder})", client, folder, _run_merge)
+            self._send_json({"ok": True, "job_id": jid})
             return
 
         if parsed.path == "/api/open-folder":
@@ -673,7 +940,7 @@ def main() -> None:
     if not no_auto:
         _auto_install_missing_on_boot()
     srv = ThreadingHTTPServer(("127.0.0.1", port), StudioHandler)
-    print(f"Open Video Studio v5.5.0 running at http://127.0.0.1:{port} (max upload: {MAX_UPLOAD_MB} MB)")
+    print(f"Open Video Studio v5.6.0 running at http://127.0.0.1:{port} (max upload: {MAX_UPLOAD_MB} MB)")
     try:
         srv.serve_forever()
     except KeyboardInterrupt:

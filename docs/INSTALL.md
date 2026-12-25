@@ -1,4 +1,11 @@
-# Installation Guide (v3.3.0)
+# Installation Guide (v5.6.0)
+
+## One-Click Setup (Easiest)
+- **Windows:** Double-click **`Setup_Open_Video_Studio.bat`** (right in the repo root).
+- **macOS / Linux:** Run `./setup.sh`.
+- **Flags:** `--core-only` (lightweight install), `--check` (dry-run audit, zero changes), `--no-launch` (skip auto-start).
+- Full install log is saved to `clients/.ovs_setup.log`.
+- Pre-flight checker (`install/setup_preflight.py`) probes CPU, RAM, GPU, free disk, internet, CLI tools, Python modules, and CC0 models before installing anything.
 
 ## Requirements
 - **OS:** Windows 10/11 (`winget`), macOS (Homebrew), or Ubuntu/Debian Linux (`apt`).

@@ -35,11 +35,11 @@ def resolve_safe_media(rel_path: str, allowed_roots: list[Path]) -> Path | None:
     return None
 
 
-def serve_media(handler: BaseHTTPRequestHandler, target: Path) -> None:
+def serve_media(handler: BaseHTTPRequestHandler, target: Path, download: bool = False) -> None:
     size = target.stat().st_size
     ctype = mimetypes.guess_type(str(target))[0] or "application/octet-stream"
     rng = handler.headers.get("Range")
-    if rng:
+    if rng and not download:
         m = RANGE_RE.match(rng.strip())
         if m:
             s_raw, e_raw = m.group(1), m.group(2)
@@ -71,6 +71,9 @@ def serve_media(handler: BaseHTTPRequestHandler, target: Path) -> None:
     handler.send_response(200)
     handler.send_header("Content-Type", ctype)
     handler.send_header("Accept-Ranges", "bytes")
+    if download:
+        safe_dl = re.sub(r'[^a-zA-Z0-9._\- ]', "_", target.name)
+        handler.send_header("Content-Disposition", f'attachment; filename="{safe_dl}"')
     handler.send_header("Content-Length", str(size))
     handler.end_headers()
     with target.open("rb") as fh:

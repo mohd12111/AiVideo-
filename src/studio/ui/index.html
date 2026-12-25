@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Open Video Studio v5.5 — Clients &amp; 4K Studio</title>
+  <title>Open Video Studio v5.6 — Clients &amp; 4K Studio</title>
   <link rel="stylesheet" href="styles.css" />
 </head>
 <body>
@@ -12,7 +12,7 @@
   <header class="topbar">
     <div class="brand">
       <div class="brand-mark"><svg class="ico" viewBox="0 0 24 24"><polygon points="6 4 20 12 6 20 6 4" fill="currentColor" stroke="none"/></svg></div>
-      Open Video Studio <span class="ver">v5.5</span>
+      Open Video Studio <span class="ver">v5.6</span>
     </div>
     <div class="ctx-bar" aria-label="Active client and episode">
       <select id="clientSelect" aria-label="Active client" onchange="onSelectClient(this.value)"></select>
@@ -368,11 +368,94 @@
   </div>
 </div>
 
-<!-- Modal: Media Lightbox Player -->
+<!-- Modal: Enhanced Media Lightbox Player -->
 <div id="modalPlayer" class="modal-bg hide" onclick="if(event.target===this) closePlayer()">
   <div class="modal wide">
-    <div class="modal-head"><h3 id="playerTitle">Preview</h3><button class="btn ghost sm" onclick="closePlayer()">Close</button></div>
+    <div class="modal-head">
+      <h3 id="playerTitle" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:65%">Preview</h3>
+      <div class="btn-row">
+        <button class="btn sec sm" id="plProxyBtn" onclick="togglePlayerProxy()">720p Proxy</button>
+        <button class="btn sec sm" id="plSnapBtn" onclick="snapshotCurrentFrame()">Save Snapshot</button>
+        <a class="btn sec sm" id="plDlBtn" href="#" download>Download</a>
+        <button class="btn ghost sm" onclick="closePlayer()">Close</button>
+      </div>
+    </div>
     <div class="preview-box" id="playerBox" style="min-height:360px"></div>
+    <div class="player-bar" id="playerBar">
+      <div class="btn-row">
+        <span style="font-size:11.5px;color:var(--subtle);font-weight:700">Speed:</span>
+        <button class="chip sm-chip" onclick="setPlayerSpeed(0.5, this)">0.5×</button>
+        <button class="chip sm-chip active" onclick="setPlayerSpeed(1, this)">1×</button>
+        <button class="chip sm-chip" onclick="setPlayerSpeed(1.25, this)">1.25×</button>
+        <button class="chip sm-chip" onclick="setPlayerSpeed(1.5, this)">1.5×</button>
+        <button class="chip sm-chip" onclick="setPlayerSpeed(2, this)">2×</button>
+      </div>
+      <span class="player-hints">Space Play · ←/→ ±5s · J/K/L · F Fullscreen · Esc Close</span>
+    </div>
+  </div>
+</div>
+
+<!-- Modal: Raw vs Edited Side-by-Side Compare -->
+<div id="modalCompare" class="modal-bg hide" onclick="if(event.target===this) closeCompare()">
+  <div class="modal wide">
+    <div class="modal-head">
+      <h3>Compare Raw vs Edited</h3>
+      <button class="btn ghost sm" onclick="closeCompare()">Close</button>
+    </div>
+    <div class="grid2" style="margin-bottom:10px">
+      <div><label class="fl">Raw Video</label><select id="cmpRawSel" onchange="loadCompareVideos()"></select></div>
+      <div><label class="fl">Edited Video</label><select id="cmpEdSel" onchange="loadCompareVideos()"></select></div>
+    </div>
+    <div class="grid2">
+      <div class="compare-pane"><span class="thumb-tag raw">RAW</span><video id="cmpRawVid" controls muted preload="metadata"></video></div>
+      <div class="compare-pane"><span class="thumb-tag ed">EDITED</span><video id="cmpEdVid" controls preload="metadata"></video></div>
+    </div>
+    <div class="btn-row" style="margin-top:12px;justify-content:center">
+      <button class="btn sm" onclick="compareSyncPlay()">Play / Pause Both</button>
+      <button class="btn sec sm" onclick="compareReset()">Restart Both (00:00)</button>
+    </div>
+  </div>
+</div>
+
+<!-- Modal: Rename File -->
+<div id="modalRename" class="modal-bg hide" onclick="if(event.target===this) closeModal('modalRename')">
+  <div class="modal">
+    <div class="modal-head"><h3>Rename File</h3><button class="btn ghost sm" onclick="closeModal('modalRename')">Close</button></div>
+    <label class="fl">New Filename (extension preserved automatically)</label>
+    <input id="rnInput" onkeydown="if(event.key==='Enter') submitRename()" />
+    <div class="btn-row" style="margin-top:14px;justify-content:flex-end">
+      <button class="btn sec" onclick="closeModal('modalRename')">Cancel</button>
+      <button class="btn" onclick="submitRename()">Save Name</button>
+    </div>
+  </div>
+</div>
+
+<!-- Modal: Move File -->
+<div id="modalMove" class="modal-bg hide" onclick="if(event.target===this) closeModal('modalMove')">
+  <div class="modal">
+    <div class="modal-head"><h3>Move File to Folder</h3><button class="btn ghost sm" onclick="closeModal('modalMove')">Close</button></div>
+    <div class="grid3">
+      <div><label class="fl">Client</label><select id="mvClient" onchange="syncMoveEpisodes()"></select></div>
+      <div><label class="fl">Episode</label><input id="mvEpisode" list="mvEpList" /><datalist id="mvEpList"></datalist></div>
+      <div><label class="fl">Folder</label><select id="mvBucket"><option value="raw">Raw Videos</option><option value="edited">Edited Videos</option><option value="ads">Ads</option><option value="thumbs">Thumbnails</option></select></div>
+    </div>
+    <div class="btn-row" style="margin-top:14px;justify-content:flex-end">
+      <button class="btn sec" onclick="closeModal('modalMove')">Cancel</button>
+      <button class="btn" onclick="submitMove()">Move File</button>
+    </div>
+  </div>
+</div>
+
+<!-- Modal: Recoverable Delete Confirm -->
+<div id="modalDelete" class="modal-bg hide" onclick="if(event.target===this) closeModal('modalDelete')">
+  <div class="modal">
+    <div class="modal-head"><h3>Move to Trash?</h3><button class="btn ghost sm" onclick="closeModal('modalDelete')">Close</button></div>
+    <p id="delText" style="color:var(--muted);font-size:13.5px;margin-bottom:14px"></p>
+    <p style="font-size:12px;color:var(--subtle);margin-bottom:16px">Files are moved safely into <code>clients/.trash/</code> so you can recover them anytime.</p>
+    <div class="btn-row" style="justify-content:flex-end">
+      <button class="btn sec" onclick="closeModal('modalDelete')">Cancel</button>
+      <button class="btn danger" onclick="submitDelete()">Move to Trash</button>
+    </div>
   </div>
 </div>
 

@@ -1,11 +1,19 @@
-# Open Video Studio v5.0.0
+# Open Video Studio v5.6.0
 
 **Clarity-First 4K Video Editor, Paid-Client Agency Suite & Universal Business Ads Studio** — 100% local, zero paid APIs, zero AI tokens.
 
 Works identically in **PowerShell, Windows CMD, VS Code, Antigravity, Cursor, Git Bash, macOS, and Linux** — or double-click **`Start_Video_Studio.bat`** (frameless desktop app window) or **`index.html`** directly to browse **all 51 required modules**!
 
-## One-Command Modular Install
-The default install is **lightweight & fast** (`FFmpeg`, `Python`, `Node`, `HyperFrames`, `requirements-core.txt`, lightweight speech/face models). Add optional heavy tools only when you need them:
+## One-Click Setup (Recommended)
+| Platform | Command / File |
+| --- | --- |
+| **Windows (Full Studio)** | Double-click **`Setup_Open_Video_Studio.bat`** *(flags: `--core-only`, `--check`, `--no-launch`)* |
+| **macOS / Linux (Full Studio)** | `chmod +x setup.sh start_studio.sh install/install.sh && ./setup.sh` |
+
+The 7-step setup checks your CPU/RAM/GPU/disk, installs only missing free tools & Python modules (FFmpeg, Python, Node, HyperFrames, Whisper, Rembg, Librosa), downloads free CC0 models (YuNet + RNNoise), offers optional heavy graphics/NLE tools, creates the **Open Video Studio** Desktop icon, logs to `clients/.ovs_setup.log`, and launches the app!
+
+## Manual / Modular Install
+The default `install.bat` / `install.ps1` / `install.sh` install is lightweight & fast (`requirements-core.txt` only):
 
 | Platform | Command |
 | --- | --- |
