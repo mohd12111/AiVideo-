@@ -885,19 +885,6 @@ async function openFolder(which) {
     body: JSON.stringify({ client: ACTIVE_CLIENT, folder: ACTIVE_PROJECT, which }) }).catch((e) => toast(e.message));
 }
 
-async function runDirector(id) {
-  if (!LIVE) { toast("Backend offline"); return; }
-  const prompt = val(id); if (!prompt) { toast("Enter a creative direction"); return; }
-  try {
-    const d = await apiFetch("/api/direct", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ prompt }) });
-    const out = document.getElementById("directorOut");
-    out.textContent = JSON.stringify(d.plan, null, 2); out.classList.remove("hide");
-    if (d.plan?.color_grading?.lut && document.getElementById("chLut")) document.getElementById("chLut").value = d.plan.color_grading.lut;
-    if (d.plan?.edit_style && document.getElementById("chStoryStyle")) document.getElementById("chStoryStyle").value = d.plan.edit_style;
-    toast(`Director applied: ${d.plan.label}`);
-  } catch (e) { toast(e.message, 4000); }
-}
-
 async function runAction(action, extra = {}) {
   if (!LIVE) { toast("Backend offline — start Start_Video_Studio.bat"); return; }
   try {
