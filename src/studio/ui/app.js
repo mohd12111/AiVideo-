@@ -53,7 +53,19 @@ function openModal(id) {
 function closeModal(id) { document.getElementById(id).classList.add("hide"); }
 function closePlayer() { document.getElementById("playerBox").innerHTML = ""; closeModal("modalPlayer"); }
 
+const CLIENT_TAB_MAP = { edit: "produce", creative: "creative", audio: "creative", quality: "creative", ads: "ads", deliver: "deliver" };
+
 function switchView(name) {
+  if (name === "home") name = "clients";
+  if (CLIENT_TAB_MAP[name]) {
+    if (!ACTIVE_CLIENT && (META.clients || []).length) ACTIVE_CLIENT = META.clients[0];
+    if (ACTIVE_CLIENT) {
+      openClientEpisodes(ACTIVE_CLIENT, ACTIVE_PROJECT || "");
+      setClientTab(CLIENT_TAB_MAP[name]);
+      return;
+    }
+    name = "clients";
+  }
   document.querySelectorAll(".view").forEach((v) => v.classList.toggle("hide", v.id !== `view-${name}`));
   document.querySelectorAll(".nav-item").forEach((b) => b.classList.toggle("active", b.dataset.view === name));
   if (name === "library") renderEpisodes();
@@ -98,9 +110,7 @@ async function loadMeta() {
     fillSelect("clientSelect", META.clients || [], (x) => x, (x) => x, ACTIVE_CLIENT);
     fillSelect("libClientFilter", ["__all__"].concat(META.clients || []), (x) => x === "__all__" ? "All Clients" : x, (x) => x, ACTIVE_CLIENT || "__all__");
     fillSelect("projectSelect", eps.map((e) => e.name), (x) => x, (x) => x, ACTIVE_PROJECT);
-    fillSelect("pipeLut", [""].concat(META.luts || []), (x) => x || "(Auto / Default)");
     fillSelect("chLut", [""].concat(META.luts || []), (x) => x || "(Auto / Default)");
-    fillSelect("adBlueprint", META.blueprints || [], (x) => x.name, (x) => x.id);
     fillSelect("chAdBlueprint", META.blueprints || [], (x) => x.name, (x) => x.id);
     fillSelect("quClient", META.clients || [], (x) => x, (x) => x, ACTIVE_CLIENT);
     syncQuEpisodes();
@@ -525,14 +535,14 @@ function renderEpisodes(showAll = false) {
         for (const f of ep.thumbs || []) cards.push(_mediaCardHtml(f, "th", "THUMB", c, ep.name));
       }
       html += `
-        <div class="card">
-          <div class="card-title">
-            <span><strong>${esc(c)}</strong> / ${esc(ep.name)} &nbsp;·&nbsp; ${ep.raw_videos} raw · ${ep.edited_videos} edited · ${ep.thumb_count} thumbs</span>
-            <div class="btn-row">
-              <button class="btn sec sm" onclick="openAddVideoModal('${esc(c)}','${esc(ep.name)}')">+ Add Video</button>
-              <button class="btn sm" onclick="onSelectClient('${esc(c)}');onSelectProject('${esc(ep.name)}');switchView('edit')">Edit Episode</button>
-            </div>
+      <div class="card">
+        <div class="card-title">
+          <span><strong>${esc(c)}</strong> / ${esc(ep.name)} &nbsp;·&nbsp; ${ep.raw_videos} raw · ${ep.edited_videos} edited · ${ep.thumb_count} thumbs</span>
+          <div class="btn-row">
+            <button class="btn sec sm" onclick="openAddVideoModal('${esc(c)}','${esc(ep.name)}')">+ Add Video</button>
+            <button class="btn sm" onclick="openClientEpisodes('${esc(c)}','${esc(ep.name)}');setClientTab('produce')">Edit Episode</button>
           </div>
+        </div>
           ${cards.length ? `<div class="media-grid">${cards.join("")}</div>` : `<div style="color:var(--subtle);font-size:13px">No matching media in this filter yet. Click <b>+ Add Video</b> to upload.</div>`}
         </div>`;
     }
@@ -551,14 +561,13 @@ function renderInspectGrid() {
 }
 
 function renderProofsAndThumbs() {
-  const cur = ((META.client_projects || {})[ACTIVE_CLIENT] || []).find((e) => e.name === ACTIVE_PROJECT);
-  const pChips = document.getElementById("proofChips");
+  const cur = ((META.client_projects || {})[ACTIVE_CLIENT] || []).find((e) => e.name === (CH_EP || ACTIVE_PROJECT));
+  const pChips = document.getElementById("chProofChips");
+  if (!pChips) return;
   if (!cur) { pChips.innerHTML = ""; return; }
-  pChips.innerHTML = (cur.proofs || []).map((p) => `<button class="chip" onclick="inlinePreview('${esc(p.rel)}','proofPreview')">${esc(p.name)}</button>`).join("") || `<span style="color:var(--subtle);font-size:12.5px">No proofs yet — run Cine Score, QA, or Style Gallery.</span>`;
+  pChips.innerHTML = (cur.proofs || []).map((p) => `<button class="chip" onclick="inlinePreview('${esc(p.rel)}','chProofBox')">${esc(p.name)}</button>`).join("") || `<span style="color:var(--subtle);font-size:12.5px">No proofs yet — run Cine Score, QA, or Style Gallery.</span>`;
   const ts = (cur.thumbs || []).find((t) => t.name.includes("THUMBNAIL_SHEET.png"));
-  if (ts) inlinePreview(ts.rel, "thumbPreview");
-  const sg = (cur.proofs || []).find((p) => p.name === "STYLE_GALLERY.png");
-  if (sg) inlinePreview(sg.rel, "galleryPreview");
+  if (ts) inlinePreview(ts.rel, "chThumbBox");
 }
 
 function inlinePreview(rel, targetId) {
@@ -659,8 +668,8 @@ async function runDirector(id) {
     const d = await apiFetch("/api/direct", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ prompt }) });
     const out = document.getElementById("directorOut");
     out.textContent = JSON.stringify(d.plan, null, 2); out.classList.remove("hide");
-    if (d.plan?.color_grading?.lut) document.getElementById("pipeLut").value = d.plan.color_grading.lut;
-    if (d.plan?.edit_style) document.getElementById("storyStyle").value = d.plan.edit_style;
+    if (d.plan?.color_grading?.lut && document.getElementById("chLut")) document.getElementById("chLut").value = d.plan.color_grading.lut;
+    if (d.plan?.edit_style && document.getElementById("chStoryStyle")) document.getElementById("chStoryStyle").value = d.plan.edit_style;
     toast(`Director applied: ${d.plan.label}`);
   } catch (e) { toast(e.message, 4000); }
 }
@@ -674,49 +683,6 @@ async function runAction(action, extra = {}) {
   } catch (e) { toast(e.message, 4500); }
 }
 
-async function runPipeline() {
-  if (!LIVE) { toast("Backend offline — start Start_Video_Studio.bat"); return; }
-  try {
-    const d = await apiFetch("/api/pipeline", { method: "POST", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        client: ACTIVE_CLIENT, folder: ACTIVE_PROJECT, title: val("epTitle"),
-        story_style: val("storyStyle"), camera_mode: val("camMode"),
-        resolution: val("pipeRes"), lut: val("pipeLut"), clarity: +val("pipeClarity") || 0.14,
-        director_prompt: val("pipePrompt"),
-        auto_repair_audio: document.getElementById("optRepair").checked,
-        fix_exposure: document.getElementById("optExposure").checked,
-        actor_restore: document.getElementById("optRestore").checked,
-        trim_silence: document.getElementById("optTrim").checked,
-      }) });
-    toast(`Started 8-Stage Pipeline (${d.job_id})`); refreshJobs();
-  } catch (e) { toast(e.message, 4500); }
-}
-
-function adPayload() {
-  return {
-    client: ACTIVE_CLIENT, folder: ACTIVE_PROJECT,
-    business_name: val("adBiz"), blueprint: val("adBlueprint"),
-    hook_a: val("adHookA"), hook_b: val("adHookB"), key_benefit: val("adBenefit"),
-    offer: val("adOffer"), trust_fact: val("adTrust"), cta: val("adCta"),
-    formats: val("adFormats"), variants: +val("adVars") || 2,
-    allow_placeholders: document.getElementById("adAllowPh").checked,
-  };
-}
-async function previewAdCopy() {
-  if (!LIVE) { toast("Backend offline"); return; }
-  try {
-    const d = await apiFetch("/api/preview-ad-copy", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(adPayload()) });
-    const el = document.getElementById("adCopyOut"); el.textContent = JSON.stringify(d.copy, null, 2); el.classList.remove("hide");
-    toast("Ad copy verified — zero fabricated claims");
-  } catch (e) { toast(e.message, 5000); }
-}
-async function runAd() {
-  if (!LIVE) { toast("Backend offline"); return; }
-  try {
-    const d = await apiFetch("/api/run-ad", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(adPayload()) });
-    toast(`Queued 4K Ads (${d.job_id})`); refreshJobs();
-  } catch (e) { toast(e.message, 5000); }
-}
 async function cancelJob(id) {
   await apiFetch("/api/jobs/cancel", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id }) });
   toast("Cancelled"); refreshJobs();
@@ -741,7 +707,7 @@ async function refreshJobs() {
     const pipe = jobs.find((j) => j.result && Array.isArray(j.result.stages));
     if (pipe) {
       for (const st of pipe.result.stages) {
-        const el = document.querySelector(`.stage[data-s="${st.num}"]`);
+        const el = document.querySelector(`#chPipelineBar .stage[data-s="${st.num}"]`);
         if (el) { el.className = "stage " + st.status; el.querySelector("span").textContent = st.status.toUpperCase(); }
       }
       if (pipe.status === "done" && !LAST_DONE.has(pipe.id)) { LAST_DONE.add(pipe.id); toast(`Finished: ${pipe.label}`); loadMeta(); }

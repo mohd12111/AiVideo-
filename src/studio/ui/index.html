@@ -48,33 +48,7 @@
         Upload &amp; Inspect
       </button>
 
-      <div class="nav-label">Production</div>
-      <button class="nav-item" data-view="edit">
-        <svg class="ico" viewBox="0 0 24 24"><path d="m12 3-1.9 5.8L4 11l6.1 2.2L12 19l1.9-5.8L20 11l-6.1-2.2z"/></svg>
-        Auto Edit &amp; Story
-      </button>
-      <button class="nav-item" data-view="creative">
-        <svg class="ico" viewBox="0 0 24 24"><circle cx="13.5" cy="6.5" r=".5" fill="currentColor"/><circle cx="17.5" cy="10.5" r=".5" fill="currentColor"/><circle cx="8.5" cy="7.5" r=".5" fill="currentColor"/><circle cx="6.5" cy="12.5" r=".5" fill="currentColor"/><path d="M12 2C6.5 2 2 6.5 2 12s4.5 10 10 10c.9 0 1.6-.7 1.6-1.6 0-.4-.2-.8-.4-1.1-.3-.3-.4-.7-.4-1.1 0-.9.7-1.6 1.6-1.6H16c3.3 0 6-2.7 6-6 0-5-4.5-8.6-10-8.6z"/></svg>
-        Creative Studio
-      </button>
-      <button class="nav-item" data-view="audio">
-        <svg class="ico" viewBox="0 0 24 24"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" y1="19" x2="12" y2="22"/></svg>
-        Audio Studio
-      </button>
-      <button class="nav-item" data-view="quality">
-        <svg class="ico" viewBox="0 0 24 24"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
-        Quality &amp; Proofs
-      </button>
-      <button class="nav-item" data-view="ads">
-        <svg class="ico" viewBox="0 0 24 24"><path d="M3 11l18-5v12L3 14v-3z"/><path d="M11.6 16.8a3 3 0 1 1-5.8-1.6"/></svg>
-        Converting Ads
-      </button>
-      <button class="nav-item" data-view="deliver">
-        <svg class="ico" viewBox="0 0 24 24"><path d="M21 8v13H3V8"/><rect x="1" y="3" width="22" height="5" rx="1"/><path d="M10 12h4"/></svg>
-        Deliver &amp; Thumbs
-      </button>
-
-      <div class="nav-sep"></div>
+      <div class="nav-label">Studio</div>
       <button class="nav-item" data-view="modules">
         <svg class="ico" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg>
         All Modules <span class="nav-count" id="modCount">51</span>
@@ -154,6 +128,16 @@
 
         <!-- Sub-Tab 2: Auto-Produce (scoped to THIS client!) -->
         <div id="ct-produce" class="hide">
+          <div class="pipeline" id="chPipelineBar">
+            <div class="stage" data-s="1"><b>1. Audit &amp; Cut</b><span>Pending</span></div>
+            <div class="stage" data-s="2"><b>2. Audio Repair</b><span>Pending</span></div>
+            <div class="stage" data-s="3"><b>3. Camera Track</b><span>Pending</span></div>
+            <div class="stage" data-s="4"><b>4. Light &amp; Focus</b><span>Pending</span></div>
+            <div class="stage" data-s="5"><b>5. Concept/Story</b><span>Pending</span></div>
+            <div class="stage" data-s="6"><b>6. 3D/2D Elements</b><span>Pending</span></div>
+            <div class="stage" data-s="7"><b>7. Music &amp; TX</b><span>Pending</span></div>
+            <div class="stage" data-s="8"><b>8. 4K, Thumbs &amp; QA</b><span>Pending</span></div>
+          </div>
           <div class="card">
             <div class="card-title">8-Stage Production for <span id="chProdTarget" class="mono"></span></div>
             <div class="grid3">
@@ -217,8 +201,11 @@
             </div>
             <div class="card">
               <div class="card-title">Audio Repair Studio</div>
-              <div style="margin-bottom:10px"><select id="chAudioPreset"><option value="all_auto" selected>All Auto (Auto-Detect)</option><option value="home_office">Home Office (Fan/AC/Keys)</option><option value="outdoor_street">Outdoor (Wind/Traffic)</option><option value="echo_room">Echo Room</option><option value="clean_studio">Clean Studio</option></select></div>
-              <button class="btn" onclick="runAction('audio-repair', {preset: val('chAudioPreset')})">Repair Episode Audio</button>
+              <div class="grid2" style="margin-bottom:10px">
+                <div><label class="fl">Repair Preset</label><select id="chAudioPreset"><option value="all_auto" selected>All Auto (Auto-Detect)</option><option value="home_office">Home Office (Fan/AC/Keys)</option><option value="outdoor_street">Outdoor (Wind/Traffic)</option><option value="echo_room">Echo Room</option><option value="clean_studio">Clean Studio</option></select></div>
+                <div><label class="fl">Target Loudness</label><select id="chAudioLufs"><option value="-14">-14 LUFS (Reels / YouTube)</option><option value="-16">-16 LUFS (Podcast)</option><option value="-24">-24 LUFS (Cinema)</option></select></div>
+              </div>
+              <button class="btn" onclick="runAction('audio-repair', {preset: val('chAudioPreset'), target_lufs: +val('chAudioLufs')})">Repair Episode Audio</button>
             </div>
           </div>
           <div class="card">
@@ -295,121 +282,6 @@
         <div class="card">
           <div class="card-title">Clips in Selected Episode</div>
           <div class="media-grid" id="inspectGrid"></div>
-        </div>
-      </section>
-
-      <!-- 4. AUTO EDIT & 8-STAGE PIPELINE -->
-      <section class="view hide" id="view-edit">
-        <div class="page-head">
-          <div><h2>Auto Edit &amp; 8-Stage Pipeline</h2><p>Audio Repair → Camera → Light &amp; Focus → Story → 3D/2D Elements → Music/TX → Final 4K, Thumbnails &amp; QA</p></div>
-        </div>
-        <div class="pipeline" id="pipelineBar">
-          <div class="stage" data-s="1"><b>1. Audit &amp; Cut</b><span>Pending</span></div>
-          <div class="stage" data-s="2"><b>2. Audio Repair</b><span>Pending</span></div>
-          <div class="stage" data-s="3"><b>3. Camera Track</b><span>Pending</span></div>
-          <div class="stage" data-s="4"><b>4. Light &amp; Focus</b><span>Pending</span></div>
-          <div class="stage" data-s="5"><b>5. Concept/Story</b><span>Pending</span></div>
-          <div class="stage" data-s="6"><b>6. 3D/2D Elements</b><span>Pending</span></div>
-          <div class="stage" data-s="7"><b>7. Music &amp; TX</b><span>Pending</span></div>
-          <div class="stage" data-s="8"><b>8. 4K, Thumbs &amp; QA</b><span>Pending</span></div>
-        </div>
-        <div class="card">
-          <div class="grid3">
-            <div><label class="fl">Episode Title (Thumbnails &amp; Chapters)</label><input id="epTitle" placeholder="HOW IT WORKS" /></div>
-            <div><label class="fl">Story Style</label><select id="storyStyle"><option value="auto">Auto-Detect</option><option value="documentary">Documentary</option><option value="commercial">Commercial</option><option value="vlog">Vlog</option><option value="wedding">Wedding</option><option value="real_estate">Real Estate</option><option value="corporate">Corporate</option><option value="product_ad">Product Ad</option><option value="social_reel">Social Reel</option><option value="tutorial_explainer">Tutorial</option><option value="event_recap">Event Recap</option></select></div>
-            <div><label class="fl">Camera Operator</label><select id="camMode"><option value="auto">Auto (Face / Subject)</option><option value="track_face">Track Face</option><option value="reframe_shorts">16:9 → 9:16 Shorts</option><option value="multi_subject">Multi-Subject</option><option value="off">Off (Keep Original)</option></select></div>
-            <div><label class="fl">Output Resolution</label><select id="pipeRes"><option value="4k" selected>4K (2160p Master)</option><option value="1080p">1080p (Full HD)</option><option value="native">Keep Native</option></select></div>
-            <div><label class="fl">Color LUT</label><select id="pipeLut"></select></div>
-            <div><label class="fl">Clarity (CAS 0–0.6)</label><input id="pipeClarity" type="number" step="0.02" min="0" max="0.6" value="0.14" /></div>
-          </div>
-          <div style="margin-top:12px"><label class="fl">Optional Director Prompt</label><input id="pipePrompt" placeholder="e.g. Clean Apple-style product showcase with calm pacing" /></div>
-          <div class="grid4" style="margin-top:12px">
-            <label class="chk"><input type="checkbox" id="optRepair" checked /> Audio Repair First</label>
-            <label class="chk"><input type="checkbox" id="optExposure" checked /> Auto-Fix Exposure</label>
-            <label class="chk"><input type="checkbox" id="optRestore" /> Restore Soft Face</label>
-            <label class="chk"><input type="checkbox" id="optTrim" /> Trim Dead Silence</label>
-          </div>
-          <div class="btn-row" style="margin-top:14px">
-            <button class="btn" onclick="runPipeline()">Auto-Produce Final Video (8 Stages)</button>
-            <button class="btn sec" onclick="runAction('story-edit', {style: val('storyStyle')})">Story Edit EDL Only</button>
-          </div>
-        </div>
-      </section>
-
-      <!-- 5. CREATIVE STUDIO -->
-      <section class="view hide" id="view-creative">
-        <div class="page-head"><div><h2>Creative Studio</h2><p>8 modern 4K caption styles, 18 transitions, 12 elements, 4K parallax &amp; 8 cinema LUTs</p></div></div>
-        <div class="card">
-          <div class="card-title">Client Style Gallery (8 Captions + 4 Sample Elements on Real Footage)</div>
-          <button class="btn" onclick="runAction('style-gallery')">Generate Style Gallery PNG</button>
-          <div class="preview-box" id="galleryPreview" style="margin-top:14px"><span>Click Generate Style Gallery PNG to preview all 8 caption styles</span></div>
-        </div>
-      </section>
-
-      <!-- 6. AUDIO STUDIO -->
-      <section class="view hide" id="view-audio">
-        <div class="page-head"><div><h2>Audio Repair &amp; Auto-Balance</h2><p>Auto-detects noise floor &amp; 50/60 Hz hum · Cleans fan, AC, wind, traffic, clicks &amp; mild echo</p></div></div>
-        <div class="card">
-          <div class="grid2">
-            <div><label class="fl">Repair Preset</label><select id="audioPreset"><option value="all_auto" selected>All Auto (Auto-Detect Problems)</option><option value="home_office">Home Office (Fan + AC + Keyboard)</option><option value="outdoor_street">Outdoor Street (Wind + Traffic)</option><option value="echo_room">Echo Room (Tighten Mild Echo)</option><option value="clean_studio">Clean Studio (Clicks + Enhance)</option></select></div>
-            <div><label class="fl">Target Loudness</label><select id="audioLufs"><option value="-14">-14 LUFS (Reels / YouTube)</option><option value="-16">-16 LUFS (Podcast)</option><option value="-24">-24 LUFS (Cinema)</option></select></div>
-          </div>
-          <div class="btn-row" style="margin-top:14px"><button class="btn" onclick="runAction('audio-repair', {preset: val('audioPreset')})">Run Audio Repair Studio</button></div>
-        </div>
-      </section>
-
-      <!-- 7. QUALITY & PROOFS -->
-      <section class="view hide" id="view-quality">
-        <div class="page-head"><div><h2>Quality &amp; Visual Proofs</h2><p>Zero-blur 4K checks, Cine Score overlay, Style Gallery &amp; Before/After clarity proofs</p></div></div>
-        <div class="card">
-          <div class="card-title">Proofs for Active Episode</div>
-          <div class="chips" id="proofChips" style="margin-bottom:12px"></div>
-          <div class="preview-box" id="proofPreview"><span>Select a proof chip above (or run Cine Score / QA)</span></div>
-        </div>
-      </section>
-
-      <!-- 8. CONVERTING ADS -->
-      <section class="view hide" id="view-ads">
-        <div class="page-head"><div><h2>Universal Converting Ads (4K)</h2><p>Strict zero-fabricated-claims validation + Preview Copy before rendering</p></div></div>
-        <div class="card">
-          <div class="grid2">
-            <div><label class="fl">Business Name *</label><input id="adBiz" placeholder="Acme Goods" /></div>
-            <div><label class="fl">Blueprint</label><select id="adBlueprint"></select></div>
-            <div><label class="fl">Hook Headline A *</label><input id="adHookA" placeholder="Required — real headline" /></div>
-            <div><label class="fl">Hook Headline B</label><input id="adHookB" placeholder="Second hook for A/B test" /></div>
-            <div><label class="fl">Benefit (optional)</label><input id="adBenefit" /></div>
-            <div><label class="fl">Offer / Price (optional)</label><input id="adOffer" /></div>
-            <div><label class="fl">Trust Fact (optional)</label><input id="adTrust" /></div>
-            <div><label class="fl">CTA Button *</label><input id="adCta" placeholder="SHOP NOW / CALL US" /></div>
-            <div><label class="fl">Formats</label><input id="adFormats" value="9:16-4k,1:1-4k,16:9-4k" /></div>
-            <div><label class="fl">Variants</label><select id="adVars"><option value="1">1</option><option value="2" selected>2</option></select></div>
-          </div>
-          <label class="chk" style="margin-top:10px"><input type="checkbox" id="adAllowPh" /> Allow visibly marked <code>[DRAFT PLACEHOLDER]</code> text</label>
-          <div class="btn-row" style="margin-top:12px">
-            <button class="btn sec" onclick="previewAdCopy()">Preview Copy First</button>
-            <button class="btn" onclick="runAd()">Generate 4K Converting Ads</button>
-          </div>
-          <pre id="adCopyOut" class="job-logs hide" style="margin-top:12px"></pre>
-        </div>
-      </section>
-
-      <!-- 9. DELIVER & BEST THUMBNAILS -->
-      <section class="view hide" id="view-deliver">
-        <div class="page-head">
-          <div><h2>Best Episode Thumbnails &amp; Delivery</h2><p>Top 3 sharpest face-scored frames → 3 styles (16:9, 9:16, 1:1) saved inside this episode</p></div>
-          <button class="btn sec" onclick="openFolder('deliveries')">Open Delivery Folder</button>
-        </div>
-        <div class="card">
-          <div class="grid3">
-            <div><label class="fl">Thumbnail Title</label><input id="thTitle" placeholder="HOW IT WORKS" /></div>
-            <div><label class="fl">Episode Label (optional)</label><input id="thSub" placeholder="EPISODE 01" /></div>
-            <div><label class="fl">Brand Accent Hex</label><input id="thAccent" placeholder="Auto from brand.json" /></div>
-          </div>
-          <div class="btn-row" style="margin-top:12px">
-            <button class="btn" onclick="runAction('thumbnails', {title: val('thTitle'), subtitle: val('thSub'), accent: val('thAccent')})">Generate 3 Best Thumbnails</button>
-            <button class="btn sec" onclick="runAction('deliver', {title: val('thTitle')})">Build Delivery Pack ZIP</button>
-          </div>
-          <div class="preview-box" id="thumbPreview" style="margin-top:14px"><span>THUMBNAIL_SHEET.png will appear here</span></div>
         </div>
       </section>
 

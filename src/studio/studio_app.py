@@ -564,7 +564,9 @@ class StudioHandler(BaseHTTPRequestHandler):
                     self._send_json({"error": f"No videos found in {proj.raw_dir}"}, 400)
                     return
                 out_p = proj.previews_dir / f"{proj.project}_audio_clean.mp4"
-                cmd = [py, str(SRC / "audio" / "audio_repair.py"), "--input", src_v, "--out", str(out_p), "--repair-preset", str(data.get("preset") or "all_auto")]
+                cmd = [py, str(SRC / "audio" / "audio_repair.py"), "--input", src_v, "--out", str(out_p),
+                       "--repair-preset", str(data.get("preset") or "all_auto"),
+                       "--target-lufs", str(float(data.get("target_lufs") or -14.0))]
             elif action == "style-gallery":
                 if not src_v:
                     self._send_json({"error": f"No videos found in {proj.raw_dir}"}, 400)
