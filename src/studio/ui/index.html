@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Open Video Studio v5.7 — Clients &amp; 4K Studio</title>
+  <title>Open Video Studio v5.8 — Clients &amp; 4K Studio</title>
   <link rel="stylesheet" href="styles.css" />
 </head>
 <body>
@@ -12,7 +12,7 @@
   <header class="topbar">
     <div class="brand">
       <div class="brand-mark"><svg class="ico" viewBox="0 0 24 24"><polygon points="6 4 20 12 6 20 6 4" fill="currentColor" stroke="none"/></svg></div>
-      Open Video Studio <span class="ver">v5.7</span>
+      Open Video Studio <span class="ver">v5.8</span>
     </div>
     <div class="ctx-bar" aria-label="Active client and episode">
       <select id="clientSelect" aria-label="Active client" onchange="onSelectClient(this.value)"></select>
@@ -112,125 +112,9 @@
           </div>
         </div>
 
-        <div class="subtabs" role="tablist">
-          <button class="subtab active" data-ct="videos" onclick="setClientTab('videos')">Videos &amp; Episodes</button>
-          <button class="subtab" data-ct="produce" onclick="setClientTab('produce')">Auto-Produce (8 Stages)</button>
-          <button class="subtab" data-ct="ads" onclick="setClientTab('ads')">Create Ads (4K)</button>
-          <button class="subtab" data-ct="creative" onclick="setClientTab('creative')">Creative &amp; Audio</button>
-          <button class="subtab" data-ct="deliver" onclick="setClientTab('deliver')">Thumbnails &amp; Deliver</button>
-        </div>
-
-        <!-- Sub-Tab 1: Videos & Episodes (Hierarchical Folder Browser: Client -> Episode -> Raw / Edited / Ads / Thumbnails) -->
         <div id="ct-videos">
           <div id="chBreadcrumb" class="crumbs"></div>
           <div id="chVideosBody"></div>
-        </div>
-
-        <!-- Sub-Tab 2: Auto-Produce (scoped to THIS client!) -->
-        <div id="ct-produce" class="hide">
-          <div class="pipeline" id="chPipelineBar">
-            <div class="stage" data-s="1"><b>1. Audit &amp; Cut</b><span>Pending</span></div>
-            <div class="stage" data-s="2"><b>2. Audio Repair</b><span>Pending</span></div>
-            <div class="stage" data-s="3"><b>3. Camera Track</b><span>Pending</span></div>
-            <div class="stage" data-s="4"><b>4. Light &amp; Focus</b><span>Pending</span></div>
-            <div class="stage" data-s="5"><b>5. Concept/Story</b><span>Pending</span></div>
-            <div class="stage" data-s="6"><b>6. 3D/2D Elements</b><span>Pending</span></div>
-            <div class="stage" data-s="7"><b>7. Music &amp; TX</b><span>Pending</span></div>
-            <div class="stage" data-s="8"><b>8. 4K, Thumbs &amp; QA</b><span>Pending</span></div>
-          </div>
-          <div class="card">
-            <div class="card-title">8-Stage Production for <span id="chProdTarget" class="mono"></span></div>
-            <div class="grid3">
-              <div><label class="fl">Episode Title</label><input id="chEpTitle" placeholder="HOW IT WORKS" /></div>
-              <div><label class="fl">Story Style</label><select id="chStoryStyle"><option value="auto">Auto-Detect</option><option value="documentary">Documentary</option><option value="commercial">Commercial</option><option value="vlog">Vlog</option><option value="wedding">Wedding</option><option value="real_estate">Real Estate</option><option value="corporate">Corporate</option><option value="product_ad">Product Ad</option><option value="social_reel">Social Reel</option><option value="tutorial_explainer">Tutorial</option><option value="event_recap">Event Recap</option></select></div>
-              <div><label class="fl">Camera Mode</label><select id="chCamMode"><option value="auto">Auto (Face / Subject)</option><option value="track_face">Track Face</option><option value="reframe_shorts">16:9 → 9:16 Shorts</option><option value="multi_subject">Multi-Subject</option><option value="off">Off</option></select></div>
-              <div><label class="fl">Resolution</label><select id="chRes"><option value="4k" selected>4K Master</option><option value="1080p">1080p Full HD</option><option value="native">Keep Native</option></select></div>
-              <div><label class="fl">Color LUT</label><select id="chLut"></select></div>
-              <div><label class="fl">Clarity (CAS 0–0.6)</label><input id="chClarity" type="number" step="0.02" min="0" max="0.6" value="0.14" /></div>
-            </div>
-            <div style="margin-top:10px"><label class="fl">Optional Director Prompt</label><input id="chPrompt" placeholder="e.g. Make this look like a Netflix documentary" /></div>
-            <div class="grid4" style="margin-top:10px">
-              <label class="chk"><input type="checkbox" id="chRepair" checked /> Audio Repair First</label>
-              <label class="chk"><input type="checkbox" id="chExposure" checked /> Auto-Fix Exposure</label>
-              <label class="chk"><input type="checkbox" id="chRestore" /> Restore Soft Face</label>
-              <label class="chk"><input type="checkbox" id="chTrim" /> Trim Silence</label>
-            </div>
-            <div class="btn-row" style="margin-top:14px">
-              <button class="btn" onclick="runClientPipeline()">Auto-Produce Final Video</button>
-              <button class="btn sec" onclick="runAction('story-edit', {style: val('chStoryStyle')})">Story Edit EDL Only</button>
-            </div>
-          </div>
-        </div>
-
-        <!-- Sub-Tab 3: Create Ads INSIDE this client! -->
-        <div id="ct-ads" class="hide">
-          <div class="card">
-            <div class="card-title">4K Converting Ads for <span id="chAdTarget" class="mono"></span></div>
-            <div class="grid2">
-              <div><label class="fl">Business Name *</label><input id="chAdBiz" /></div>
-              <div><label class="fl">Blueprint</label><select id="chAdBlueprint"></select></div>
-              <div><label class="fl">Hook Headline A *</label><input id="chAdHookA" placeholder="Required — real headline" /></div>
-              <div><label class="fl">Hook Headline B</label><input id="chAdHookB" placeholder="Second hook for A/B test" /></div>
-              <div><label class="fl">Key Benefit (optional)</label><input id="chAdBenefit" /></div>
-              <div><label class="fl">Offer / Price (optional)</label><input id="chAdOffer" /></div>
-              <div><label class="fl">Trust Fact (optional)</label><input id="chAdTrust" /></div>
-              <div><label class="fl">CTA Button *</label><input id="chAdCta" placeholder="SHOP NOW / CALL US" /></div>
-              <div><label class="fl">Formats</label><input id="chAdFormats" value="9:16-4k,1:1-4k,16:9-4k" /></div>
-              <div><label class="fl">Variants</label><select id="chAdVars"><option value="1">1</option><option value="2" selected>2</option></select></div>
-            </div>
-            <label class="chk" style="margin-top:10px"><input type="checkbox" id="chAdPh" /> Allow visibly marked <code>[DRAFT PLACEHOLDER]</code> text</label>
-            <div class="btn-row" style="margin-top:12px">
-              <button class="btn sec" onclick="previewClientAdCopy()">Preview Copy First</button>
-              <button class="btn" onclick="runClientAd()">Generate 4K Ads for This Client</button>
-            </div>
-            <pre id="chAdCopyOut" class="job-logs hide" style="margin-top:12px"></pre>
-          </div>
-        </div>
-
-        <!-- Sub-Tab 4: Creative & Audio INSIDE this client! -->
-        <div id="ct-creative" class="hide">
-          <div class="grid2">
-            <div class="card">
-              <div class="card-title">Creative &amp; Visual Analysis</div>
-              <div class="btn-row">
-                <button class="btn" onclick="runAction('style-gallery')">Style Gallery (8 Captions)</button>
-                <button class="btn sec" onclick="runAction('cine-score')">Cine Score (0–100)</button>
-                <button class="btn sec" onclick="runAction('understand')">Auto-Understand Video</button>
-                <button class="btn sec" onclick="runAction('audit-source')">Audit Source Quality</button>
-              </div>
-            </div>
-            <div class="card">
-              <div class="card-title">Audio Repair Studio</div>
-              <div class="grid2" style="margin-bottom:10px">
-                <div><label class="fl">Repair Preset</label><select id="chAudioPreset"><option value="all_auto" selected>All Auto (Auto-Detect)</option><option value="home_office">Home Office (Fan/AC/Keys)</option><option value="outdoor_street">Outdoor (Wind/Traffic)</option><option value="echo_room">Echo Room</option><option value="clean_studio">Clean Studio</option></select></div>
-                <div><label class="fl">Target Loudness</label><select id="chAudioLufs"><option value="-14">-14 LUFS (Reels / YouTube)</option><option value="-16">-16 LUFS (Podcast)</option><option value="-24">-24 LUFS (Cinema)</option></select></div>
-              </div>
-              <button class="btn" onclick="runAction('audio-repair', {preset: val('chAudioPreset'), target_lufs: +val('chAudioLufs')})">Repair Episode Audio</button>
-            </div>
-          </div>
-          <div class="card">
-            <div class="card-title">Generated Proofs for This Episode</div>
-            <div class="chips" id="chProofChips" style="margin-bottom:10px"></div>
-            <div class="preview-box" id="chProofBox"><span>Click a proof above to inspect right here</span></div>
-          </div>
-        </div>
-
-        <!-- Sub-Tab 5: Thumbnails & Deliver INSIDE this client! -->
-        <div id="ct-deliver" class="hide">
-          <div class="card">
-            <div class="card-title">Best Episode Thumbnails (Top 3 Face-Scored Styles)</div>
-            <div class="grid3">
-              <div><label class="fl">Thumbnail Title</label><input id="chThTitle" placeholder="HOW IT WORKS" /></div>
-              <div><label class="fl">Episode Label</label><input id="chThSub" placeholder="EPISODE 01" /></div>
-              <div><label class="fl">Brand Accent</label><input id="chThAccent" placeholder="Auto from client" /></div>
-            </div>
-            <div class="btn-row" style="margin-top:12px">
-              <button class="btn" onclick="runAction('thumbnails', {title: val('chThTitle'), subtitle: val('chThSub'), accent: val('chThAccent')})">Generate 3 Best Thumbnails</button>
-              <button class="btn sec" onclick="runAction('deliver', {title: val('chThTitle')})">Build Delivery Pack ZIP</button>
-              <button class="btn sec" onclick="openFolder('deliveries')">Open Delivery Folder</button>
-            </div>
-            <div class="preview-box" id="chThumbBox" style="margin-top:12px"><span>THUMBNAIL_SHEET.png appears here</span></div>
-          </div>
         </div>
       </section>
 
@@ -438,10 +322,11 @@
 <!-- Modal: Quick Upload Video to Client -->
 <div id="modalQuickUpload" class="modal-bg hide" onclick="if(event.target===this) closeModal('modalQuickUpload')">
   <div class="modal">
-    <div class="modal-head"><h3>Add Video to Client</h3><button class="btn ghost sm" onclick="closeModal('modalQuickUpload')">Close</button></div>
-    <div class="grid2" style="margin-bottom:12px">
+    <div class="modal-head"><h3>Upload Files to Episode</h3><button class="btn ghost sm" onclick="closeModal('modalQuickUpload')">Close</button></div>
+    <div class="grid3" style="margin-bottom:12px">
       <div><label class="fl">Client</label><select id="quClient" onchange="syncQuEpisodes()"></select></div>
-      <div><label class="fl">Episode / Folder</label><input id="quEpisode" list="quEpList" placeholder="episode_01" /><datalist id="quEpList"></datalist></div>
+      <div><label class="fl">Episode</label><input id="quEpisode" list="quEpList" placeholder="episode_01" /><datalist id="quEpList"></datalist></div>
+      <div><label class="fl">Folder</label><select id="quBucket"><option value="raw">Raw Files</option><option value="cuts">Cuts</option><option value="preview">Preview (Watermark)</option><option value="final">Final Export</option></select></div>
     </div>
     <div class="drop" onclick="document.getElementById('quFileInput').click()">
       <strong>Click to select videos, photos or audio</strong><br/>
@@ -524,7 +409,7 @@
     <div class="grid3">
       <div><label class="fl">Client</label><select id="mvClient" onchange="syncMoveEpisodes()"></select></div>
       <div><label class="fl">Episode</label><input id="mvEpisode" list="mvEpList" /><datalist id="mvEpList"></datalist></div>
-      <div><label class="fl">Folder</label><select id="mvBucket"><option value="raw">Raw Videos</option><option value="edited">Edited Videos</option><option value="ads">Ads</option><option value="thumbs">Thumbnails</option></select></div>
+      <div><label class="fl">Folder</label><select id="mvBucket"><option value="raw">Raw Files</option><option value="cuts">Cuts</option><option value="preview">Preview (Watermark)</option><option value="final">Final Export</option></select></div>
     </div>
     <div class="btn-row" style="margin-top:14px;justify-content:flex-end">
       <button class="btn sec" onclick="closeModal('modalMove')">Cancel</button>

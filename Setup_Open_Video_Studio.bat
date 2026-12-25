@@ -121,6 +121,7 @@ if "%CHECK_ONLY%"=="1" (
 )
 echo.
 
+echo ok > "%LOG_DIR%\.ovs_installed.ok"
 echo [7/7] Setup Summary:
 "%PY%" "%~dp0install\setup_preflight.py" 2>nul
 echo.

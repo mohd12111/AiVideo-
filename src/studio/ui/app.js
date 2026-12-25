@@ -38,10 +38,10 @@ const _metaBadge = (item) => {
 const FOLDER_SVG = '<svg class="ico" viewBox="0 0 24 24"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>';
 const FOLDER_SM = '<svg class="ico ico-sm" viewBox="0 0 24 24"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>';
 const FOLDER_META = {
-  raw:    { label: "Raw Videos",    badge: "RAW",    cls: "raw", openWhich: "raw",    sub: (ep) => `01_raw_uploads/${ep}/` },
-  edited: { label: "Edited Videos", badge: "EDITED", cls: "ed",  openWhich: "edited", sub: (ep) => `03_final_deliveries/${ep}/` },
-  ads:    { label: "Ads",           badge: "AD",     cls: "ad",  openWhich: "ads",    sub: (ep) => `03_final_deliveries/${ep}/ads/` },
-  thumbs: { label: "Thumbnails",    badge: "THUMB",  cls: "th",  openWhich: "thumbs", sub: (ep) => `03_final_deliveries/${ep}/thumbnails/` },
+  raw:     { label: "Raw Files",           badge: "RAW",     cls: "raw",     openWhich: "raw",     sub: (ep) => `01_raw_uploads/${ep}/` },
+  cuts:    { label: "Cuts",                badge: "CUT",     cls: "cuts",    openWhich: "cuts",    sub: (ep) => `02_auto_workspace/merged_rough_cuts/${ep}/` },
+  preview: { label: "Preview (Watermark)", badge: "PREVIEW", cls: "preview", openWhich: "preview", sub: (ep) => `02_auto_workspace/previews/${ep}/` },
+  final:   { label: "Final Export",        badge: "FINAL",   cls: "final",   openWhich: "final",   sub: (ep) => `03_final_deliveries/${ep}/` },
 };
 
 const val = (id) => (document.getElementById(id)?.value || "").trim();
@@ -84,19 +84,8 @@ function closePlayer() {
   closeModal("modalPlayer");
 }
 
-const CLIENT_TAB_MAP = { edit: "produce", creative: "creative", audio: "creative", quality: "creative", ads: "ads", deliver: "deliver" };
-
 function switchView(name) {
-  if (name === "home") name = "clients";
-  if (CLIENT_TAB_MAP[name]) {
-    if (!ACTIVE_CLIENT && (META.clients || []).length) ACTIVE_CLIENT = META.clients[0];
-    if (ACTIVE_CLIENT) {
-      openClientEpisodes(ACTIVE_CLIENT, ACTIVE_PROJECT || "");
-      setClientTab(CLIENT_TAB_MAP[name]);
-      return;
-    }
-    name = "clients";
-  }
+  if (name === "home" || ["edit", "creative", "audio", "quality", "ads", "deliver"].includes(name)) name = "clients";
   document.querySelectorAll(".view").forEach((v) => v.classList.toggle("hide", v.id !== `view-${name}`));
   document.querySelectorAll(".nav-item").forEach((b) => b.classList.toggle("active", b.dataset.view === name));
   if (name === "library") renderEpisodes();
@@ -142,8 +131,6 @@ async function loadMeta() {
     fillSelect("clientSelect", META.clients || [], (x) => x, (x) => x, ACTIVE_CLIENT);
     fillSelect("libClientFilter", ["__all__"].concat(META.clients || []), (x) => x === "__all__" ? "All Clients" : x, (x) => x, ACTIVE_CLIENT || "__all__");
     fillSelect("projectSelect", eps.map((e) => e.name), (x) => x, (x) => x, ACTIVE_PROJECT);
-    fillSelect("chLut", [""].concat(META.luts || []), (x) => x || "(Auto / Default)");
-    fillSelect("chAdBlueprint", META.blueprints || [], (x) => x.name, (x) => x.id);
     fillSelect("quClient", META.clients || [], (x) => x, (x) => x, ACTIVE_CLIENT);
     syncQuEpisodes();
 
@@ -234,12 +221,14 @@ function backToEpisodeFolders() {
   FILE_SEARCH = "";
   renderClientHub();
 }
-function openAddVideoModal(slug, ep) {
+function openAddVideoModal(slug, ep, bucket = "raw") {
   if (!LIVE) { toast("Double-click Open Video Studio on Desktop to start backend first."); return; }
   if (slug) onSelectClient(slug);
   fillSelect("quClient", META.clients || [], (x) => x, (x) => x, slug || ACTIVE_CLIENT);
   syncQuEpisodes();
   document.getElementById("quEpisode").value = ep || ACTIVE_PROJECT || "episode_01";
+  const bSel = document.getElementById("quBucket");
+  if (bSel) bSel.value = bucket || "raw";
   openModal("modalQuickUpload");
 }
 function syncQuEpisodes() {
@@ -249,19 +238,14 @@ function syncQuEpisodes() {
 }
 
 /* All-in-One Client Hub (stay inside this client tab for Videos, Edit, Ads, Creative, Audio & Thumbs!) */
-function setClientTab(tab) {
-  CH_TAB = tab;
-  document.querySelectorAll(".subtab").forEach((b) => b.classList.toggle("active", b.dataset.ct === tab));
-  ["videos", "produce", "ads", "creative", "deliver"].forEach((t) => {
-    document.getElementById(`ct-${t}`).classList.toggle("hide", t !== tab);
-  });
-}
+function setClientTab() {}
 function _epBuckets(ep) {
-  const raw = (ep.files || []).filter((f) => f.kind === "video" || f.kind === "image");
-  const edited = (ep.outputs || []).filter((f) => f.kind === "video" && !f.rel.toLowerCase().includes("/ads/"));
-  const ads = (ep.outputs || []).filter((f) => f.kind === "video" && f.rel.toLowerCase().includes("/ads/"));
-  const thumbs = (ep.thumbs || []);
-  return { raw, edited, ads, thumbs };
+  return {
+    raw: ep.files || [],
+    cuts: ep.cuts || [],
+    preview: ep.previews || [],
+    final: ep.outputs || [],
+  };
 }
 function _sumBytes(list) {
   return (list || []).reduce((a, x) => a + (x.size || 0), 0);
@@ -288,7 +272,7 @@ function renderClientHub() {
   logoEl.style.background = card.accent || "#2563eb";
   logoEl.innerHTML = card.logo_rel ? `<img src="${mediaUrl(card.logo_rel)}" alt="" />` : esc((card.name || "C").slice(0, 2).toUpperCase());
   document.getElementById("chName").textContent = card.name;
-  document.getElementById("chStats").textContent = `${card.episode_count} episode(s) · ${card.raw_video_count} raw · ${card.edited_video_count} edited`;
+  document.getElementById("chStats").textContent = `${card.episode_count} episode(s) · ${card.raw_video_count} raw · ${card.edited_video_count} final`;
   const eps = (META.client_projects || {})[ACTIVE_CLIENT] || [];
   if (CH_EP && !eps.some((e) => e.name === CH_EP)) { CH_EP = ""; CH_FOLDER = ""; }
   const epSelect = document.getElementById("chEpSelect");
@@ -296,20 +280,7 @@ function renderClientHub() {
     epSelect.innerHTML = `<option value="">All Episode Folders (${eps.length})</option>` + eps.map((e) => `<option value="${esc(e.name)}">${esc(e.name)}</option>`).join("");
     epSelect.value = CH_EP || "";
   }
-  document.getElementById("chProdTarget").textContent = `${ACTIVE_CLIENT} / ${ACTIVE_PROJECT || "(create episode)"}`;
-  document.getElementById("chAdTarget").textContent = `${ACTIVE_CLIENT} / ${ACTIVE_PROJECT || "(create episode)"}`;
-  if (!val("chAdBiz")) document.getElementById("chAdBiz").value = card.name;
-  if (!val("chThAccent")) document.getElementById("chThAccent").value = card.accent || "#2563eb";
-
   renderClientVideosExplorer(card, eps);
-
-  // Proofs & Thumbnails for active episode inside client hub
-  const curEp = eps.find((e) => e.name === (CH_EP || ACTIVE_PROJECT));
-  const cp = document.getElementById("chProofChips");
-  cp.innerHTML = (curEp?.proofs || []).map((p) => `<button class="chip" onclick="inlinePreview('${esc(p.rel)}','chProofBox')">${esc(p.name)}</button>`).join("") || `<span style="color:var(--subtle);font-size:12.5px">No proofs yet.</span>`;
-  const ts = (curEp?.thumbs || []).find((t) => t.name.includes("THUMBNAIL_SHEET.png"));
-  if (ts) inlinePreview(ts.rel, "chThumbBox");
-  setClientTab(CH_TAB);
 }
 
 function renderClientVideosExplorer(card, eps) {
@@ -337,8 +308,8 @@ function renderClientVideosExplorer(card, eps) {
     bodyEl.innerHTML = `<div class="folder-section-title"><span>Episode Folders</span><span>Click an episode to view Raw &amp; Edited folders</span></div>
       <div class="folders-grid">${eps.map((ep) => {
         const b = _epBuckets(ep);
-        const total = b.raw.length + b.edited.length + b.ads.length + b.thumbs.length;
-        return `<div class="folder-card" onclick="openEpisodeFolder('${esc(ep.name)}')" ondragover="folderDragOver(event)" ondragleave="folderDragLeave(event)" ondrop="folderDropUpload(event,'${esc(ACTIVE_CLIENT)}','${esc(ep.name)}')">
+        const total = b.raw.length + b.cuts.length + b.preview.length + b.final.length;
+        return `<div class="folder-card" onclick="openEpisodeFolder('${esc(ep.name)}')" ondragover="folderDragOver(event)" ondragleave="folderDragLeave(event)" ondrop="folderDropUpload(event,'${esc(ACTIVE_CLIENT)}','${esc(ep.name)}','raw')">
           ${_folderPreviewHtml(ep.poster_rel, "ep", "EPISODE", "ep", `${total} item${total===1?'':'s'}`)}
           <div class="folder-body">
             <div class="folder-title-row">
@@ -346,13 +317,13 @@ function renderClientVideosExplorer(card, eps) {
             </div>
             <div class="meta-pills">
               <span class="mpill raw">${b.raw.length} raw</span>
-              <span class="mpill ed">${b.edited.length} edited</span>
-              ${b.ads.length ? `<span class="mpill ad">${b.ads.length} ad${b.ads.length===1?'':'s'}</span>` : ""}
-              ${b.thumbs.length ? `<span class="mpill th">${b.thumbs.length} thumb${b.thumbs.length===1?'':'s'}</span>` : ""}
+              <span class="mpill cuts">${b.cuts.length} cut${b.cuts.length===1?'':'s'}</span>
+              <span class="mpill preview">${b.preview.length} prev</span>
+              <span class="mpill final">${b.final.length} final</span>
             </div>
             <div class="folder-foot">
               <button class="btn sm" onclick="event.stopPropagation();openEpisodeFolder('${esc(ep.name)}')">Open Episode</button>
-              <button class="btn sec sm" onclick="event.stopPropagation();openAddVideoModal('${esc(ACTIVE_CLIENT)}','${esc(ep.name)}')">+ Add Raw</button>
+              <button class="btn sec sm" onclick="event.stopPropagation();openAddVideoModal('${esc(ACTIVE_CLIENT)}','${esc(ep.name)}','raw')">+ Add Raw</button>
             </div>
           </div>
         </div>`;
@@ -364,7 +335,8 @@ function renderClientVideosExplorer(card, eps) {
   if (!ep) { CH_EP = ""; CH_FOLDER = ""; renderClientVideosExplorer(card, eps); return; }
   const b = _epBuckets(ep);
 
-  // Level 3: Inside Episode -> Separate Folders for Raw Videos, Edited Videos, Ads, Thumbnails
+  // Level 3: Inside Episode -> 4 Focused Folders: Raw Files, Cuts, Preview (Watermark), Final Export
+  const allOutVids = [...b.cuts, ...b.preview, ...b.final].filter((x) => x.kind === "video");
   if (!CH_FOLDER) {
     crumbEl.innerHTML = `
       <div class="crumb-trail">
@@ -376,23 +348,22 @@ function renderClientVideosExplorer(card, eps) {
       </div>
       <div class="btn-row">
         <button class="btn sec sm" onclick="backToEpisodes()">← All Episodes</button>
-        ${b.raw.some((x)=>x.kind==='video') && b.edited.some((x)=>x.kind==='video') ? `<button class="btn sec sm" onclick="openCompareModal('${esc(ep.name)}')">Compare Raw vs Edited</button>` : ""}
-        <button class="btn sec sm" onclick="openAddVideoModal('${esc(ACTIVE_CLIENT)}','${esc(ep.name)}')">+ Add Raw Video</button>
-        <button class="btn sm" onclick="ACTIVE_PROJECT='${esc(ep.name)}';setClientTab('produce');renderClientHub()">Auto-Produce</button>
+        ${b.raw.some((x)=>x.kind==='video') && allOutVids.length ? `<button class="btn sec sm" onclick="openCompareModal('${esc(ep.name)}')">Compare</button>` : ""}
+        <button class="btn sm" onclick="openAddVideoModal('${esc(ACTIVE_CLIENT)}','${esc(ep.name)}','raw')">+ Upload Raw</button>
       </div>`;
 
     const defs = [
-      { key: "raw",    items: b.raw,    desc: "Original camera uploads & reference clips" },
-      { key: "edited", items: b.edited, desc: "Final edited masters & exports" },
-      { key: "ads",    items: b.ads,    desc: "4K ad variations for Meta, Reels & YouTube" },
-      { key: "thumbs", items: b.thumbs, desc: "Episode cover thumbnails & contact sheets" },
+      { key: "raw",     items: b.raw,     desc: "All raw videos, photos, audio & briefs" },
+      { key: "cuts",    items: b.cuts,    desc: "Rough cuts & merged 1→2→3 sequences" },
+      { key: "preview", items: b.preview, desc: "Approval drafts with watermark + timecode" },
+      { key: "final",   items: b.final,   desc: "Clean unwatermarked final exports" },
     ];
-    bodyEl.innerHTML = `<div class="folder-section-title"><span>Folders inside ${esc(ep.name)}</span><span>Raw &amp; Edited kept separate</span></div>
+    bodyEl.innerHTML = `<div class="folder-section-title"><span>Folders inside ${esc(ep.name)}</span><span>Raw Files · Cuts · Preview (Watermark) · Final Export</span></div>
       <div class="folders-grid">${defs.map((d) => {
         const m = FOLDER_META[d.key];
         const firstVisual = d.items.find((x) => x.kind === "video" || x.kind === "image");
         const sz = _sumBytes(d.items);
-        return `<div class="folder-card" onclick="openSubFolder('${d.key}')">
+        return `<div class="folder-card" onclick="openSubFolder('${d.key}')" ondragover="folderDragOver(event)" ondragleave="folderDragLeave(event)" ondrop="folderDropUpload(event,'${esc(ACTIVE_CLIENT)}','${esc(ep.name)}','${d.key}')">
           ${_folderPreviewHtml(firstVisual ? firstVisual.rel : "", m.cls, m.badge, m.cls, `${d.items.length} file${d.items.length===1?'':'s'}`)}
           <div class="folder-body">
             <div class="folder-title-row">
@@ -402,8 +373,9 @@ function renderClientVideosExplorer(card, eps) {
             <div class="folder-path mono">${esc(m.sub(ep.name))}</div>
             <div style="font-size:12px;color:var(--muted)">${esc(d.desc)}</div>
             <div class="folder-foot">
-              <button class="btn sm" onclick="event.stopPropagation();openSubFolder('${d.key}')">Open Folder</button>
-              <button class="btn sec sm" onclick="event.stopPropagation();ACTIVE_PROJECT='${esc(ep.name)}';openFolder('${m.openWhich}')">PC Folder</button>
+              <button class="btn sm" onclick="event.stopPropagation();openSubFolder('${d.key}')">Open</button>
+              <button class="btn sec sm" onclick="event.stopPropagation();openAddVideoModal('${esc(ACTIVE_CLIENT)}','${esc(ep.name)}','${d.key}')">+ Upload</button>
+              <button class="btn ghost sm" onclick="event.stopPropagation();ACTIVE_PROJECT='${esc(ep.name)}';openFolder('${m.openWhich}')">PC</button>
             </div>
           </div>
         </div>`;
@@ -411,7 +383,7 @@ function renderClientVideosExplorer(card, eps) {
     return;
   }
 
-  // Level 4: Inside a specific folder (Raw Videos / Edited Videos / Ads / Thumbnails)
+  // Level 4: Inside a specific folder (Raw Files / Cuts / Preview / Final Export)
   const m = FOLDER_META[CH_FOLDER] || FOLDER_META.raw;
   let items = (b[CH_FOLDER] || []).slice();
   if (FILE_SEARCH) {
@@ -436,17 +408,12 @@ function renderClientVideosExplorer(card, eps) {
     </div>
     <div class="btn-row">
       <button class="btn sec sm" onclick="backToEpisodeFolders()">← Back to Folders</button>
-      ${b.raw.some((x)=>x.kind==='video') && b.edited.some((x)=>x.kind==='video') ? `<button class="btn sec sm" onclick="openCompareModal('${esc(ep.name)}')">Compare</button>` : ""}
-      <button class="btn sec sm" onclick="ACTIVE_PROJECT='${esc(ep.name)}';openFolder('${m.openWhich}')">Open Folder on PC</button>
-      ${CH_FOLDER === "raw" ? `<button class="btn sm" onclick="openAddVideoModal('${esc(ACTIVE_CLIENT)}','${esc(ep.name)}')">+ Add Raw Video</button>` : ""}
-      ${CH_FOLDER === "edited" ? `<button class="btn sm" onclick="ACTIVE_PROJECT='${esc(ep.name)}';setClientTab('produce');renderClientHub()">Auto-Produce</button>` : ""}
-      ${CH_FOLDER === "ads" ? `<button class="btn sm" onclick="ACTIVE_PROJECT='${esc(ep.name)}';setClientTab('ads');renderClientHub()">Create 4K Ad</button>` : ""}
-      ${CH_FOLDER === "thumbs" ? `<button class="btn sm" onclick="ACTIVE_PROJECT='${esc(ep.name)}';setClientTab('deliver');renderClientHub()">Generate Thumbs</button>` : ""}
+      ${b.raw.some((x)=>x.kind==='video') && allOutVids.length ? `<button class="btn sec sm" onclick="openCompareModal('${esc(ep.name)}')">Compare</button>` : ""}
+      <button class="btn sec sm" onclick="ACTIVE_PROJECT='${esc(ep.name)}';openFolder('${m.openWhich}')">Open PC Folder</button>
+      <button class="btn sm" onclick="openAddVideoModal('${esc(ACTIVE_CLIENT)}','${esc(ep.name)}','${CH_FOLDER}')">+ Upload to ${esc(m.badge)}</button>
     </div>`;
 
-  const dropStrip = CH_FOLDER === "raw"
-    ? `<div class="drop-strip" ondragover="folderDragOver(event)" ondragleave="folderDragLeave(event)" ondrop="folderDropUpload(event,'${esc(ACTIVE_CLIENT)}','${esc(ep.name)}')" onclick="openAddVideoModal('${esc(ACTIVE_CLIENT)}','${esc(ep.name)}')">Drop raw videos right here (or click to browse) — uploads directly to <b>${esc(m.sub(ep.name))}</b></div>`
-    : "";
+  const dropStrip = `<div class="drop-strip" ondragover="folderDragOver(event)" ondragleave="folderDragLeave(event)" ondrop="folderDropUpload(event,'${esc(ACTIVE_CLIENT)}','${esc(ep.name)}','${CH_FOLDER}')" onclick="openAddVideoModal('${esc(ACTIVE_CLIENT)}','${esc(ep.name)}','${CH_FOLDER}')">Drop files right here (or click to browse) — saves straight to <b>${esc(m.sub(ep.name))}</b></div>`;
 
   const toolbar = `<div class="folder-toolbar">
     <input id="chFileSearchInput" placeholder="Filter files..." value="${esc(FILE_SEARCH)}" oninput="FILE_SEARCH=this.value;const pos=this.selectionStart;renderClientHub();const ni=document.getElementById('chFileSearchInput');if(ni){ni.focus();ni.setSelectionRange(pos,pos);}" />
@@ -458,19 +425,13 @@ function renderClientVideosExplorer(card, eps) {
     </select>
     <div class="spacer"></div>
     ${selList.length ? `<span class="badge ok">${selList.length} selected</span>` : ""}
-    ${CH_FOLDER === "raw" && selList.length >= 2 ? `<button class="btn sm" onclick="mergeSelectedClips()">Merge ${selList.length} Clips</button>` : ""}
+    ${CH_FOLDER === "raw" && selList.length >= 2 ? `<button class="btn sm" onclick="mergeSelectedClips()">Merge → Cuts</button>` : ""}
     ${selList.length ? `<button class="btn danger sm" onclick="confirmDeleteBatch()">Trash Selected</button>` : ""}
     ${items.length ? `<button class="btn sec sm" onclick="toggleSelectAllVisible()">${selList.length === items.length && items.length ? 'Clear' : 'Select All'}</button>` : ""}
   </div>`;
 
   if (!items.length) {
-    const emptyMsg = {
-      raw:    `No raw videos in <b>${esc(m.sub(ep.name))}</b> yet. Drop videos above or click <b>+ Add Raw Video</b>.`,
-      edited: `No edited masters yet. Click <b>Auto-Produce</b> to render the final video for <b>${esc(ep.name)}</b>.`,
-      ads:    `No ads generated yet. Click <b>Create 4K Ad</b> to build converting ad variations.`,
-      thumbs: `No thumbnails yet. Click <b>Generate Thumbs</b> to extract the 3 best face-scored frames.`,
-    }[CH_FOLDER] || "This folder is empty.";
-    bodyEl.innerHTML = `${dropStrip}${FILE_SEARCH ? toolbar : ""}<div class="empty"><h3>${esc(m.label)} folder is empty</h3><p>${emptyMsg}</p></div>`;
+    bodyEl.innerHTML = `${dropStrip}${FILE_SEARCH ? toolbar : ""}<div class="empty"><h3>${esc(m.label)} folder is empty</h3><p>Drop files above or click <b>+ Upload to ${esc(m.badge)}</b> to add files to <b>${esc(m.sub(ep.name))}</b>.</p></div>`;
     return;
   }
 
@@ -572,6 +533,7 @@ function _mediaCardHtml(item, badgeCls, badgeTxt, epClient, epName, withActions 
   const checked = SELECTED_RELS.has(item.rel);
   const actionsHtml = withActions ? `
     <div class="media-actions">
+      ${item.kind === "video" && CH_FOLDER !== "preview" ? `<button class="act-btn" onclick="makeWatermarkPreview('${esc(item.rel)}','${esc(epClient)}','${esc(epName)}')" title="Make Watermarked Preview">WM</button>` : ""}
       <button class="act-btn" onclick="openRenameModal('${esc(item.rel)}','${esc(item.name)}')" title="Rename">Rename</button>
       <button class="act-btn" onclick="openMoveModal('${esc(item.rel)}','${esc(epClient)}','${esc(epName)}','${esc(CH_FOLDER||'raw')}')" title="Move">Move</button>
       <a class="act-btn" href="${mediaUrl(item.rel)}&download=1" download style="text-decoration:none" title="Download">Save</a>
@@ -642,15 +604,7 @@ function renderInspectGrid() {
   box.innerHTML = cur.files.map((f) => _mediaCardHtml(f, "raw", "RAW", ACTIVE_CLIENT, cur.name)).join("");
 }
 
-function renderProofsAndThumbs() {
-  const cur = ((META.client_projects || {})[ACTIVE_CLIENT] || []).find((e) => e.name === (CH_EP || ACTIVE_PROJECT));
-  const pChips = document.getElementById("chProofChips");
-  if (!pChips) return;
-  if (!cur) { pChips.innerHTML = ""; return; }
-  pChips.innerHTML = (cur.proofs || []).map((p) => `<button class="chip" onclick="inlinePreview('${esc(p.rel)}','chProofBox')">${esc(p.name)}</button>`).join("") || `<span style="color:var(--subtle);font-size:12.5px">No proofs yet — run Cine Score, QA, or Style Gallery.</span>`;
-  const ts = (cur.thumbs || []).find((t) => t.name.includes("THUMBNAIL_SHEET.png"));
-  if (ts) inlinePreview(ts.rel, "chThumbBox");
-}
+function renderProofsAndThumbs() {}
 
 function inlinePreview(rel, targetId) {
   const box = document.getElementById(targetId); if (!box) return;
@@ -709,9 +663,9 @@ function openCompareModal(epName) {
   const eps = (META.client_projects || {})[ACTIVE_CLIENT] || [];
   const ep = eps.find((e) => e.name === epName); if (!ep) return;
   const raws = (ep.files || []).filter((x) => x.kind === "video");
-  const eds = (ep.outputs || []).filter((x) => x.kind === "video");
+  const eds = [...(ep.outputs || []), ...(ep.previews || []), ...(ep.cuts || [])].filter((x) => x.kind === "video");
   fillSelect("cmpRawSel", raws, (x) => x.name, (x) => x.rel);
-  fillSelect("cmpEdSel", eds, (x) => x.name, (x) => x.rel);
+  fillSelect("cmpEdSel", eds, (x) => `[${(x.bucket||'final').toUpperCase()}] ${x.name}`, (x) => x.rel);
   loadCompareVideos();
   openModal("modalCompare");
 }
@@ -737,17 +691,27 @@ function closeCompare() {
 /* Direct Folder Drag-and-Drop Upload */
 function folderDragOver(e) { e.preventDefault(); e.currentTarget.classList.add("drop-over", "over"); }
 function folderDragLeave(e) { e.currentTarget.classList.remove("drop-over", "over"); }
-async function folderDropUpload(e, cli, ep) {
+async function folderDropUpload(e, cli, ep, bucket = "raw") {
   e.preventDefault(); e.currentTarget.classList.remove("drop-over", "over");
   if (!LIVE) { toast("Start backend first"); return; }
   const files = e.dataTransfer?.files; if (!files?.length) return;
   let ok = 0;
-  toast(`Uploading ${files.length} file(s) to ${cli}/${ep}...`);
+  toast(`Uploading ${files.length} file(s) to ${ep}/${bucket}...`);
   for (const f of files) {
-    try { await uploadOne(f, cli, ep); ok++; }
+    try { await uploadOne(f, cli, ep, bucket); ok++; }
     catch (err) { toast(`${f.name}: ${err.message}`, 4500); }
   }
-  if (ok) { toast(`Added ${ok} file(s) to ${ep}/Raw Videos`); await loadMeta(); openClientEpisodes(cli, ep, "raw"); }
+  if (ok) { toast(`Added ${ok} file(s) to ${ep}/${bucket}`); await loadMeta(); openClientEpisodes(cli, ep, bucket); }
+}
+
+async function makeWatermarkPreview(rel, cli, ep) {
+  if (!LIVE) { toast("Backend offline"); return; }
+  try {
+    const d = await apiFetch("/api/watermark-preview", { method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ path: rel, client: cli, folder: ep, text: "DRAFT - APPROVAL COPY" }) });
+    toast(`Building watermark preview in background (${d.job_id})`);
+    refreshJobs();
+  } catch (e) { toast(e.message, 4500); }
 }
 
 /* Selection, Merge, Rename, Move & Recoverable Trash */
@@ -833,10 +797,10 @@ const fi = document.getElementById("fileInput");
 dz.addEventListener("drop", (e) => uploadFiles(e.dataTransfer.files));
 fi.addEventListener("change", (e) => uploadFiles(e.target.files));
 
-function uploadOne(file, cli, ep) {
+function uploadOne(file, cli, ep, bucket = "raw") {
   return new Promise((resolve, reject) => {
     const xhr = new XMLHttpRequest();
-    xhr.open("POST", `${API}/api/upload?client=${encodeURIComponent(cli)}&folder=${encodeURIComponent(ep)}&file=${encodeURIComponent(file.name)}`);
+    xhr.open("POST", `${API}/api/upload?client=${encodeURIComponent(cli)}&folder=${encodeURIComponent(ep)}&bucket=${encodeURIComponent(bucket)}&file=${encodeURIComponent(file.name)}`);
     xhr.upload.onprogress = (ev) => {
       if (ev.lengthComputable) {
         const pct = Math.round((ev.loaded / ev.total) * 100);
@@ -1142,6 +1106,7 @@ document.getElementById("quFileInput").addEventListener("change", async (e) => {
   if (!LIVE) { toast("Backend offline"); return; }
   const cli = val("quClient") || ACTIVE_CLIENT;
   const ep = val("quEpisode") || "episode_01";
+  const bucket = val("quBucket") || "raw";
   const wrap = document.getElementById("quProgWrap"); wrap.classList.remove("hide");
   let ok = 0;
   for (const f of e.target.files) {
@@ -1149,7 +1114,7 @@ document.getElementById("quFileInput").addEventListener("change", async (e) => {
     try {
       await new Promise((resolve, reject) => {
         const xhr = new XMLHttpRequest();
-        xhr.open("POST", `${API}/api/upload?client=${encodeURIComponent(cli)}&folder=${encodeURIComponent(ep)}&file=${encodeURIComponent(f.name)}`);
+        xhr.open("POST", `${API}/api/upload?client=${encodeURIComponent(cli)}&folder=${encodeURIComponent(ep)}&bucket=${encodeURIComponent(bucket)}&file=${encodeURIComponent(f.name)}`);
         xhr.upload.onprogress = (ev) => {
           if (ev.lengthComputable) {
             const pct = Math.round((ev.loaded / ev.total) * 100);
@@ -1165,7 +1130,7 @@ document.getElementById("quFileInput").addEventListener("change", async (e) => {
     } catch (err) { toast(`${f.name}: ${err.message}`, 4500); }
   }
   wrap.classList.add("hide"); e.target.value = "";
-  if (ok) { closeModal("modalQuickUpload"); ACTIVE_CLIENT = cli; ACTIVE_PROJECT = ep; toast(`Uploaded ${ok} file(s) to ${cli}/${ep}`); await loadMeta(); openClientEpisodes(cli, ep, "raw"); }
+  if (ok) { closeModal("modalQuickUpload"); ACTIVE_CLIENT = cli; ACTIVE_PROJECT = ep; toast(`Uploaded ${ok} file(s) to ${ep}/${bucket}`); await loadMeta(); openClientEpisodes(cli, ep, bucket); }
 });
 
 document.addEventListener("keydown", (e) => {

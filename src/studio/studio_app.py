@@ -35,8 +35,26 @@ from media_stream import resolve_safe_media, serve_media  # noqa: E402
 from pipeline_runner import run_master_pipeline  # noqa: E402
 import ai_router  # noqa: E402
 
-STUDIO_VERSION = "5.7.0"
+STUDIO_VERSION = "5.8.0"
+INSTALL_STAMP = CLIENTS_DIR / ".ovs_installed.ok"
 _NO_WIN = 0x08000000 if os.name == "nt" else 0
+
+
+def _bucket_dir(proj: Any, bucket: str) -> Path:
+    b = (bucket or "raw").lower()
+    if b in ("cuts", "cut", "merged"):
+        return proj.merged_dir / proj.project
+    if b in ("preview", "previews", "watermark"):
+        return proj.previews_dir / proj.project
+    if b in ("final", "edited", "deliveries"):
+        return proj.deliveries_dir
+    if b == "ads":
+        return proj.deliveries_dir / "ads"
+    if b == "thumbs":
+        return proj.deliveries_dir / "thumbnails"
+    if b == "client":
+        return proj.client_dir
+    return proj.raw_dir
 
 LUTS_DIR = ROOT / "assets" / "luts"
 BLUEPRINTS_DIR = PRESETS_DIR / "ad_blueprints"
@@ -268,14 +286,15 @@ def list_meta() -> dict[str, Any]:
             if logos:
                 brand["logo_rel"] = logos[0].relative_to(ROOT).as_posix()
 
-        # Union episode names from BOTH 01_raw_uploads/ and 03_final_deliveries/
+        # Union episode names from raw, cuts, previews & final exports
         up_root = cdir / "01_raw_uploads"
+        cuts_root = cdir / "02_auto_workspace" / "merged_rough_cuts"
+        prev_root = cdir / "02_auto_workspace" / "previews"
         deliv_root = cdir / "03_final_deliveries"
         ep_names: set[str] = set()
-        if up_root.exists():
-            ep_names |= {d.name for d in up_root.iterdir() if d.is_dir()}
-        if deliv_root.exists():
-            ep_names |= {d.name for d in deliv_root.iterdir() if d.is_dir()}
+        for rdir in (up_root, deliv_root):
+            if rdir.exists():
+                ep_names |= {d.name for d in rdir.iterdir() if d.is_dir() and not d.name.startswith(".")}
 
         projs: list[dict[str, Any]] = []
         raw_total = edited_total = 0
@@ -283,10 +302,32 @@ def list_meta() -> dict[str, Any]:
 
         for ep in sorted(ep_names):
             raw_dir = up_root / ep
+            cuts_dir = cuts_root / ep
+            prev_dir = prev_root / ep
             deliv_dir = deliv_root / ep
             qa_dir = cdir / "02_auto_workspace" / "analysis_and_scripts" / ep
 
             raw_files = [_file_entry(f, "raw") for f in sorted(raw_dir.iterdir()) if f.is_file() and f.suffix.lower() in ALLOWED_EXTS] if raw_dir.exists() else []
+            cut_files: list[dict[str, Any]] = []
+            if cuts_dir.exists():
+                for f in sorted(cuts_dir.iterdir()):
+                    if f.is_file() and f.suffix.lower() in ALLOWED_EXTS:
+                        cut_files.append(_file_entry(f, "cuts"))
+            if cuts_root.exists():
+                for f in sorted(cuts_root.iterdir()):
+                    if f.is_file() and f.suffix.lower() in VIDEO_EXTS and f.stem.lower().startswith(ep.lower()):
+                        cut_files.append(_file_entry(f, "cuts"))
+
+            preview_files: list[dict[str, Any]] = []
+            if prev_dir.exists():
+                for f in sorted(prev_dir.iterdir()):
+                    if f.is_file() and f.suffix.lower() in VIDEO_EXTS:
+                        preview_files.append(_file_entry(f, "preview"))
+            if prev_root.exists():
+                for f in sorted(prev_root.iterdir()):
+                    if f.is_file() and f.suffix.lower() in VIDEO_EXTS and f.stem.lower().startswith(ep.lower()):
+                        preview_files.append(_file_entry(f, "preview"))
+
             edited_files: list[dict[str, Any]] = []
             thumbs: list[dict[str, Any]] = []
             if deliv_dir.exists():
@@ -294,7 +335,7 @@ def list_meta() -> dict[str, Any]:
                     if not f.is_file():
                         continue
                     ext = f.suffix.lower()
-                    entry = _file_entry(f, "edited")
+                    entry = _file_entry(f, "final")
                     entry["name"] = f.relative_to(deliv_dir).as_posix()
                     if ext in VIDEO_EXTS or ext in {".zip", ".md", ".txt"}:
                         edited_files.append(entry)
@@ -306,14 +347,15 @@ def list_meta() -> dict[str, Any]:
                 for f in sorted(qa_dir.rglob("*.png")):
                     proofs.append({"name": f.name, "rel": f.relative_to(ROOT).as_posix()})
 
-            # Pick best episode poster (edited thumbnail -> edited video -> raw video -> raw image)
+            # Pick best episode poster (final export -> preview -> cut -> raw video -> raw image)
             ep_poster = ""
             for cand_list, filt in (
-                (thumbs, lambda x: "THUMBNAIL_16x9" in x["name"] or "THUMB_01" in x["name"]),
-                (thumbs, lambda x: "THUMB" in x["name"].upper()),
                 (edited_files, lambda x: x["kind"] == "video"),
+                (preview_files, lambda x: x["kind"] == "video"),
+                (cut_files, lambda x: x["kind"] == "video"),
                 (raw_files, lambda x: x["kind"] == "video"),
                 (raw_files, lambda x: x["kind"] == "image"),
+                (thumbs, lambda x: True),
             ):
                 hit = next((x for x in cand_list if filt(x)), None)
                 if hit:
@@ -323,20 +365,25 @@ def list_meta() -> dict[str, Any]:
                 cover_rel = ep_poster
 
             raw_v_cnt = sum(1 for x in raw_files if x["kind"] == "video")
-            ad_v_cnt = sum(1 for x in edited_files if x["kind"] == "video" and "/ads/" in x["rel"].lower())
-            ed_v_cnt = sum(1 for x in edited_files if x["kind"] == "video" and "/ads/" not in x["rel"].lower())
+            cut_v_cnt = sum(1 for x in cut_files if x["kind"] == "video")
+            prev_v_cnt = sum(1 for x in preview_files if x["kind"] == "video")
+            ed_v_cnt = sum(1 for x in edited_files if x["kind"] == "video")
             raw_total += raw_v_cnt
-            edited_total += ed_v_cnt + ad_v_cnt
+            edited_total += ed_v_cnt
 
             projs.append({
                 "name": ep,
                 "client": c,
                 "poster_rel": ep_poster,
                 "raw_videos": raw_v_cnt,
+                "cut_videos": cut_v_cnt,
+                "preview_videos": prev_v_cnt,
                 "edited_videos": ed_v_cnt,
-                "ad_videos": ad_v_cnt,
+                "ad_videos": sum(1 for x in edited_files if x["kind"] == "video" and "/ads/" in x["rel"].lower()),
                 "thumb_count": len(thumbs),
                 "files": raw_files,
+                "cuts": cut_files,
+                "previews": preview_files,
                 "outputs": edited_files,
                 "thumbs": thumbs,
                 "proofs": proofs,
@@ -531,6 +578,7 @@ class StudioHandler(BaseHTTPRequestHandler):
         qs = urllib.parse.parse_qs(parsed.query)
         client = safe_slug((qs.get("client") or ["default_client"])[0])
         folder = safe_slug((qs.get("folder") or ["episode_01"])[0], "episode_01")
+        bucket = str((qs.get("bucket") or ["raw"])[0]).lower()
         fname = safe_filename((qs.get("file") or ["upload.bin"])[0])
         ext = Path(fname).suffix.lower()
         if ext not in ALLOWED_EXTS:
@@ -550,8 +598,10 @@ class StudioHandler(BaseHTTPRequestHandler):
             return
 
         proj = resolve_project(folder, client=client, must_exist=False).ensure()
-        dest = (proj.raw_dir / fname).resolve()
-        if proj.raw_dir.resolve() not in dest.parents:
+        dest_dir = _bucket_dir(proj, bucket)
+        dest_dir.mkdir(parents=True, exist_ok=True)
+        dest = (dest_dir / fname).resolve()
+        if dest_dir.resolve() not in dest.parents:
             self._send_json({"error": "Invalid path."}, 400)
             return
         part = dest.with_suffix(dest.suffix + ".part")
@@ -701,14 +751,7 @@ class StudioHandler(BaseHTTPRequestHandler):
             d_ep = safe_slug(str(data.get("dest_episode") or folder), "episode_01")
             d_bucket = str(data.get("dest_bucket") or "raw").lower()
             d_proj = resolve_project(d_ep, client=d_cli, must_exist=False).ensure()
-            if d_bucket == "edited":
-                dest_dir = d_proj.deliveries_dir
-            elif d_bucket == "ads":
-                dest_dir = d_proj.deliveries_dir / "ads"
-            elif d_bucket == "thumbs":
-                dest_dir = d_proj.deliveries_dir / "thumbnails"
-            else:
-                dest_dir = d_proj.raw_dir
+            dest_dir = _bucket_dir(d_proj, d_bucket)
             dest_dir.mkdir(parents=True, exist_ok=True)
             dest = (dest_dir / target.name).resolve()
             if dest_dir.resolve() not in dest.parents:
@@ -773,47 +816,66 @@ class StudioHandler(BaseHTTPRequestHandler):
                 self._send_json({"error": f"Job already running/queued for '{jkey}'."}, 409)
                 return
             proj = resolve_project(folder, client=client, must_exist=False).ensure()
-            list_file = proj.merged_dir / f"{proj.project}_concat.txt"
-            out_ws = proj.merged_dir / f"{proj.project}_merged.mp4"
-            out_deliv = proj.deliveries_dir / f"{proj.project}_MERGED.mp4"
+            cuts_dir = proj.merged_dir / proj.project
+            cuts_dir.mkdir(parents=True, exist_ok=True)
+            list_file = cuts_dir / f"{proj.project}_concat.txt"
+            out_cut = cuts_dir / f"{proj.project}_CUT_{time.strftime('%H%M%S')}.mp4"
             lines = [f"file '{str(c.resolve()).replace(chr(39), chr(39)+chr(92)+chr(39)+chr(39))}'" for c in resolved_clips]
             list_file.write_text("\n".join(lines), encoding="utf-8")
 
             def _run_merge(jid_: str) -> None:
-                # Fast stream-copy first (zero quality loss), fallback to high-clarity re-encode if codecs differ
                 ok, tail = JM.run_cmd(jid_, [
                     "ffmpeg", "-y", "-hide_banner", "-f", "concat", "-safe", "0", "-i", str(list_file),
-                    "-c", "copy", "-movflags", "+faststart", str(out_ws),
-                ], stage=f"Merging {len(resolved_clips)} clips (lossless)")
+                    "-c", "copy", "-movflags", "+faststart", str(out_cut),
+                ], stage=f"Merging {len(resolved_clips)} clips into Cuts (lossless)")
                 if not ok:
                     ok, tail = JM.run_cmd(jid_, [
                         "ffmpeg", "-y", "-hide_banner", "-f", "concat", "-safe", "0", "-i", str(list_file),
                         "-c:v", "libx264", "-preset", "medium", "-crf", "17", "-pix_fmt", "yuv420p",
-                        "-c:a", "aac", "-b:a", "256k", "-movflags", "+faststart", str(out_ws),
-                    ], stage="Merging clips (high-clarity fallback)")
-                if ok and out_ws.exists():
-                    shutil.copy2(str(out_ws), str(out_deliv))
+                        "-c:a", "aac", "-b:a", "256k", "-movflags", "+faststart", str(out_cut),
+                    ], stage="Merging clips into Cuts (high-clarity fallback)")
                 JM.update(jid_, status="done" if ok else "error",
-                          stage="Merged into Edited Videos!" if ok else "Merge failed",
-                          progress=100 if ok else 0, result={"tail": tail})
+                          stage="Saved to Cuts folder!" if ok else "Merge failed",
+                          progress=100 if ok else 0, result={"tail": tail, "out": out_cut.name})
 
-            jid = JM.enqueue(jkey, f"Merge {len(resolved_clips)} clips ({folder})", client, folder, _run_merge)
+            jid = JM.enqueue(jkey, f"Merge {len(resolved_clips)} clips -> Cuts ({folder})", client, folder, _run_merge)
             self._send_json({"ok": True, "job_id": jid})
+            return
+
+        if parsed.path == "/api/watermark-preview":
+            rel = str(data.get("path") or "")
+            wm_text = str(data.get("text") or "DRAFT - APPROVAL COPY").strip() or "DRAFT - APPROVAL COPY"
+            if not rel:
+                self._send_json({"error": "Select a video first."}, 400)
+                return
+            target = resolve_safe_media(rel, CLIENT_ONLY_ROOTS)
+            if target is None or target.suffix.lower() not in VIDEO_EXTS:
+                self._send_json({"error": "Invalid video file."}, 403)
+                return
+            if JM.has_active(jkey):
+                self._send_json({"error": f"Job already running/queued for '{jkey}'."}, 409)
+                return
+            proj = resolve_project(folder, client=client, must_exist=False).ensure()
+            prev_dir = proj.previews_dir / proj.project
+            prev_dir.mkdir(parents=True, exist_ok=True)
+            safe_stem = re.sub(r"[^a-zA-Z0-9_\-]", "_", target.stem)[:48]
+            out_wm = prev_dir / f"{safe_stem}_PREVIEW_WM.mp4"
+            cmd = [py, str(SRC / "agency" / "review_draft.py"), "--input", str(target), "--out", str(out_wm), "--text", wm_text]
+
+            def _run_wm(jid_: str) -> None:
+                ok, tail = JM.run_cmd(jid_, cmd, stage="Creating watermarked approval preview")
+                JM.update(jid_, status="done" if ok else "error",
+                          stage="Saved to Preview (Watermark)!" if ok else "Preview failed",
+                          progress=100 if ok else 0, result={"tail": tail, "out": out_wm.name})
+
+            jid = JM.enqueue(jkey, f"Watermark Preview ({folder})", client, folder, _run_wm)
+            self._send_json({"ok": True, "job_id": jid, "out": out_wm.name})
             return
 
         if parsed.path == "/api/open-folder":
             proj = resolve_project(folder, client=client, must_exist=False)
             which = str(data.get("which") or "raw").lower()
-            if which in ("deliveries", "edited"):
-                target = proj.deliveries_dir
-            elif which == "ads":
-                target = proj.deliveries_dir / "ads"
-            elif which == "thumbs":
-                target = proj.deliveries_dir / "thumbnails"
-            elif which == "client":
-                target = proj.client_dir
-            else:
-                target = proj.raw_dir
+            target = _bucket_dir(proj, which)
             target.mkdir(parents=True, exist_ok=True)
             if os.name == "nt":
                 os.startfile(str(target))  # type: ignore[attr-defined]
@@ -1047,7 +1109,9 @@ class StudioHandler(BaseHTTPRequestHandler):
 
 
 def _auto_install_missing_on_boot() -> None:
-    """Automatically queue installation of any missing module packages once on server boot."""
+    """Automatically queue installation ONLY if install stamp is missing (runs silently)."""
+    if INSTALL_STAMP.exists():
+        return
     deps = _probe_deps()
     req_for = {
         "faster_whisper": "requirements-transcribe.txt",
@@ -1056,6 +1120,8 @@ def _auto_install_missing_on_boot() -> None:
     }
     missing = [req for mod, req in req_for.items() if not deps.get(mod) and (ROOT / req).exists()]
     if not missing:
+        INSTALL_STAMP.parent.mkdir(parents=True, exist_ok=True)
+        INSTALL_STAMP.write_text(f"installed=v{STUDIO_VERSION}\n", encoding="utf-8")
         return
     ikey = "system/auto_install_all"
     if JM.has_active(ikey):

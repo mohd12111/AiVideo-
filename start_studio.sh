@@ -2,29 +2,27 @@
 set -e
 cd "$(dirname "${BASH_SOURCE[0]}")"
 URL="http://127.0.0.1:8765"
+STAMP="clients/.ovs_installed.ok"
 
 PY="python3"
 [[ -x ".venv/bin/python" ]] && PY=".venv/bin/python"
 
-# Auto-install ALL required tools & modules ONCE if any are missing
-NEED_CORE=0
-command -v ffmpeg >/dev/null 2>&1 || NEED_CORE=1
-"$PY" -c "import cv2, numpy, PIL, scipy" >/dev/null 2>&1 || NEED_CORE=1
-if [[ "$NEED_CORE" -eq 1 ]]; then
-  echo "=== First-time setup: installing ALL required free tools & modules ==="
-  bash "./install/install.sh" --with-transcribe --with-cutout --with-audio
-  [[ -x ".venv/bin/python" ]] && PY=".venv/bin/python"
-else
-  "$PY" -c "import faster_whisper, rembg, librosa" >/dev/null 2>&1 || \
-    "$PY" -m pip install -r requirements-transcribe.txt -r requirements-cutout.txt -r requirements-audio.txt
+# Once installed (stamp exists), NEVER check or reinstall again - open instantly!
+if [[ ! -f "$STAMP" ]]; then
+  if ! command -v ffmpeg >/dev/null 2>&1 || ! "$PY" -c "import cv2, numpy, PIL, scipy" >/dev/null 2>&1; then
+    bash "./install/install.sh" --with-transcribe --with-cutout --with-audio
+    [[ -x ".venv/bin/python" ]] && PY=".venv/bin/python"
+  fi
+  mkdir -p clients
+  echo "ok" > "$STAMP"
 fi
 
-# Auto-start server if not already listening & wait until /api/meta responds
+# Start backend silently if not already listening & wait until /api/meta responds
 if ! curl -fsS --max-time 1 "$URL/api/meta" >/dev/null 2>&1; then
-  nohup "$PY" ovs.py studio >/tmp/ovs_studio.log 2>&1 &
+  nohup "$PY" ovs.py studio --no-auto-install >/tmp/ovs_studio.log 2>&1 &
   for _ in $(seq 1 30); do
     curl -fsS --max-time 1 "$URL/api/meta" >/dev/null 2>&1 && break
-    sleep 0.5
+    sleep 0.35
   done
 fi
 
