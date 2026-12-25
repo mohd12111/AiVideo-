@@ -148,6 +148,23 @@ def run_film_job(client: str, folder: str, opts: dict[str, Any]) -> None:
                 ])
                 if ok_restore and restored_out.exists():
                     stage_video = restored_out
+            if opts.get("auto_repair_audio"):
+                repaired_out = proj.previews_dir / f"{proj.project}_audio_repaired.mp4"
+                ok_rep = _run_subprocess(jkey, [
+                    py, str(SRC / "audio" / "audio_repair.py"),
+                    "--input", str(stage_video), "--out", str(repaired_out),
+                    "--repair-preset", "all_auto",
+                ])
+                if ok_rep and repaired_out.exists():
+                    stage_video = repaired_out
+            if opts.get("fix_exposure"):
+                exp_out = proj.previews_dir / f"{proj.project}_exposed.mp4"
+                ok_exp = _run_subprocess(jkey, [
+                    py, str(SRC / "media" / "local_polish.py"),
+                    str(stage_video), str(exp_out), "--fix-exposure", "--clarity", "0.0",
+                ])
+                if ok_exp and exp_out.exists():
+                    stage_video = exp_out
             if opts.get("film_look"):
                 cinema_out = proj.previews_dir / f"{proj.project}_cinema_master.mp4"
                 lut = ROOT / "assets" / "luts" / opts.get("lut", "neutral_film_balance.cube")
@@ -327,6 +344,25 @@ class StudioHandler(BaseHTTPRequestHandler):
 
         client = safe_slug(data.get("client", "default_client"))
         folder = safe_slug(data.get("folder", "project_01"), "project_01")
+
+        if parsed.path == "/api/direct":
+            sys.path.insert(0, str(SRC / "core"))
+            from director import direct_prompt
+            plan = direct_prompt(str(data.get("prompt", "")))
+            self._send_json({"ok": True, "plan": plan})
+            return
+
+        if parsed.path == "/api/cine-score":
+            proj = resolve_project(folder, client=client, must_exist=False)
+            vids = sorted(p for p in proj.raw_dir.iterdir() if p.is_file() and p.suffix.lower() in {".mp4", ".mov", ".mkv", ".avi", ".webm", ".m4v"}) if proj.raw_dir.exists() else []
+            if not vids:
+                self._send_json({"ok": False, "error": f"No video clips found in {proj.raw_dir}"}, 404)
+                return
+            sys.path.insert(0, str(SRC / "core"))
+            from cinematography_qa import analyze_cinematography
+            res = analyze_cinematography(vids[0], proj.analysis_dir / "cine_qa")
+            self._send_json({"ok": True, "cine": res})
+            return
 
         if parsed.path == "/api/understand":
             proj = resolve_project(folder, client=client, must_exist=False)

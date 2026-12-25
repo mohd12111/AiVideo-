@@ -1,4 +1,4 @@
-# Agent Guide — Open Video Studio v3.4.0
+# Agent Guide — Open Video Studio v4.0.0
 
 Instructions for AI coding agents (**Antigravity**, **Cursor**, **Claude Code**, **VS Code Copilot**) working inside this repository.
 
@@ -8,10 +8,10 @@ Instructions for AI coding agents (**Antigravity**, **Cursor**, **Claude Code**,
 3. **Zero fabricated ad claims:** Ad copy, ratings, prices, and trust facts come strictly from the user's `ad_brief.json` (`ad_builder.py` fails on missing required fields unless `--allow-placeholders` is explicitly passed).
 4. **Canonical `clients/` layout:** Resolve every project path through `src/core/paths.py` (`clients/<client>/{01_raw_uploads,assets,02_auto_workspace,03_final_deliveries}`). Never create legacy root `01_raw_uploads/`..`07_final_exports/` folders.
 5. **Clarity & 4K first:** Preserve native/4K resolution & source FPS, default grain to `0`, avoid silent upscaling of sub-1080p footage, and verify output sharpness with `trace-quality` / `qa --ref`.
-6. **Always use `python ovs.py <command>`** (`44` commands across CMD, PowerShell, VS Code, Antigravity, macOS & Linux):
-   - **Core & Brain:** `doctor`, `download`, `edit`, `understand`, `script-plan`, `qa`, `audit-source`, `trace-quality`, `vmaf`, `studio`, `test`, `hygiene`
-   - **Media & Motion:** `merge`, `export-master`, `actor-restore`, `color-match`, `film-look`, `scopes`, `speed-ramp`, `animate`, `transition`, `polish`, `cutout`, `edl`, `proxy`
-   - **Audio & Graphics:** `transcribe`, `beats`, `mix`, `cinema-mix`, `captions`, `element`, `preview-styles`, `face-safe`, `parallax`
+6. **Always use `python ovs.py <command>`** (`51` commands across CMD, PowerShell, VS Code, Antigravity, macOS & Linux):
+   - **Core, Brain & Crew:** `doctor`, `download`, `edit`, `understand`, `script-plan`, `story-edit`, `direct`, `cine-score`, `learn`, `qa`, `audit-source`, `trace-quality`, `vmaf`, `studio`, `test`, `hygiene`
+   - **Media & Motion:** `merge`, `export-master`, `actor-restore`, `color-match`, `film-look`, `scopes`, `speed-ramp`, `animate`, `camera-op`, `transition`, `polish`, `cutout`, `edl`, `proxy`
+   - **Audio & Graphics:** `transcribe`, `beats`, `mix`, `cinema-mix`, `audio-repair`, `trim-silence`, `captions`, `element`, `preview-styles`, `face-safe`, `parallax`
    - **Ads & Agency:** `ad-analyze`, `ad-make`, `client`, `draft-review`, `safezone`, `thumbnail`, `revisions`, `license-manifest`, `project-sheet`, `deliver`
 7. **Never commit private media:** `clients/`, `tools/`, `deliveries/`, `invoices/`, `assets/{models,hdri,audio}/`, binaries (`.mp4/.wav/.mp3/.hdr/.onnx/.rnnn`), and `.env` are gitignored and enforced by Git-backed `tests/check_repo_hygiene.py`.
 

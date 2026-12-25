@@ -94,6 +94,41 @@ def _save_compare_png(src: Path, dst: Path, out_png: Path, start_sec: float = 0.
     print(f"Compare PNG saved: {out_png}")
 
 
+def _auto_exposure_filter(src: Path) -> tuple[str, str]:
+    """Auto-detect dark/underexposed, overbright, or flat footage and apply restrained gentle correction ONLY when needed."""
+    try:
+        import cv2
+        import numpy as np
+        cap = cv2.VideoCapture(str(src))
+        if not cap.isOpened():
+            return "", "skipped"
+        total = max(1, int(cap.get(cv2.CAP_PROP_FRAME_COUNT)))
+        lumas, stds = [], []
+        for frac in (0.2, 0.5, 0.8):
+            cap.set(cv2.CAP_PROP_POS_FRAMES, min(total - 1, int(total * frac)))
+            ok, f = cap.read()
+            if ok and f is not None:
+                g = cv2.cvtColor(f, cv2.COLOR_BGR2GRAY)
+                lumas.append(float(g.mean()))
+                stds.append(float(g.std()))
+        cap.release()
+        if not lumas:
+            return "", "skipped"
+        m = float(np.mean(lumas))
+        s = float(np.mean(stds))
+        if m < 78:
+            # Gentle shadow lift + mild contrast
+            gamma = min(1.38, 1.0 + (95.0 - m) / 140.0)
+            return f"eq=gamma={gamma:.2f}:contrast=1.05:saturation=1.03", f"shadow_lift(luma={m:.0f},gamma={gamma:.2f})"
+        if m > 188:
+            return "eq=brightness=-0.06:contrast=1.04:gamma=0.92", f"highlight_tame(luma={m:.0f})"
+        if s < 34:
+            return "eq=contrast=1.08:saturation=1.04", f"flat_contrast_lift(std={s:.0f})"
+        return "", f"balanced(luma={m:.0f},std={s:.0f})"
+    except Exception:
+        return "", "skipped"
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description="Zero-token human-grade FFmpeg finishing pass.")
     parser.add_argument("input", help="Input video file")
@@ -101,6 +136,7 @@ def main() -> int:
     parser.add_argument("--ass", help="Optional .ass subtitle file for frameless burn-in")
     parser.add_argument("--lut", help="Optional custom .cube LUT (defaults to assets/luts/neutral_film_balance.cube)")
     parser.add_argument("--stabilize", action="store_true", help="Run two-pass vid.stab stabilization")
+    parser.add_argument("--fix-exposure", action="store_true", help="Auto-detect dark/flat/overbright footage and lift gently")
     parser.add_argument("--no-rnnoise", action="store_true", help="Use mild afftdn instead of RNNoise")
     parser.add_argument("--clarity", type=float, default=0.14, help="Gentle CAS clarity strength 0.0..0.6 (default: 0.14)")
     parser.add_argument("--grain", type=int, default=0, help="Optional subtle film grain 0..6 (default: 0 for crisp output)")
@@ -134,6 +170,11 @@ def main() -> int:
         )
         vf_parts.append(f"vidstabtransform=input='{esc_filter_path(trf_path)}':smoothing=14:optzoom=1")
 
+    if args.fix_exposure:
+        exp_flt, exp_note = _auto_exposure_filter(src)
+        print(f"Auto-exposure check: {exp_note}")
+        if exp_flt:
+            vf_parts.append(exp_flt)
     if lut_path.exists():
         vf_parts.append(f"lut3d=file='{esc_filter_path(lut_path)}':interp=tetrahedral")
     if clarity > 0.0:

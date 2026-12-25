@@ -60,6 +60,13 @@
     </div>
 
     <div id="filmPanel" class="card">
+      <div style="margin-bottom:14px;">
+        <label>Director Prompt (optional — auto-sets look, captions, pacing &amp; mix)</label>
+        <div style="display:flex;gap:10px;">
+          <input id="directorPrompt" placeholder="e.g. Make this look like a Netflix documentary" />
+          <button class="btn secondary" onclick="runDirector()" style="white-space:nowrap;">Apply Director</button>
+        </div>
+      </div>
       <div class="grid">
         <div><label>Industry Preset</label><select id="preset"></select></div>
         <div><label>Aspect Ratio</label><select id="aspect"><option value="auto" selected>Auto (Native / 4K)</option><option value="9:16">9:16</option><option value="16:9">16:9</option><option value="1:1">1:1</option></select></div>
@@ -78,8 +85,11 @@
       <label style="margin-top:12px;"><input id="autoPlan" type="checkbox" checked style="width:auto;margin-right:8px;" /> Auto-Understand Video &amp; Content Type First (free built-in brain)</label>
       <label style="margin-top:8px;"><input id="filmLook" type="checkbox" style="width:auto;margin-right:8px;" /> Apply Optional 35mm Film Look (LUT + Halation)</label>
       <label style="margin-top:8px;"><input id="actorRestore" type="checkbox" style="width:auto;margin-right:8px;" /> Restore Soft Actor (Face-Masked, Zoom-Safe CPU Enhancer)</label>
+      <label style="margin-top:8px;"><input id="autoRepairAudio" type="checkbox" checked style="width:auto;margin-right:8px;" /> Auto-Repair Audio (auto-detects noise, hum &amp; mouth clicks)</label>
+      <label style="margin-top:8px;"><input id="fixExposure" type="checkbox" checked style="width:auto;margin-right:8px;" /> Auto-Fix Exposure / Lighting (lifts dark or flat shots only)</label>
       <div class="btn-row">
-        <button class="btn secondary" onclick="runUnderstand()">Auto-Understand Video</button>
+        <button class="btn secondary" onclick="runUnderstand()">Auto-Understand</button>
+        <button class="btn secondary" onclick="runCineScore()">Cine Score (0–100)</button>
         <button class="btn" onclick="runFilm()">Run 4K Cinema Pipeline</button>
       </div>
     </div>
@@ -175,6 +185,34 @@
       document.getElementById('logs').textContent = '[COPY PREVIEW]\n' + JSON.stringify(d.copy, null, 2);
       showBanner(d.copy.used_placeholders ? 'Preview contains DRAFT PLACEHOLDERS — do not publish.' : 'Copy verified — zero fabricated claims.', d.copy.used_placeholders);
     }
+    async function runDirector() {
+      showBanner('');
+      const prompt = document.getElementById('directorPrompt').value.trim();
+      if (!prompt) { showBanner('Type a short creative style first.'); return; }
+      const r = await fetch('/api/direct', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({ prompt }) });
+      const d = await r.json().catch(() => ({}));
+      if (!r.ok) { showBanner(d.error || 'Director failed'); return; }
+      const p = d.plan || {};
+      if (p.titles_captions?.caption_style) captionStyle.value = p.titles_captions.caption_style;
+      if (p.music?.duck_preset) duckPreset.value = p.music.duck_preset;
+      if (p.music?.music_gap_db) musicGapDb.value = p.music.music_gap_db;
+      if (p.color_grading?.clarity != null) clarity.value = p.color_grading.clarity;
+      if (p.color_grading?.lut) lut.value = p.color_grading.lut;
+      document.getElementById('logs').textContent = '[DIRECTOR PLAN]\n' + JSON.stringify(p, null, 2);
+      showBanner(`Applied: ${p.label} (${p.confidence_pct}%)`, false);
+    }
+    async function runCineScore() {
+      showBanner('');
+      const cli = client.value.trim() || 'default_client';
+      const f = folder.value.trim() || 'project_01';
+      document.getElementById('logs').textContent = '[ANALYZING] Scoring cinematography (0-100)...';
+      const r = await fetch('/api/cine-score', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({ client: cli, folder: f }) });
+      const d = await r.json().catch(() => ({}));
+      if (!r.ok) { showBanner(d.error || `Error ${r.status}`); return; }
+      const c = d.cine || {};
+      document.getElementById('logs').textContent = `[CINEMATOGRAPHY SCORE: ${c.score_100}/100]\n` + JSON.stringify(c, null, 2);
+      showBanner(`Cine Score: ${c.score_100} / 100`, false);
+    }
     async function runUnderstand() {
       showBanner('');
       const cli = client.value.trim() || 'default_client';
@@ -198,6 +236,7 @@
         client: cli, folder: f, preset: preset.value, aspect: aspect.value, lut: lut.value,
         clarity: +clarity.value, halation: +halation.value, film_look: filmLook.checked,
         actor_restore: actorRestore.checked, auto_plan: autoPlan.checked,
+        auto_repair_audio: autoRepairAudio.checked, fix_exposure: fixExposure.checked,
         caption_style: captionStyle.value, voice_preset: voicePreset.value,
         duck_preset: duckPreset.value, music_gap_db: +musicGapDb.value, voice_gain_db: +voiceGainDb.value,
         resolution: resolution.value, fps: +fps.value, quality_profile: qprof.value

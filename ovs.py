@@ -26,6 +26,13 @@ Film & Movie Pipeline:
   python ovs.py script-plan <project> [--client <slug>] [--script script.txt]
   python ovs.py element --type chapter_pill --title "INTRO" --out el.html
   python ovs.py animate --input in.mp4 --out moved.mp4 --fx slow_push
+  python ovs.py story-edit <project> [--client <slug>] [--style auto]
+  python ovs.py direct "Make this look like a Netflix documentary."
+  python ovs.py camera-op --input in.mp4 --out out.mp4 --mode auto
+  python ovs.py cine-score --video in.mp4 --out-dir cine_qa
+  python ovs.py audio-repair --input in.mp4 --out clean.mp4
+  python ovs.py trim-silence --input in.mp4 --out tight.mp4
+  python ovs.py learn record|show|updates ...
   python ovs.py preview-styles --video clip.mp4 --client <slug> --out STYLE_GALLERY.png
   python ovs.py qa --video final.mp4 --out-dir qa [--ref source.mp4]
 
@@ -65,6 +72,10 @@ COMMANDS: dict[str, Path] = {
     "trace-quality":    SRC / "core" / "quality_trace.py",
     "understand":       SRC / "core" / "content_intel.py",
     "script-plan":      SRC / "core" / "script_intel.py",
+    "story-edit":       SRC / "core" / "story_editor.py",
+    "direct":           SRC / "core" / "director.py",
+    "cine-score":       SRC / "core" / "cinematography_qa.py",
+    "learn":            SRC / "core" / "self_learn.py",
     "vmaf":             SRC / "core" / "quality_score.py",
     "studio":        SRC / "studio" / "studio_app.py",
     "test":          ROOT / "tests" / "smoke_test.py",
@@ -78,6 +89,7 @@ COMMANDS: dict[str, Path] = {
     "scopes":      SRC / "media" / "scopes_qc.py",
     "speed-ramp":  SRC / "media" / "speed_ramp.py",
     "animate":     SRC / "media" / "motion_fx.py",
+    "camera-op":   SRC / "media" / "camera_operator.py",
     "transition":  SRC / "media" / "cinema_transitions.py",
     "polish":      SRC / "media" / "local_polish.py",
     "cutout":      SRC / "media" / "local_cutout.py",
@@ -87,6 +99,8 @@ COMMANDS: dict[str, Path] = {
     "beats":       SRC / "audio" / "beat_sync.py",
     "mix":         SRC / "audio" / "sfx_mixer.py",
     "cinema-mix":  SRC / "audio" / "cinema_audio.py",
+    "audio-repair": SRC / "audio" / "audio_repair.py",
+    "trim-silence": SRC / "audio" / "trim_silence.py",
     # Graphics & Depth
     "captions":    SRC / "graphics" / "captions_builder.py",
     "element":     SRC / "graphics" / "element_builder.py",
