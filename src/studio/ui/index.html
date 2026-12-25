@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Open Video Studio v5.1 — Clients &amp; 4K Studio</title>
+  <title>Open Video Studio v5.5 — Clients &amp; 4K Studio</title>
   <link rel="stylesheet" href="styles.css" />
 </head>
 <body>
@@ -12,7 +12,7 @@
   <header class="topbar">
     <div class="brand">
       <div class="brand-mark"><svg class="ico" viewBox="0 0 24 24"><polygon points="6 4 20 12 6 20 6 4" fill="currentColor" stroke="none"/></svg></div>
-      Open Video Studio <span class="ver">v5.1</span>
+      Open Video Studio <span class="ver">v5.5</span>
     </div>
     <div class="ctx-bar" aria-label="Active client and episode">
       <select id="clientSelect" aria-label="Active client" onchange="onSelectClient(this.value)"></select>
@@ -131,7 +131,7 @@
             <p id="chStats">0 episodes · 0 raw · 0 edited</p>
           </div>
           <div class="btn-row">
-            <select id="chEpSelect" style="width:190px" onchange="onSelectProject(this.value);renderClientHub()" aria-label="Client episode"></select>
+            <select id="chEpSelect" style="width:190px" onchange="if(this.value) openEpisodeFolder(this.value); else backToEpisodes();" aria-label="Client episode"></select>
             <button class="btn sec sm" onclick="openFolder('client')">Open Folder</button>
             <button class="btn sec sm" onclick="openModal('modalNewEpisode')">+ New Episode</button>
             <button class="btn sm" onclick="openModal('modalQuickUpload')">+ Add Video</button>
@@ -146,15 +146,9 @@
           <button class="subtab" data-ct="deliver" onclick="setClientTab('deliver')">Thumbnails &amp; Deliver</button>
         </div>
 
-        <!-- Sub-Tab 1: Videos & Episodes -->
+        <!-- Sub-Tab 1: Videos & Episodes (Hierarchical Folder Browser: Client -> Episode -> Raw / Edited / Ads / Thumbnails) -->
         <div id="ct-videos">
-          <div class="chips" style="margin-bottom:14px">
-            <button class="chip active" data-cf="all" onclick="setClientMediaFilter('all', this)">All Videos &amp; Thumbs</button>
-            <button class="chip" data-cf="raw" onclick="setClientMediaFilter('raw', this)">Raw Uploads</button>
-            <button class="chip" data-cf="edited" onclick="setClientMediaFilter('edited', this)">Edited Masters</button>
-            <button class="chip" data-cf="ad" onclick="setClientMediaFilter('ad', this)">Ads</button>
-            <button class="chip" data-cf="thumb" onclick="setClientMediaFilter('thumb', this)">Thumbnails</button>
-          </div>
+          <div id="chBreadcrumb" class="crumbs"></div>
           <div id="chVideosBody"></div>
         </div>
 

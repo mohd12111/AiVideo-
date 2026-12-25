@@ -203,9 +203,10 @@ def list_meta() -> dict[str, Any]:
                 cover_rel = ep_poster
 
             raw_v_cnt = sum(1 for x in raw_files if x["kind"] == "video")
-            ed_v_cnt = sum(1 for x in edited_files if x["kind"] == "video")
+            ad_v_cnt = sum(1 for x in edited_files if x["kind"] == "video" and "/ads/" in x["rel"].lower())
+            ed_v_cnt = sum(1 for x in edited_files if x["kind"] == "video" and "/ads/" not in x["rel"].lower())
             raw_total += raw_v_cnt
-            edited_total += ed_v_cnt
+            edited_total += ed_v_cnt + ad_v_cnt
 
             projs.append({
                 "name": ep,
@@ -213,6 +214,7 @@ def list_meta() -> dict[str, Any]:
                 "poster_rel": ep_poster,
                 "raw_videos": raw_v_cnt,
                 "edited_videos": ed_v_cnt,
+                "ad_videos": ad_v_cnt,
                 "thumb_count": len(thumbs),
                 "files": raw_files,
                 "outputs": edited_files,
@@ -236,7 +238,7 @@ def list_meta() -> dict[str, Any]:
     luts = sorted(p.name for p in LUTS_DIR.glob("*.cube")) if LUTS_DIR.exists() else []
     music = sorted(f.relative_to(ROOT).as_posix() for f in (ROOT / "assets" / "audio" / "music").glob("*") if f.is_file()) if (ROOT / "assets" / "audio" / "music").exists() else []
     return {
-        "version": "5.1.0",
+        "version": "5.5.0",
         "clients": clients or ["default_client"],
         "client_cards": client_cards,
         "client_projects": projects_map,
@@ -483,8 +485,17 @@ class StudioHandler(BaseHTTPRequestHandler):
 
         if parsed.path == "/api/open-folder":
             proj = resolve_project(folder, client=client, must_exist=False)
-            which = data.get("which")
-            target = proj.deliveries_dir if which == "deliveries" else (proj.client_dir if which == "client" else proj.raw_dir)
+            which = str(data.get("which") or "raw").lower()
+            if which in ("deliveries", "edited"):
+                target = proj.deliveries_dir
+            elif which == "ads":
+                target = proj.deliveries_dir / "ads"
+            elif which == "thumbs":
+                target = proj.deliveries_dir / "thumbnails"
+            elif which == "client":
+                target = proj.client_dir
+            else:
+                target = proj.raw_dir
             target.mkdir(parents=True, exist_ok=True)
             if os.name == "nt":
                 os.startfile(str(target))  # type: ignore[attr-defined]
@@ -660,7 +671,7 @@ def main() -> None:
     if not no_auto:
         _auto_install_missing_on_boot()
     srv = ThreadingHTTPServer(("127.0.0.1", port), StudioHandler)
-    print(f"Open Video Studio v5.4.0 running at http://127.0.0.1:{port} (max upload: {MAX_UPLOAD_MB} MB)")
+    print(f"Open Video Studio v5.5.0 running at http://127.0.0.1:{port} (max upload: {MAX_UPLOAD_MB} MB)")
     try:
         srv.serve_forever()
     except KeyboardInterrupt:

@@ -8,8 +8,18 @@ let ACTIVE_PROJECT = "";
 let ACTIVE_CAT = "All";
 let EP_FILTER = "all";
 let CH_TAB = "videos";
-let CH_FILTER = "all";
+let CH_EP = "";
+let CH_FOLDER = "";
 let LAST_DONE = new Set();
+
+const FOLDER_SVG = '<svg class="ico" viewBox="0 0 24 24"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>';
+const FOLDER_SM = '<svg class="ico ico-sm" viewBox="0 0 24 24"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>';
+const FOLDER_META = {
+  raw:    { label: "Raw Videos",    badge: "RAW",    cls: "raw", openWhich: "raw",    sub: (ep) => `01_raw_uploads/${ep}/` },
+  edited: { label: "Edited Videos", badge: "EDITED", cls: "ed",  openWhich: "edited", sub: (ep) => `03_final_deliveries/${ep}/` },
+  ads:    { label: "Ads",           badge: "AD",     cls: "ad",  openWhich: "ads",    sub: (ep) => `03_final_deliveries/${ep}/ads/` },
+  thumbs: { label: "Thumbnails",    badge: "THUMB",  cls: "th",  openWhich: "thumbs", sub: (ep) => `03_final_deliveries/${ep}/thumbnails/` },
+};
 
 const val = (id) => (document.getElementById(id)?.value || "").trim();
 const esc = (s) => String(s || "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -135,13 +145,46 @@ function onSelectProject(ep) {
   renderInspectGrid();
   renderProofsAndThumbs();
 }
-function openClientEpisodes(slug) {
+function openClientEpisodes(slug, epName = "", folderKey = "") {
   onSelectClient(slug);
   document.getElementById("libClientFilter").value = slug;
   CH_TAB = "videos";
+  CH_EP = epName;
+  CH_FOLDER = epName ? folderKey : "";
+  if (epName) {
+    ACTIVE_PROJECT = epName;
+    const ps = document.getElementById("projectSelect");
+    if (ps) ps.value = epName;
+  }
   renderClientHub();
   document.querySelectorAll(".view").forEach((v) => v.classList.toggle("hide", v.id !== "view-client-hub"));
   document.querySelectorAll(".nav-item").forEach((b) => b.classList.toggle("active", b.dataset.view === "clients"));
+}
+function backToEpisodes() {
+  CH_EP = "";
+  CH_FOLDER = "";
+  CH_TAB = "videos";
+  renderClientHub();
+}
+function openEpisodeFolder(epName) {
+  onSelectProject(epName);
+  const ps = document.getElementById("projectSelect");
+  if (ps) ps.value = epName;
+  CH_EP = epName;
+  CH_FOLDER = "";
+  CH_TAB = "videos";
+  renderClientHub();
+}
+function openSubFolder(folderKey) {
+  if (!CH_EP) return;
+  CH_FOLDER = folderKey;
+  CH_TAB = "videos";
+  renderClientHub();
+}
+function backToEpisodeFolders() {
+  CH_FOLDER = "";
+  CH_TAB = "videos";
+  renderClientHub();
 }
 function openAddVideoModal(slug, ep) {
   if (!LIVE) { toast("Double-click Open Video Studio on Desktop to start backend first."); return; }
@@ -165,12 +208,31 @@ function setClientTab(tab) {
     document.getElementById(`ct-${t}`).classList.toggle("hide", t !== tab);
   });
 }
-function setClientMediaFilter(f, btn) {
-  CH_FILTER = f;
-  btn.parentElement.querySelectorAll(".chip").forEach((c) => c.classList.remove("active"));
-  btn.classList.add("active");
-  renderClientHub();
+function _epBuckets(ep) {
+  const raw = (ep.files || []).filter((f) => f.kind === "video" || f.kind === "image");
+  const edited = (ep.outputs || []).filter((f) => f.kind === "video" && !f.rel.toLowerCase().includes("/ads/"));
+  const ads = (ep.outputs || []).filter((f) => f.kind === "video" && f.rel.toLowerCase().includes("/ads/"));
+  const thumbs = (ep.thumbs || []);
+  return { raw, edited, ads, thumbs };
 }
+function _sumBytes(list) {
+  return (list || []).reduce((a, x) => a + (x.size || 0), 0);
+}
+function _folderPreviewHtml(posterRel, glyphCls, badgeTxt, badgeCls, countTxt) {
+  if (posterRel) {
+    return `<div class="folder-preview">
+      <img src="${thumbUrl(posterRel)}" loading="lazy" alt="${esc(badgeTxt)}" />
+      <span class="folder-badge ${badgeCls}">${FOLDER_SM} ${esc(badgeTxt)}</span>
+      <span class="folder-count-chip">${esc(countTxt)}</span>
+    </div>`;
+  }
+  return `<div class="folder-preview empty-prev">
+    <div class="folder-glyph ${glyphCls}">${FOLDER_SVG}</div>
+    <span class="folder-badge ${badgeCls}">${FOLDER_SM} ${esc(badgeTxt)}</span>
+    <span class="folder-count-chip">${esc(countTxt)}</span>
+  </div>`;
+}
+
 function renderClientHub() {
   const card = (META.client_cards || []).find((c) => c.slug === ACTIVE_CLIENT);
   if (!card) return;
@@ -180,49 +242,161 @@ function renderClientHub() {
   document.getElementById("chName").textContent = card.name;
   document.getElementById("chStats").textContent = `${card.episode_count} episode(s) · ${card.raw_video_count} raw · ${card.edited_video_count} edited`;
   const eps = (META.client_projects || {})[ACTIVE_CLIENT] || [];
-  fillSelect("chEpSelect", eps.map((e) => e.name), (x) => x, (x) => x, ACTIVE_PROJECT);
+  if (CH_EP && !eps.some((e) => e.name === CH_EP)) { CH_EP = ""; CH_FOLDER = ""; }
+  const epSelect = document.getElementById("chEpSelect");
+  if (epSelect) {
+    epSelect.innerHTML = `<option value="">All Episode Folders (${eps.length})</option>` + eps.map((e) => `<option value="${esc(e.name)}">${esc(e.name)}</option>`).join("");
+    epSelect.value = CH_EP || "";
+  }
   document.getElementById("chProdTarget").textContent = `${ACTIVE_CLIENT} / ${ACTIVE_PROJECT || "(create episode)"}`;
   document.getElementById("chAdTarget").textContent = `${ACTIVE_CLIENT} / ${ACTIVE_PROJECT || "(create episode)"}`;
   if (!val("chAdBiz")) document.getElementById("chAdBiz").value = card.name;
   if (!val("chThAccent")) document.getElementById("chThAccent").value = card.accent || "#2563eb";
 
-  // Videos & Episodes grid inside client hub
-  const vb = document.getElementById("chVideosBody");
-  let html = "";
-  for (const ep of eps) {
-    const cards = [];
-    if (CH_FILTER === "all" || CH_FILTER === "raw") {
-      for (const f of ep.files || []) if (f.kind === "video" || f.kind === "image") cards.push(_mediaCardHtml(f, "raw", "RAW", ACTIVE_CLIENT, ep.name));
-    }
-    if (CH_FILTER === "all" || CH_FILTER === "edited") {
-      for (const f of ep.outputs || []) if (f.kind === "video" && !f.rel.toLowerCase().includes("/ads/")) cards.push(_mediaCardHtml(f, "ed", "EDITED", ACTIVE_CLIENT, ep.name));
-    }
-    if (CH_FILTER === "all" || CH_FILTER === "ad") {
-      for (const f of ep.outputs || []) if (f.kind === "video" && f.rel.toLowerCase().includes("/ads/")) cards.push(_mediaCardHtml(f, "ad", "AD", ACTIVE_CLIENT, ep.name));
-    }
-    if (CH_FILTER === "all" || CH_FILTER === "thumb") {
-      for (const f of ep.thumbs || []) cards.push(_mediaCardHtml(f, "th", "THUMB", ACTIVE_CLIENT, ep.name));
-    }
-    html += `<div class="card">
-      <div class="card-title">
-        <span><strong>${esc(ep.name)}</strong> · ${ep.raw_videos} raw · ${ep.edited_videos} edited · ${ep.thumb_count} thumbs</span>
-        <div class="btn-row">
-          <button class="btn sec sm" onclick="openAddVideoModal('${esc(ACTIVE_CLIENT)}','${esc(ep.name)}')">+ Add Video</button>
-          <button class="btn sm" onclick="ACTIVE_PROJECT='${esc(ep.name)}';setClientTab('produce');renderClientHub()">Produce</button>
-        </div>
-      </div>
-      ${cards.length ? `<div class="media-grid">${cards.join("")}</div>` : `<div style="color:var(--subtle);font-size:12.5px">No files in this filter yet. Click <b>+ Add Video</b>.</div>`}
-    </div>`;
-  }
-  vb.innerHTML = html || `<div class="empty"><h3>No episodes yet for ${esc(card.name)}</h3><p style="margin-bottom:12px">Add your first episode or upload a video straight away.</p><button class="btn" onclick="openAddVideoModal('${esc(ACTIVE_CLIENT)}','episode_01')">+ Add First Video</button></div>`;
+  renderClientVideosExplorer(card, eps);
 
   // Proofs & Thumbnails for active episode inside client hub
-  const curEp = eps.find((e) => e.name === ACTIVE_PROJECT);
+  const curEp = eps.find((e) => e.name === (CH_EP || ACTIVE_PROJECT));
   const cp = document.getElementById("chProofChips");
   cp.innerHTML = (curEp?.proofs || []).map((p) => `<button class="chip" onclick="inlinePreview('${esc(p.rel)}','chProofBox')">${esc(p.name)}</button>`).join("") || `<span style="color:var(--subtle);font-size:12.5px">No proofs yet.</span>`;
   const ts = (curEp?.thumbs || []).find((t) => t.name.includes("THUMBNAIL_SHEET.png"));
   if (ts) inlinePreview(ts.rel, "chThumbBox");
   setClientTab(CH_TAB);
+}
+
+function renderClientVideosExplorer(card, eps) {
+  const crumbEl = document.getElementById("chBreadcrumb");
+  const bodyEl = document.getElementById("chVideosBody");
+
+  // Level 2: Show ALL Episode Folders for this client
+  if (!CH_EP) {
+    crumbEl.innerHTML = `
+      <div class="crumb-trail">
+        <button class="crumb-btn" onclick="switchView('clients')">All Clients</button>
+        <span class="crumb-sep">/</span>
+        <span class="crumb-btn current">${FOLDER_SM} ${esc(card.name)} (${eps.length} episode${eps.length===1?'':'s'})</span>
+      </div>
+      <div class="btn-row">
+        <button class="btn sec sm" onclick="openFolder('client')">Open Client Folder</button>
+        <button class="btn sm" onclick="openModal('modalNewEpisode')">+ New Episode</button>
+      </div>`;
+
+    if (!eps.length) {
+      bodyEl.innerHTML = `<div class="empty"><h3>No episode folders yet for ${esc(card.name)}</h3><p style="margin-bottom:12px">Create your first episode folder to separate Raw Videos and Edited Videos.</p><button class="btn" onclick="openAddVideoModal('${esc(ACTIVE_CLIENT)}','episode_01')">+ Add First Video</button></div>`;
+      return;
+    }
+
+    bodyEl.innerHTML = `<div class="folder-section-title"><span>Episode Folders</span><span>Click an episode to view Raw &amp; Edited folders</span></div>
+      <div class="folders-grid">${eps.map((ep) => {
+        const b = _epBuckets(ep);
+        const total = b.raw.length + b.edited.length + b.ads.length + b.thumbs.length;
+        return `<div class="folder-card" onclick="openEpisodeFolder('${esc(ep.name)}')">
+          ${_folderPreviewHtml(ep.poster_rel, "ep", "EPISODE", "ep", `${total} item${total===1?'':'s'}`)}
+          <div class="folder-body">
+            <div class="folder-title-row">
+              <div class="folder-title" title="${esc(ep.name)}">${esc(ep.name)}</div>
+            </div>
+            <div class="meta-pills">
+              <span class="mpill raw">${b.raw.length} raw</span>
+              <span class="mpill ed">${b.edited.length} edited</span>
+              ${b.ads.length ? `<span class="mpill ad">${b.ads.length} ad${b.ads.length===1?'':'s'}</span>` : ""}
+              ${b.thumbs.length ? `<span class="mpill th">${b.thumbs.length} thumb${b.thumbs.length===1?'':'s'}</span>` : ""}
+            </div>
+            <div class="folder-foot">
+              <button class="btn sm" onclick="event.stopPropagation();openEpisodeFolder('${esc(ep.name)}')">Open Episode</button>
+              <button class="btn sec sm" onclick="event.stopPropagation();openAddVideoModal('${esc(ACTIVE_CLIENT)}','${esc(ep.name)}')">+ Add Raw</button>
+            </div>
+          </div>
+        </div>`;
+      }).join("")}</div>`;
+    return;
+  }
+
+  const ep = eps.find((e) => e.name === CH_EP);
+  if (!ep) { CH_EP = ""; CH_FOLDER = ""; renderClientVideosExplorer(card, eps); return; }
+  const b = _epBuckets(ep);
+
+  // Level 3: Inside Episode -> Separate Folders for Raw Videos, Edited Videos, Ads, Thumbnails
+  if (!CH_FOLDER) {
+    crumbEl.innerHTML = `
+      <div class="crumb-trail">
+        <button class="crumb-btn" onclick="switchView('clients')">All Clients</button>
+        <span class="crumb-sep">/</span>
+        <button class="crumb-btn" onclick="backToEpisodes()">${esc(card.name)}</button>
+        <span class="crumb-sep">/</span>
+        <span class="crumb-btn current">${FOLDER_SM} ${esc(ep.name)}</span>
+      </div>
+      <div class="btn-row">
+        <button class="btn sec sm" onclick="backToEpisodes()">← All Episodes</button>
+        <button class="btn sec sm" onclick="openAddVideoModal('${esc(ACTIVE_CLIENT)}','${esc(ep.name)}')">+ Add Raw Video</button>
+        <button class="btn sm" onclick="ACTIVE_PROJECT='${esc(ep.name)}';setClientTab('produce');renderClientHub()">Auto-Produce</button>
+      </div>`;
+
+    const defs = [
+      { key: "raw",    items: b.raw,    desc: "Original camera uploads & reference clips" },
+      { key: "edited", items: b.edited, desc: "Final edited masters & exports" },
+      { key: "ads",    items: b.ads,    desc: "4K ad variations for Meta, Reels & YouTube" },
+      { key: "thumbs", items: b.thumbs, desc: "Episode cover thumbnails & contact sheets" },
+    ];
+    bodyEl.innerHTML = `<div class="folder-section-title"><span>Folders inside ${esc(ep.name)}</span><span>Raw &amp; Edited kept separate</span></div>
+      <div class="folders-grid">${defs.map((d) => {
+        const m = FOLDER_META[d.key];
+        const firstVisual = d.items.find((x) => x.kind === "video" || x.kind === "image");
+        const sz = _sumBytes(d.items);
+        return `<div class="folder-card" onclick="openSubFolder('${d.key}')">
+          ${_folderPreviewHtml(firstVisual ? firstVisual.rel : "", m.cls, m.badge, m.cls, `${d.items.length} file${d.items.length===1?'':'s'}`)}
+          <div class="folder-body">
+            <div class="folder-title-row">
+              <div class="folder-title">${esc(m.label)}</div>
+              ${d.items.length ? `<span class="mono" style="font-size:11px;color:var(--subtle)">${fmtSize(sz)}</span>` : ""}
+            </div>
+            <div class="folder-path mono">${esc(m.sub(ep.name))}</div>
+            <div style="font-size:12px;color:var(--muted)">${esc(d.desc)}</div>
+            <div class="folder-foot">
+              <button class="btn sm" onclick="event.stopPropagation();openSubFolder('${d.key}')">Open Folder</button>
+              <button class="btn sec sm" onclick="event.stopPropagation();ACTIVE_PROJECT='${esc(ep.name)}';openFolder('${m.openWhich}')">PC Folder</button>
+            </div>
+          </div>
+        </div>`;
+      }).join("")}</div>`;
+    return;
+  }
+
+  // Level 4: Inside a specific folder (Raw Videos / Edited Videos / Ads / Thumbnails)
+  const m = FOLDER_META[CH_FOLDER] || FOLDER_META.raw;
+  const items = b[CH_FOLDER] || [];
+  crumbEl.innerHTML = `
+    <div class="crumb-trail">
+      <button class="crumb-btn" onclick="switchView('clients')">All Clients</button>
+      <span class="crumb-sep">/</span>
+      <button class="crumb-btn" onclick="backToEpisodes()">${esc(card.name)}</button>
+      <span class="crumb-sep">/</span>
+      <button class="crumb-btn" onclick="backToEpisodeFolders()">${esc(ep.name)}</button>
+      <span class="crumb-sep">/</span>
+      <span class="crumb-btn current">${FOLDER_SM} ${esc(m.label)} (${items.length})</span>
+    </div>
+    <div class="btn-row">
+      <button class="btn sec sm" onclick="backToEpisodeFolders()">← Back to Folders</button>
+      <button class="btn sec sm" onclick="ACTIVE_PROJECT='${esc(ep.name)}';openFolder('${m.openWhich}')">Open Folder on PC</button>
+      ${CH_FOLDER === "raw" ? `<button class="btn sm" onclick="openAddVideoModal('${esc(ACTIVE_CLIENT)}','${esc(ep.name)}')">+ Add Raw Video</button>` : ""}
+      ${CH_FOLDER === "edited" ? `<button class="btn sm" onclick="ACTIVE_PROJECT='${esc(ep.name)}';setClientTab('produce');renderClientHub()">Auto-Produce</button>` : ""}
+      ${CH_FOLDER === "ads" ? `<button class="btn sm" onclick="ACTIVE_PROJECT='${esc(ep.name)}';setClientTab('ads');renderClientHub()">Create 4K Ad</button>` : ""}
+      ${CH_FOLDER === "thumbs" ? `<button class="btn sm" onclick="ACTIVE_PROJECT='${esc(ep.name)}';setClientTab('deliver');renderClientHub()">Generate Thumbs</button>` : ""}
+    </div>`;
+
+  if (!items.length) {
+    const emptyMsg = {
+      raw:    `No raw videos in <b>${esc(m.sub(ep.name))}</b> yet. Click <b>+ Add Raw Video</b> to upload.`,
+      edited: `No edited masters yet. Click <b>Auto-Produce</b> to render the final video for <b>${esc(ep.name)}</b>.`,
+      ads:    `No ads generated yet. Click <b>Create 4K Ad</b> to build converting ad variations.`,
+      thumbs: `No thumbnails yet. Click <b>Generate Thumbs</b> to extract the 3 best face-scored frames.`,
+    }[CH_FOLDER] || "This folder is empty.";
+    bodyEl.innerHTML = `<div class="empty"><h3>${esc(m.label)} folder is empty</h3><p>${emptyMsg}</p></div>`;
+    return;
+  }
+
+  bodyEl.innerHTML = `<div class="folder-section-title"><span>${esc(m.label)} · ${items.length} file${items.length===1?'':'s'} · ${fmtSize(_sumBytes(items))}</span><span class="mono">${esc(m.sub(ep.name))}</span></div>
+    <div class="media-grid">${items.map((f) => _mediaCardHtml(f, m.cls, m.badge, ACTIVE_CLIENT, ep.name)).join("")}</div>`;
 }
 
 async function runClientPipeline() {
@@ -468,7 +642,7 @@ async function submitNewEpisode() {
   const ep = val("meName"); if (!ep) { toast("Enter an episode name"); return; }
   try {
     await apiFetch("/api/project/init", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ client: cli, folder: ep }) });
-    closeModal("modalNewEpisode"); ACTIVE_CLIENT = cli; ACTIVE_PROJECT = ep; toast(`Created episode '${ep}'`); await loadMeta(); switchView("media");
+    closeModal("modalNewEpisode"); ACTIVE_CLIENT = cli; ACTIVE_PROJECT = ep; toast(`Created episode '${ep}'`); await loadMeta(); openClientEpisodes(cli, ep);
   } catch (e) { toast(e.message, 4500); }
 }
 
@@ -642,7 +816,7 @@ document.getElementById("quFileInput").addEventListener("change", async (e) => {
     } catch (err) { toast(`${f.name}: ${err.message}`, 4500); }
   }
   wrap.classList.add("hide"); e.target.value = "";
-  if (ok) { closeModal("modalQuickUpload"); ACTIVE_CLIENT = cli; ACTIVE_PROJECT = ep; toast(`Uploaded ${ok} file(s) to ${cli}/${ep}`); await loadMeta(); openClientEpisodes(cli); }
+  if (ok) { closeModal("modalQuickUpload"); ACTIVE_CLIENT = cli; ACTIVE_PROJECT = ep; toast(`Uploaded ${ok} file(s) to ${cli}/${ep}`); await loadMeta(); openClientEpisodes(cli, ep, "raw"); }
 });
 
 document.addEventListener("keydown", (e) => {
