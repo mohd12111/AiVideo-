@@ -62,6 +62,22 @@ function applyTheme(t) {
 function toggleTheme() { applyTheme(document.documentElement.getAttribute("data-theme") === "dark" ? "light" : "dark"); }
 applyTheme(localStorage.getItem("ovs_theme") || "light");
 
+/* Collapsible Job Queue Panel (persisted) */
+function applyJobsMin(min) {
+  const ws = document.querySelector(".workspace");
+  if (ws) ws.classList.toggle("jobs-min", Boolean(min));
+  const btn = document.getElementById("jobsToggleBtn");
+  if (btn) btn.setAttribute("aria-pressed", min ? "false" : "true");
+  localStorage.setItem("ovs_jobs_min", min ? "1" : "0");
+}
+function toggleJobsPanel(forceMin) {
+  const ws = document.querySelector(".workspace");
+  if (!ws) return;
+  const next = typeof forceMin === "boolean" ? forceMin : !ws.classList.contains("jobs-min");
+  applyJobsMin(next);
+}
+applyJobsMin(localStorage.getItem("ovs_jobs_min") === "1");
+
 function toast(msg, ms = 3200) {
   const el = document.getElementById("toast");
   el.textContent = msg; el.classList.remove("hide");
@@ -908,6 +924,9 @@ async function refreshJobs() {
   if (!LIVE) return;
   try {
     const { jobs } = await apiFetch("/api/jobs");
+    const activeCnt = jobs.filter((j) => j.status === "running" || j.status === "queued").length;
+    const jBadge = document.getElementById("jobsActiveBadge");
+    if (jBadge) { jBadge.textContent = String(activeCnt); jBadge.classList.toggle("hide", activeCnt === 0); }
     const box = document.getElementById("jobsList");
     if (!jobs.length) { box.innerHTML = `<span style="color:var(--subtle);font-size:12.5px">No active jobs yet.</span>`; return; }
     box.innerHTML = jobs.slice(0, 12).map((j) => {

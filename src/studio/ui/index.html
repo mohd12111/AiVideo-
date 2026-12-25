@@ -17,6 +17,11 @@
     <button class="btn sec sm" onclick="openModal('modalNewClient')">+ New Client</button>
     <button class="btn sm" onclick="openAddVideoModal()">+ Add Video</button>
     <div class="spacer"></div>
+    <button class="btn sec sm" id="jobsToggleBtn" onclick="toggleJobsPanel()" title="Show / Minimize Job Queue" aria-label="Toggle Job Queue">
+      <svg class="ico ico-sm" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2"/><line x1="15" y1="3" x2="15" y2="21"/></svg>
+      <span>Jobs</span>
+      <span class="jobs-pill-cnt hide" id="jobsActiveBadge">0</span>
+    </button>
     <button class="icon-btn" onclick="openPalette()" title="Search all 51 modules (Ctrl+K)" aria-label="Search modules">
       <svg class="ico" viewBox="0 0 24 24"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
     </button>
@@ -279,6 +284,9 @@
         <div class="btn-row" style="gap:4px">
           <button class="btn sec sm" onclick="clearFinishedJobs()" title="Clear finished jobs">Clear</button>
           <button class="btn sec sm" onclick="refreshJobs()" title="Refresh queue">Refresh</button>
+          <button class="btn ghost sm" onclick="toggleJobsPanel(true)" title="Minimize Job Queue" aria-label="Minimize Job Queue" style="padding:5px 7px">
+            <svg class="ico ico-sm" viewBox="0 0 24 24"><line x1="5" y1="12" x2="19" y2="12"/></svg>
+          </button>
         </div>
       </div>
       <div id="jobsList" style="display:flex;flex-direction:column;gap:8px"><span style="color:var(--subtle);font-size:12.5px">No active jobs yet.</span></div>
