@@ -710,53 +710,7 @@
       <button class="chip sm-chip" onclick="setSePreset('High energy social reel look, punchy clarity, bright exposure')">Social Reel</button>
       <button class="chip sm-chip" onclick="setSePreset('Fix lighting & exposure, make voice louder and clearer, natural color')">Fix Light &amp; Voice</button>
     </div>
-    <div class="grid2" style="margin-top:12px">
-      <div><label class="fl">Sharpness Clarity (0–0.4)</label><input id="seClarity" type="number" step="0.02" min="0" max="0.4" value="0.14" /></div>
-      <div><label class="fl">Preview Watermark Text</label><input id="seWatermark" value="DRAFT - APPROVAL COPY" /></div>
-    </div>
-    <div class="grid3" style="margin-top:10px">
-      <div>
-        <label class="fl">Scene Pacing</label>
-        <select id="sePacing">
-          <option value="auto">Auto (Prompt / Brand Style)</option>
-          <option value="fast">Fast Reel / Ad (3.5–5.5s)</option>
-          <option value="balanced">Balanced Explainer (5–8.5s)</option>
-          <option value="calm">Calm Documentary (7.5–11.5s)</option>
-        </select>
-      </div>
-      <div>
-        <label class="fl">Scene Transitions</label>
-        <select id="seTransition">
-          <option value="auto">Auto Rhythm (Dissolve / Cut)</option>
-          <option value="hard_cut">Crisp Hard Cut</option>
-          <option value="dissolve">Smooth Dissolve</option>
-          <option value="luma_fade">Luma Fade (Dark Dip)</option>
-          <option value="whip_left">Whip Left</option>
-          <option value="zoom_in">Cinema Zoom In</option>
-        </select>
-      </div>
-      <div style="display:flex;align-items:flex-end;padding-bottom:6px">
-        <label class="chk" style="margin:0"><input type="checkbox" id="seSplitScenes" checked /> Split into scenes</label>
-      </div>
-    </div>
-    <div class="grid2" style="margin-top:10px">
-      <div><label class="fl">Hook / Episode Title (optional)</label><input id="seTitle" placeholder="e.g. Ball vs Roller Bearings" /></div>
-      <div>
-        <label class="fl">Background Music</label>
-        <select id="seMusic">
-          <option value="auto">Auto (Matched to Prompt Mood)</option>
-          <option value="none">No Music</option>
-        </select>
-      </div>
-    </div>
-    <div class="se-layer-grid" style="margin-top:10px">
-      <label class="chk" style="margin:0"><input type="checkbox" id="seElements" checked /> Elements &amp; Titles</label>
-      <label class="chk" style="margin:0"><input type="checkbox" id="seBroll" checked /> Images / B-Roll</label>
-      <label class="chk" style="margin:0"><input type="checkbox" id="seSfx" checked /> Transition SFX</label>
-      <label class="chk" style="margin:0"><input type="checkbox" id="seCaptions" checked /> Captions (Whisper)</label>
-      <label class="chk" style="margin:0"><input type="checkbox" id="seBar" checked /> Progress Bar</label>
-      <label class="chk" style="margin:0"><input type="checkbox" id="seExposure" checked /> Auto-fix Exposure</label>
-    </div>
+    <p style="font-size:11.5px;color:var(--subtle);margin:8px 0 0">Everything — scenes, transitions, images/B-roll, music, SFX, captions, elements, clarity &amp; exposure — is controlled automatically from your prompt and the video script.</p>
     <div id="seAiBrainBox" class="se-hist-box" style="margin-top:8px;display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap">
       <span id="seAiBrainTxt">Script Engine: Checking AI models...</span>
       <button type="button" class="btn ghost sm" style="padding:3px 9px;border:1px solid var(--border)" onclick="closeModal('modalStartEdit');nav('system');setTimeout(()=>setSysTab('ai'),60)">Connect Free AI</button>

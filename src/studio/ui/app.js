@@ -1601,25 +1601,10 @@ function openStartEditModal(rel, name, cli, ep, isChange = false, prevPrompt = "
     lb.classList.remove("hide");
     document.getElementById("seApplyStyle").checked = true;
     document.getElementById("seLearnedTxt").textContent = ls.auto_summary || `${ls.lut} · ${ls.pacing} · ${ls.target_lufs} LUFS`;
-    if (ls.clarity) document.getElementById("seClarity").value = ls.clarity;
   } else {
     lb.classList.add("hide");
     document.getElementById("seApplyStyle").checked = false;
   }
-  document.getElementById("seSplitScenes").checked = true;
-  document.getElementById("sePacing").value = "auto";
-  document.getElementById("seTransition").value = "auto";
-  document.getElementById("seElements").checked = true;
-  document.getElementById("seBroll").checked = true;
-  document.getElementById("seSfx").checked = true;
-  document.getElementById("seCaptions").checked = true;
-  document.getElementById("seBar").checked = true;
-  const niceEp = String(ep || "").replace(/^ep\d+_?/i, "").replace(/_/g, " ").trim().replace(/\b\w/g, (m) => m.toUpperCase());
-  document.getElementById("seTitle").value = niceEp;
-  const msel = document.getElementById("seMusic");
-  msel.innerHTML = `<option value="auto">Auto (Matched to Prompt Mood)</option><option value="none">No Music</option>` +
-    (META.music || []).map((m) => `<option value="${esc(m)}">${esc(m.split("/").pop())}</option>`).join("");
-  msel.value = "auto";
   const aiTxt = document.getElementById("seAiBrainTxt");
   if (aiTxt) {
     aiTxt.textContent = "Script Engine: Local Whisper + Script Matcher (checking external AI...)";
@@ -1669,20 +1654,17 @@ async function submitStartEdit() {
     const d = await apiFetch("/api/start-edit", { method: "POST", headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
         path: SE_CTX.rel, client: SE_CTX.cli, folder: SE_CTX.ep, prompt,
-        clarity: +val("seClarity") || 0.14,
-        watermark: val("seWatermark") || "DRAFT - APPROVAL COPY",
-        fix_exposure: document.getElementById("seExposure").checked,
         apply_learned_style: document.getElementById("seApplyStyle").checked,
-        split_scenes: document.getElementById("seSplitScenes").checked,
-        pacing: val("sePacing") || "auto",
-        transition_style: val("seTransition") || "auto",
-        music_track: val("seMusic") || "auto",
-        title: val("seTitle") || "",
-        enable_elements: document.getElementById("seElements").checked,
-        enable_broll: document.getElementById("seBroll").checked,
-        enable_sfx: document.getElementById("seSfx").checked,
-        enable_captions: document.getElementById("seCaptions").checked,
-        enable_progress_bar: document.getElementById("seBar").checked,
+        split_scenes: true,
+        pacing: "auto",
+        transition_style: "auto",
+        music_track: "auto",
+        enable_elements: true,
+        enable_broll: true,
+        enable_sfx: true,
+        enable_captions: true,
+        enable_progress_bar: true,
+        fix_exposure: true,
       }) });
     closeModal("modalStartEdit");
     toast(`Producing v${d.version} Preview${d.learned_applied ? " (aligned to brand style)" : ""} (${d.job_id})`);
