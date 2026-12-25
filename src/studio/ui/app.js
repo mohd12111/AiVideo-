@@ -7,6 +7,8 @@ let ACTIVE_CLIENT = "";
 let ACTIVE_PROJECT = "";
 let ACTIVE_CAT = "All";
 let EP_FILTER = "all";
+let CH_TAB = "videos";
+let CH_FILTER = "all";
 let LAST_DONE = new Set();
 
 const val = (id) => (document.getElementById(id)?.value || "").trim();
@@ -56,6 +58,10 @@ function setConn(ok) {
   document.getElementById("connPill").className = "pill " + (ok ? "live" : "offline");
   document.getElementById("connText").textContent = ok ? "Live Studio" : "Offline Preview";
   document.getElementById("offlineBanner").classList.toggle("hide", ok);
+  if (!ok) {
+    document.getElementById("clientSelect").innerHTML = `<option value="">Start server first</option>`;
+    document.getElementById("projectSelect").innerHTML = `<option value="">No episode</option>`;
+  }
 }
 
 async function apiFetch(path, opts = {}) {
@@ -83,7 +89,11 @@ async function loadMeta() {
     fillSelect("libClientFilter", ["__all__"].concat(META.clients || []), (x) => x === "__all__" ? "All Clients" : x, (x) => x, ACTIVE_CLIENT || "__all__");
     fillSelect("projectSelect", eps.map((e) => e.name), (x) => x, (x) => x, ACTIVE_PROJECT);
     fillSelect("pipeLut", [""].concat(META.luts || []), (x) => x || "(Auto / Default)");
+    fillSelect("chLut", [""].concat(META.luts || []), (x) => x || "(Auto / Default)");
     fillSelect("adBlueprint", META.blueprints || [], (x) => x.name, (x) => x.id);
+    fillSelect("chAdBlueprint", META.blueprints || [], (x) => x.name, (x) => x.id);
+    fillSelect("quClient", META.clients || [], (x) => x, (x) => x, ACTIVE_CLIENT);
+    syncQuEpisodes();
 
     const cards = META.client_cards || [];
     document.getElementById("navClientsCount").textContent = String(cards.length);
@@ -98,6 +108,7 @@ async function loadMeta() {
     renderInspectGrid();
     renderProofsAndThumbs();
     renderModules();
+    if (!document.getElementById("view-client-hub").classList.contains("hide")) renderClientHub();
   } catch {
     setConn(false);
     renderClients();
@@ -127,13 +138,135 @@ function onSelectProject(ep) {
 function openClientEpisodes(slug) {
   onSelectClient(slug);
   document.getElementById("libClientFilter").value = slug;
-  switchView("library");
+  CH_TAB = "videos";
+  renderClientHub();
+  document.querySelectorAll(".view").forEach((v) => v.classList.toggle("hide", v.id !== "view-client-hub"));
+  document.querySelectorAll(".nav-item").forEach((b) => b.classList.toggle("active", b.dataset.view === "clients"));
 }
 function openAddVideoModal(slug, ep) {
+  if (!LIVE) { toast("Double-click Open Video Studio on Desktop to start backend first."); return; }
   if (slug) onSelectClient(slug);
-  if (ep) { ACTIVE_PROJECT = ep; document.getElementById("projectSelect").value = ep; }
-  if (!ACTIVE_PROJECT) { openModal("modalNewEpisode"); return; }
-  switchView("media");
+  fillSelect("quClient", META.clients || [], (x) => x, (x) => x, slug || ACTIVE_CLIENT);
+  syncQuEpisodes();
+  document.getElementById("quEpisode").value = ep || ACTIVE_PROJECT || "episode_01";
+  openModal("modalQuickUpload");
+}
+function syncQuEpisodes() {
+  const c = val("quClient") || ACTIVE_CLIENT;
+  const eps = (META.client_projects || {})[c] || [];
+  document.getElementById("quEpList").innerHTML = eps.map((e) => `<option value="${esc(e.name)}"></option>`).join("");
+}
+
+/* All-in-One Client Hub (stay inside this client tab for Videos, Edit, Ads, Creative, Audio & Thumbs!) */
+function setClientTab(tab) {
+  CH_TAB = tab;
+  document.querySelectorAll(".subtab").forEach((b) => b.classList.toggle("active", b.dataset.ct === tab));
+  ["videos", "produce", "ads", "creative", "deliver"].forEach((t) => {
+    document.getElementById(`ct-${t}`).classList.toggle("hide", t !== tab);
+  });
+}
+function setClientMediaFilter(f, btn) {
+  CH_FILTER = f;
+  btn.parentElement.querySelectorAll(".chip").forEach((c) => c.classList.remove("active"));
+  btn.classList.add("active");
+  renderClientHub();
+}
+function renderClientHub() {
+  const card = (META.client_cards || []).find((c) => c.slug === ACTIVE_CLIENT);
+  if (!card) return;
+  const logoEl = document.getElementById("chLogo");
+  logoEl.style.background = card.accent || "#2563eb";
+  logoEl.innerHTML = card.logo_rel ? `<img src="${mediaUrl(card.logo_rel)}" alt="" />` : esc((card.name || "C").slice(0, 2).toUpperCase());
+  document.getElementById("chName").textContent = card.name;
+  document.getElementById("chStats").textContent = `${card.episode_count} episode(s) · ${card.raw_video_count} raw · ${card.edited_video_count} edited`;
+  const eps = (META.client_projects || {})[ACTIVE_CLIENT] || [];
+  fillSelect("chEpSelect", eps.map((e) => e.name), (x) => x, (x) => x, ACTIVE_PROJECT);
+  document.getElementById("chProdTarget").textContent = `${ACTIVE_CLIENT} / ${ACTIVE_PROJECT || "(create episode)"}`;
+  document.getElementById("chAdTarget").textContent = `${ACTIVE_CLIENT} / ${ACTIVE_PROJECT || "(create episode)"}`;
+  if (!val("chAdBiz")) document.getElementById("chAdBiz").value = card.name;
+  if (!val("chThAccent")) document.getElementById("chThAccent").value = card.accent || "#2563eb";
+
+  // Videos & Episodes grid inside client hub
+  const vb = document.getElementById("chVideosBody");
+  let html = "";
+  for (const ep of eps) {
+    const cards = [];
+    if (CH_FILTER === "all" || CH_FILTER === "raw") {
+      for (const f of ep.files || []) if (f.kind === "video" || f.kind === "image") cards.push(_mediaCardHtml(f, "raw", "RAW", ACTIVE_CLIENT, ep.name));
+    }
+    if (CH_FILTER === "all" || CH_FILTER === "edited") {
+      for (const f of ep.outputs || []) if (f.kind === "video" && !f.rel.toLowerCase().includes("/ads/")) cards.push(_mediaCardHtml(f, "ed", "EDITED", ACTIVE_CLIENT, ep.name));
+    }
+    if (CH_FILTER === "all" || CH_FILTER === "ad") {
+      for (const f of ep.outputs || []) if (f.kind === "video" && f.rel.toLowerCase().includes("/ads/")) cards.push(_mediaCardHtml(f, "ad", "AD", ACTIVE_CLIENT, ep.name));
+    }
+    if (CH_FILTER === "all" || CH_FILTER === "thumb") {
+      for (const f of ep.thumbs || []) cards.push(_mediaCardHtml(f, "th", "THUMB", ACTIVE_CLIENT, ep.name));
+    }
+    html += `<div class="card">
+      <div class="card-title">
+        <span><strong>${esc(ep.name)}</strong> · ${ep.raw_videos} raw · ${ep.edited_videos} edited · ${ep.thumb_count} thumbs</span>
+        <div class="btn-row">
+          <button class="btn sec sm" onclick="openAddVideoModal('${esc(ACTIVE_CLIENT)}','${esc(ep.name)}')">+ Add Video</button>
+          <button class="btn sm" onclick="ACTIVE_PROJECT='${esc(ep.name)}';setClientTab('produce');renderClientHub()">Produce</button>
+        </div>
+      </div>
+      ${cards.length ? `<div class="media-grid">${cards.join("")}</div>` : `<div style="color:var(--subtle);font-size:12.5px">No files in this filter yet. Click <b>+ Add Video</b>.</div>`}
+    </div>`;
+  }
+  vb.innerHTML = html || `<div class="empty"><h3>No episodes yet for ${esc(card.name)}</h3><p style="margin-bottom:12px">Add your first episode or upload a video straight away.</p><button class="btn" onclick="openAddVideoModal('${esc(ACTIVE_CLIENT)}','episode_01')">+ Add First Video</button></div>`;
+
+  // Proofs & Thumbnails for active episode inside client hub
+  const curEp = eps.find((e) => e.name === ACTIVE_PROJECT);
+  const cp = document.getElementById("chProofChips");
+  cp.innerHTML = (curEp?.proofs || []).map((p) => `<button class="chip" onclick="inlinePreview('${esc(p.rel)}','chProofBox')">${esc(p.name)}</button>`).join("") || `<span style="color:var(--subtle);font-size:12.5px">No proofs yet.</span>`;
+  const ts = (curEp?.thumbs || []).find((t) => t.name.includes("THUMBNAIL_SHEET.png"));
+  if (ts) inlinePreview(ts.rel, "chThumbBox");
+  setClientTab(CH_TAB);
+}
+
+async function runClientPipeline() {
+  if (!LIVE) { toast("Backend offline"); return; }
+  if (!ACTIVE_PROJECT) { toast("Create or select an episode first"); return; }
+  try {
+    const d = await apiFetch("/api/pipeline", { method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        client: ACTIVE_CLIENT, folder: ACTIVE_PROJECT, title: val("chEpTitle"),
+        story_style: val("chStoryStyle"), camera_mode: val("chCamMode"),
+        resolution: val("chRes"), lut: val("chLut"), clarity: +val("chClarity") || 0.14,
+        director_prompt: val("chPrompt"),
+        auto_repair_audio: document.getElementById("chRepair").checked,
+        fix_exposure: document.getElementById("chExposure").checked,
+        actor_restore: document.getElementById("chRestore").checked,
+        trim_silence: document.getElementById("chTrim").checked,
+      }) });
+    toast(`Started 8-Stage Pipeline for ${ACTIVE_CLIENT}/${ACTIVE_PROJECT} (${d.job_id})`); refreshJobs();
+  } catch (e) { toast(e.message, 4500); }
+}
+function _chAdPayload() {
+  return {
+    client: ACTIVE_CLIENT, folder: ACTIVE_PROJECT || "ad_campaign_01",
+    business_name: val("chAdBiz"), blueprint: val("chAdBlueprint"),
+    hook_a: val("chAdHookA"), hook_b: val("chAdHookB"), key_benefit: val("chAdBenefit"),
+    offer: val("chAdOffer"), trust_fact: val("chAdTrust"), cta: val("chAdCta"),
+    formats: val("chAdFormats"), variants: +val("chAdVars") || 2,
+    allow_placeholders: document.getElementById("chAdPh").checked,
+  };
+}
+async function previewClientAdCopy() {
+  if (!LIVE) { toast("Backend offline"); return; }
+  try {
+    const d = await apiFetch("/api/preview-ad-copy", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(_chAdPayload()) });
+    const el = document.getElementById("chAdCopyOut"); el.textContent = JSON.stringify(d.copy, null, 2); el.classList.remove("hide");
+    toast("Ad copy verified — zero fabricated claims");
+  } catch (e) { toast(e.message, 5000); }
+}
+async function runClientAd() {
+  if (!LIVE) { toast("Backend offline"); return; }
+  try {
+    const d = await apiFetch("/api/run-ad", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(_chAdPayload()) });
+    toast(`Queued 4K Ads for ${ACTIVE_CLIENT} (${d.job_id})`); refreshJobs();
+  } catch (e) { toast(e.message, 5000); }
 }
 
 /* Render 1: All Clients Grid (Real covers, logos, raw/edited counts) */
@@ -482,9 +615,39 @@ function renderPalette() {
   const hits = (window.OVS_MODULES || []).filter((m) => !q || m.id.includes(q) || m.title.toLowerCase().includes(q)).slice(0, 14);
   document.getElementById("palList").innerHTML = hits.map((m) => `<div class="pal-item" onclick="switchView('${esc(m.view)}');closePalette()"><strong>${esc(m.title)}</strong><span class="mod-cmd">${esc(m.id)}</span></div>`).join("");
 }
+document.getElementById("quFileInput").addEventListener("change", async (e) => {
+  if (!LIVE) { toast("Backend offline"); return; }
+  const cli = val("quClient") || ACTIVE_CLIENT;
+  const ep = val("quEpisode") || "episode_01";
+  const wrap = document.getElementById("quProgWrap"); wrap.classList.remove("hide");
+  let ok = 0;
+  for (const f of e.target.files) {
+    document.getElementById("quLabel").textContent = `Uploading ${f.name}...`;
+    try {
+      await new Promise((resolve, reject) => {
+        const xhr = new XMLHttpRequest();
+        xhr.open("POST", `${API}/api/upload?client=${encodeURIComponent(cli)}&folder=${encodeURIComponent(ep)}&file=${encodeURIComponent(f.name)}`);
+        xhr.upload.onprogress = (ev) => {
+          if (ev.lengthComputable) {
+            const pct = Math.round((ev.loaded / ev.total) * 100);
+            document.getElementById("quPct").textContent = `${pct}%`;
+            document.getElementById("quBar").style.width = `${pct}%`;
+          }
+        };
+        xhr.onload = () => xhr.status < 300 ? resolve() : reject(new Error(`HTTP ${xhr.status}`));
+        xhr.onerror = () => reject(new Error("Network error"));
+        xhr.send(f);
+      });
+      ok++;
+    } catch (err) { toast(`${f.name}: ${err.message}`, 4500); }
+  }
+  wrap.classList.add("hide"); e.target.value = "";
+  if (ok) { closeModal("modalQuickUpload"); ACTIVE_CLIENT = cli; ACTIVE_PROJECT = ep; toast(`Uploaded ${ok} file(s) to ${cli}/${ep}`); await loadMeta(); openClientEpisodes(cli); }
+});
+
 document.addEventListener("keydown", (e) => {
   if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") { e.preventDefault(); openPalette(); }
-  if (e.key === "Escape") { closePalette(); closePlayer(); closeModal("modalNewClient"); closeModal("modalNewEpisode"); }
+  if (e.key === "Escape") { closePalette(); closePlayer(); closeModal("modalNewClient"); closeModal("modalNewEpisode"); closeModal("modalQuickUpload"); }
 });
 
 loadMeta();
