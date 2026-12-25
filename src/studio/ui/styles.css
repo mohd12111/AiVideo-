@@ -86,14 +86,6 @@ svg.ico-sm { width: 14px; height: 14px; }
   color: #fff; display: grid; place-items: center; box-shadow: 0 2px 8px rgba(37, 99, 235, 0.30);
 }
 .ver { font-size: 11px; color: var(--subtle); border: 1px solid var(--border); border-radius: 99px; padding: 2px 8px; font-weight: 600; background: var(--surface-2); }
-.ctx-bar { display: flex; align-items: center; gap: 6px; padding: 4px 6px; background: var(--surface-2); border: 1px solid var(--border); border-radius: 10px; }
-.ctx-bar select, .ctx-bar input {
-  width: 170px; padding: 5px 10px; border-radius: 7px; border: 1px solid transparent;
-  background: var(--surface); font-size: 12.5px; font-weight: 600;
-}
-#clientSelect { width: 138px; }
-#projectSelect { width: 196px; }
-.ctx-slash { color: var(--subtle); font-weight: 700; }
 .spacer { flex: 1; }
 .pill {
   display: inline-flex; align-items: center; gap: 7px; padding: 6px 12px; border-radius: 99px;

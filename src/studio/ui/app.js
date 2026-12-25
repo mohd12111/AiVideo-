@@ -101,10 +101,6 @@ function setConn(ok) {
   document.getElementById("connPill").className = "pill " + (ok ? "live" : "offline");
   document.getElementById("connText").textContent = ok ? "Live Studio" : "Offline Preview";
   document.getElementById("offlineBanner").classList.toggle("hide", ok);
-  if (!ok) {
-    document.getElementById("clientSelect").innerHTML = `<option value="">Start server first</option>`;
-    document.getElementById("projectSelect").innerHTML = `<option value="">No episode</option>`;
-  }
 }
 
 async function apiFetch(path, opts = {}) {
@@ -128,9 +124,7 @@ async function loadMeta() {
     const eps = (META.client_projects || {})[ACTIVE_CLIENT] || [];
     if (!ACTIVE_PROJECT || !eps.some((e) => e.name === ACTIVE_PROJECT)) ACTIVE_PROJECT = eps[0]?.name || "";
 
-    fillSelect("clientSelect", META.clients || [], (x) => x, (x) => x, ACTIVE_CLIENT);
     fillSelect("libClientFilter", ["__all__"].concat(META.clients || []), (x) => x === "__all__" ? "All Clients" : x, (x) => x, ACTIVE_CLIENT || "__all__");
-    fillSelect("projectSelect", eps.map((e) => e.name), (x) => x, (x) => x, ACTIVE_PROJECT);
     fillSelect("quClient", META.clients || [], (x) => x, (x) => x, ACTIVE_CLIENT);
     syncQuEpisodes();
 
@@ -161,8 +155,6 @@ function onSelectClient(slug) {
   ACTIVE_CLIENT = slug;
   const eps = (META.client_projects || {})[slug] || [];
   ACTIVE_PROJECT = eps[0]?.name || "";
-  document.getElementById("clientSelect").value = ACTIVE_CLIENT;
-  fillSelect("projectSelect", eps.map((e) => e.name), (x) => x, (x) => x, ACTIVE_PROJECT);
   document.getElementById("dropHint").textContent = `Saves straight into clients/${ACTIVE_CLIENT}/01_raw_uploads/${ACTIVE_PROJECT || "episode_01"}/`;
   renderEpisodes();
   renderInspectGrid();
@@ -182,8 +174,6 @@ function openClientEpisodes(slug, epName = "", folderKey = "") {
   CH_FOLDER = epName ? folderKey : "";
   if (epName) {
     ACTIVE_PROJECT = epName;
-    const ps = document.getElementById("projectSelect");
-    if (ps) ps.value = epName;
   }
   renderClientHub();
   document.querySelectorAll(".view").forEach((v) => v.classList.toggle("hide", v.id !== "view-client-hub"));
@@ -197,8 +187,6 @@ function backToEpisodes() {
 }
 function openEpisodeFolder(epName) {
   onSelectProject(epName);
-  const ps = document.getElementById("projectSelect");
-  if (ps) ps.value = epName;
   CH_EP = epName;
   CH_FOLDER = "";
   CH_TAB = "videos";
