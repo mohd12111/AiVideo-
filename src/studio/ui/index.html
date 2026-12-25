@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Open Video Studio v6.0 — Clients &amp; 4K Studio</title>
+  <title>Open Video Studio v6.1 — Clients &amp; 4K Studio</title>
   <link rel="stylesheet" href="styles.css" />
 </head>
 <body>
@@ -12,7 +12,7 @@
   <header class="topbar">
     <div class="brand">
       <div class="brand-mark"><svg class="ico" viewBox="0 0 24 24"><polygon points="6 4 20 12 6 20 6 4" fill="currentColor" stroke="none"/></svg></div>
-      Open Video Studio <span class="ver">v6.0</span>
+      Open Video Studio <span class="ver">v6.1</span>
     </div>
     <button class="btn sec sm" onclick="openModal('modalNewClient')">+ New Client</button>
     <button class="btn sm" onclick="openAddVideoModal()">+ Add Video</button>
@@ -98,6 +98,7 @@
           </div>
           <div class="btn-row">
             <select id="chEpSelect" style="width:190px" onchange="if(this.value) openEpisodeFolder(this.value); else backToEpisodes();" aria-label="Client episode"></select>
+            <button class="btn sec sm" id="chInfoBtn" onclick="openEditClientModal()">Client Info</button>
             <button class="btn sec sm" id="chStyleBtn" onclick="openClientStyleModal()">Brand Style</button>
             <button class="btn sec sm" onclick="openFolder('client')">Open Folder</button>
             <button class="btn sec sm" onclick="openModal('modalNewEpisode')">+ New Episode</button>
@@ -309,19 +310,107 @@
   </div>
 </div>
 
-<!-- Modal: New Client -->
+<!-- Modal: New / Edit Client 3-Step Business Profile Wizard -->
 <div id="modalNewClient" class="modal-bg hide" onclick="if(event.target===this) closeModal('modalNewClient')">
-  <div class="modal">
-    <div class="modal-head"><h3>Create New Client</h3><button class="btn ghost sm" onclick="closeModal('modalNewClient')">Close</button></div>
-    <div class="grid2">
-      <div><label class="fl">Client Folder Slug *</label><input id="mcSlug" placeholder="acme_cafe" /></div>
-      <div><label class="fl">Display Name *</label><input id="mcName" placeholder="Acme Cafe" /></div>
-      <div><label class="fl">Brand Accent Color</label><input id="mcAccent" type="color" value="#2563eb" style="height:40px;padding:3px" /></div>
-      <div><label class="fl">Default Preset</label><select id="mcPreset"><option value="general_clean">General Clean</option><option value="ecommerce_product">E-Commerce Product</option><option value="food_beverage">Food &amp; Beverage</option><option value="industrial_mechanical">Industrial / Mechanical</option><option value="real_estate_local">Real Estate / Local</option><option value="software_saas">Software / SaaS</option></select></div>
+  <div class="modal wide">
+    <div class="modal-head">
+      <h3 id="mcModalTitle">Create New Client</h3>
+      <button class="btn ghost sm" onclick="closeModal('modalNewClient')">Close</button>
     </div>
-    <div class="btn-row" style="margin-top:16px;justify-content:flex-end">
-      <button class="btn sec" onclick="closeModal('modalNewClient')">Cancel</button>
-      <button class="btn" onclick="submitNewClient()">Create Client Folder</button>
+
+    <div class="wiz-steps" id="mcStepper">
+      <button class="wiz-step active" data-ws="1" onclick="setMcStep(1)"><b>1</b> Basics</button>
+      <button class="wiz-step" data-ws="2" onclick="setMcStep(2)"><b>2</b> Business &amp; Audience</button>
+      <button class="wiz-step" data-ws="3" onclick="setMcStep(3)"><b>3</b> Tone, Rules &amp; Style</button>
+    </div>
+
+    <!-- Step 1: Basics (Required) -->
+    <div id="mc-step-1">
+      <div class="grid2">
+        <div><label class="fl">Business Name *</label><input id="mcName" placeholder="e.g. Acme Cafe" oninput="autoFillClientSlug()" /></div>
+        <div><label class="fl">Client Folder Slug *</label><input id="mcSlug" placeholder="acme_cafe" /></div>
+        <div><label class="fl">Industry / Preset</label><select id="mcPreset"><option value="general_clean">General Clean (Any Business)</option><option value="ecommerce_product">E-Commerce &amp; Consumer Products</option><option value="food_beverage">Food, Beverage &amp; Hospitality</option><option value="industrial_mechanical">Industrial &amp; Mechanical</option><option value="real_estate_local">Real Estate &amp; Local Business</option><option value="software_saas">Software, Apps &amp; B2B Services</option></select></div>
+        <div class="grid2" style="gap:8px">
+          <div><label class="fl">Primary Accent</label><input id="mcAccent" type="color" value="#2563eb" style="height:40px;padding:3px" /></div>
+          <div><label class="fl">Secondary</label><input id="mcSecondary" type="color" value="#0f172a" style="height:40px;padding:3px" /></div>
+        </div>
+      </div>
+      <div style="margin-top:12px">
+        <label class="fl">Brand Logo (Optional — Auto-Extracts Brand Colors Locally)</label>
+        <div class="logo-pick-row">
+          <div class="logo-prev" id="mcLogoPrev">Logo</div>
+          <div class="btn-row">
+            <button class="btn sec sm" onclick="document.getElementById('mcLogoInput').click()">Choose Logo</button>
+            <button class="btn sec sm hide" id="mcExtractBtn" onclick="extractLogoColorsUI()">Pick Colors from Logo</button>
+            <input id="mcLogoInput" type="file" accept=".png,.jpg,.jpeg,.webp" class="hide" />
+          </div>
+          <div id="mcColorSwatches" class="btn-row" style="gap:5px"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Step 2: Business & Audience (Optional) -->
+    <div id="mc-step-2" class="hide">
+      <div class="grid2">
+        <div><label class="fl">What Do You Sell / Offer?</label><input id="mcOffers" placeholder="e.g. Precision ball bearings, loose Assam tea" /></div>
+        <div><label class="fl">Target Audience</label><input id="mcAudience" placeholder="e.g. Factory buyers, retail families, founders" /></div>
+        <div><label class="fl">City / Region</label><input id="mcLocation" placeholder="e.g. Mumbai, India / Worldwide" /></div>
+        <div><label class="fl">Preferred Language(s)</label><input id="mcLanguages" placeholder="e.g. English, Hindi, Hinglish" /></div>
+        <div><label class="fl">Website / Social Handle</label><input id="mcWebsite" placeholder="e.g. acmecafe.com / @acmecafe" /></div>
+        <div><label class="fl">Default CTA Button</label><input id="mcCta" placeholder="e.g. ORDER NOW / CONTACT US" /></div>
+      </div>
+      <div style="margin-top:12px">
+        <label class="fl">Verified Facts / USPs (Real Facts Only — Never Fabricated)</label>
+        <textarea id="mcFacts" rows="2" placeholder="e.g. Since 1998, ISO certified, same-day dispatch, 500+ dealers"></textarea>
+      </div>
+    </div>
+
+    <!-- Step 3: Tone, Rules & Reference Style (Optional) -->
+    <div id="mc-step-3" class="hide">
+      <label class="fl">Brand Tone (Pick 1 or more)</label>
+      <div class="chips" id="mcToneChips" style="margin-bottom:12px">
+        <button type="button" class="chip" data-tone="Professional" onclick="this.classList.toggle('active')">Professional</button>
+        <button type="button" class="chip" data-tone="Warm & Friendly" onclick="this.classList.toggle('active')">Warm &amp; Friendly</button>
+        <button type="button" class="chip" data-tone="Bold & Energetic" onclick="this.classList.toggle('active')">Bold &amp; Energetic</button>
+        <button type="button" class="chip" data-tone="Luxury Minimal" onclick="this.classList.toggle('active')">Luxury Minimal</button>
+        <button type="button" class="chip" data-tone="Educational" onclick="this.classList.toggle('active')">Educational</button>
+        <button type="button" class="chip" data-tone="Cinematic" onclick="this.classList.toggle('active')">Cinematic</button>
+      </div>
+      <div class="grid2">
+        <div>
+          <label class="fl">Music / Audio Vibe</label>
+          <select id="mcMusicVibe">
+            <option value="">No preference</option>
+            <option value="Calm & warm acoustic">Calm &amp; warm acoustic</option>
+            <option value="Upbeat modern commercial">Upbeat modern commercial</option>
+            <option value="Clean corporate ambient">Clean corporate ambient</option>
+            <option value="Cinematic documentary">Cinematic documentary</option>
+            <option value="Voice only (no music)">Voice only (no music)</option>
+          </select>
+        </div>
+        <div>
+          <label class="fl">Default Watermark Text</label>
+          <input id="mcWatermark" placeholder="Auto: DRAFT - BUSINESS - APPROVAL COPY" />
+        </div>
+      </div>
+      <div style="margin-top:12px">
+        <label class="fl">Do's &amp; Don'ts (Saved for Prompt Director &amp; AI Ensemble)</label>
+        <textarea id="mcRules" rows="2" placeholder="e.g. Never cover speaker face, no neon text, keep normal speed"></textarea>
+      </div>
+      <div id="mcRefVideoWrap" style="margin-top:12px">
+        <label class="fl">Optional Reference Video (Auto-Learns Style Right After Saving)</label>
+        <input id="mcRefVideo" type="file" accept=".mp4,.mov,.mkv,.avi,.webm,.m4v" />
+      </div>
+    </div>
+
+    <div class="btn-row" style="margin-top:16px;justify-content:space-between">
+      <button class="btn sec sm" id="mcBackBtn" onclick="setMcStep(MC_STEP-1)">← Back</button>
+      <div class="btn-row">
+        <button class="btn sec" onclick="closeModal('modalNewClient')">Cancel</button>
+        <button class="btn sec" id="mcQuickSaveBtn" onclick="submitNewClient()">Create Client Now</button>
+        <button class="btn" id="mcNextBtn" onclick="setMcStep(MC_STEP+1)">Next →</button>
+        <button class="btn hide" id="mcSaveBtn" onclick="submitNewClient()">Save Client</button>
+      </div>
     </div>
   </div>
 </div>
@@ -497,6 +586,9 @@
       <div><label class="fl">Preview Watermark Text</label><input id="seWatermark" value="DRAFT - APPROVAL COPY" /></div>
     </div>
     <label class="chk" style="margin-top:8px"><input type="checkbox" id="seExposure" checked /> Auto-fix dark / uneven exposure</label>
+    <div id="seBizBox" class="biz-pill-box hide" style="margin-top:8px">
+      <strong>Business context:</strong> <span id="seBizTxt"></span>
+    </div>
     <div id="seLearnedBox" class="style-pill-box hide" style="margin-top:8px">
       <label class="chk" style="margin:0"><input type="checkbox" id="seApplyStyle" checked /> <strong>Follow client's learned style:</strong></label>
       <div id="seLearnedTxt" style="font-size:12px;color:var(--ok);margin-top:3px"></div>

@@ -81,6 +81,17 @@ def init_client(slug: str, name: str, preset: str, accent: str, cta: str, lut: s
         "default_watermark": watermark or f"DRAFT — {display.upper()} — APPROVAL COPY",
         "logo_light": "",
         "logo_dark": "",
+        "business_profile": {
+            "what_you_sell": "",
+            "audience": "",
+            "location": "",
+            "languages": "",
+            "website": "",
+            "verified_facts": "",
+            "tone": [],
+            "music_vibe": "",
+            "dos_and_donts": "",
+        },
         "folders": {
             "uploads": str(cdir / "01_raw_uploads"),
             "auto_workspace": str(cdir / "02_auto_workspace"),
@@ -127,6 +138,77 @@ def load_client(slug: str) -> dict:
     if not p.exists():
         raise FileNotFoundError(f"Client brand kit not found: {p}")
     return json.loads(p.read_text(encoding="utf-8"))
+
+
+def save_client_profile(slug: str, data: dict) -> dict:
+    s = slugify(slug)
+    cdir = CLIENTS_DIR / s
+    p = cdir / "brand.json"
+    if not p.exists():
+        init_client(
+            s,
+            str(data.get("business_name") or data.get("name") or s),
+            str(data.get("default_preset") or data.get("preset") or "general_clean"),
+            str(data.get("brand_color") or data.get("accent") or "#2563eb"),
+            str(data.get("default_cta") or data.get("cta") or "CONTACT US"),
+            str(data.get("default_lut") or "neutral_film_balance.cube"),
+            str(data.get("loudness_target") or "social"),
+            str(data.get("default_watermark") or ""),
+        )
+    kit = json.loads(p.read_text(encoding="utf-8"))
+    for k_dst, k_alts in (
+        ("business_name", ("business_name", "name")),
+        ("default_preset", ("default_preset", "preset")),
+        ("brand_color", ("brand_color", "accent", "accent_color")),
+        ("secondary_color", ("secondary_color",)),
+        ("default_cta", ("default_cta", "cta")),
+        ("default_watermark", ("default_watermark", "watermark")),
+    ):
+        for alt in k_alts:
+            if alt in data and data[alt] not in (None, ""):
+                kit[k_dst] = str(data[alt]).strip()
+                break
+    bp = kit.setdefault("business_profile", {})
+    incoming_bp = data.get("business_profile") if isinstance(data.get("business_profile"), dict) else data
+    for fk in ("what_you_sell", "audience", "location", "languages", "website", "verified_facts", "music_vibe", "dos_and_donts"):
+        if fk in incoming_bp and incoming_bp[fk] is not None:
+            bp[fk] = str(incoming_bp[fk]).strip()
+    if "tone" in incoming_bp:
+        raw_t = incoming_bp["tone"]
+        if isinstance(raw_t, list):
+            bp["tone"] = [str(x).strip() for x in raw_t if str(x).strip()]
+        elif isinstance(raw_t, str):
+            bp["tone"] = [x.strip() for x in raw_t.split(",") if x.strip()]
+    p.write_text(json.dumps(kit, indent=2) + "\n", encoding="utf-8")
+    return kit
+
+
+def format_business_summary(kit: dict) -> str:
+    if not kit:
+        return ""
+    bp = kit.get("business_profile") or {}
+    parts = []
+    name = kit.get("business_name") or kit.get("name") or ""
+    if name:
+        parts.append(f"Client: {name}")
+    preset = kit.get("default_preset") or kit.get("preset") or ""
+    if preset:
+        parts.append(f"Industry: {preset.replace('_', ' ')}")
+    if bp.get("what_you_sell"):
+        parts.append(f"Offers: {bp['what_you_sell']}")
+    if bp.get("audience"):
+        parts.append(f"Audience: {bp['audience']}")
+    if bp.get("languages"):
+        parts.append(f"Languages: {bp['languages']}")
+    if bp.get("tone"):
+        parts.append(f"Tone: {', '.join(bp['tone'])}")
+    if bp.get("music_vibe"):
+        parts.append(f"Music: {bp['music_vibe']}")
+    if bp.get("dos_and_donts"):
+        parts.append(f"Rules: {bp['dos_and_donts']}")
+    if bp.get("verified_facts"):
+        parts.append(f"Facts: {bp['verified_facts']}")
+    return " · ".join(parts)
 
 
 def list_clients() -> list[dict]:

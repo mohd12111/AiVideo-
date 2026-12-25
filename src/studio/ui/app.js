@@ -88,6 +88,7 @@ function copyCmd(txt) { navigator.clipboard?.writeText(txt); toast("Copied: " + 
 function openModal(id) {
   document.getElementById(id).classList.remove("hide");
   if (id === "modalNewEpisode") fillSelect("meClient", META.clients || [], (x) => x, (x) => x, ACTIVE_CLIENT);
+  if (id === "modalNewClient" && !MC_EDITING) resetNewClientWizard();
 }
 function closeModal(id) { document.getElementById(id).classList.add("hide"); }
 function closePlayer() {
@@ -985,13 +986,170 @@ async function uploadFiles(files) {
   }
 }
 
+/* 3-Step Client & Business Profile Wizard (v6.1.0) */
+let MC_STEP = 1;
+let MC_EDITING = false;
+let MC_PENDING_LOGO = null;
+
+function setMcStep(step) {
+  MC_STEP = Math.max(1, Math.min(3, step));
+  [1, 2, 3].forEach((n) => {
+    document.getElementById(`mc-step-${n}`).classList.toggle("hide", n !== MC_STEP);
+  });
+  document.querySelectorAll("#mcStepper .wiz-step").forEach((b) => {
+    b.classList.toggle("active", Number(b.dataset.ws) === MC_STEP);
+  });
+  document.getElementById("mcBackBtn").classList.toggle("hide", MC_STEP === 1);
+  document.getElementById("mcNextBtn").classList.toggle("hide", MC_STEP === 3);
+  document.getElementById("mcSaveBtn").classList.toggle("hide", MC_STEP !== 3);
+  document.getElementById("mcQuickSaveBtn").textContent = MC_EDITING ? "Save Changes" : "Create Client Now";
+  document.getElementById("mcSaveBtn").textContent = MC_EDITING ? "Save Client Profile" : "Create Client Folder";
+}
+function autoFillClientSlug() {
+  if (MC_EDITING) return;
+  document.getElementById("mcSlug").value = _slugify(val("mcName"));
+}
+function resetNewClientWizard() {
+  MC_EDITING = false;
+  MC_PENDING_LOGO = null;
+  document.getElementById("mcModalTitle").textContent = "Create New Client";
+  document.getElementById("mcSlug").disabled = false;
+  ["mcName", "mcSlug", "mcOffers", "mcAudience", "mcLocation", "mcLanguages", "mcWebsite", "mcCta", "mcFacts", "mcWatermark", "mcRules"].forEach((id) => {
+    const el = document.getElementById(id); if (el) el.value = "";
+  });
+  document.getElementById("mcPreset").value = "general_clean";
+  document.getElementById("mcAccent").value = "#2563eb";
+  document.getElementById("mcSecondary").value = "#0f172a";
+  document.getElementById("mcMusicVibe").value = "";
+  document.getElementById("mcLogoPrev").textContent = "Logo";
+  document.getElementById("mcColorSwatches").innerHTML = "";
+  document.getElementById("mcExtractBtn").classList.add("hide");
+  document.getElementById("mcRefVideoWrap").classList.remove("hide");
+  document.getElementById("mcRefVideo").value = "";
+  document.querySelectorAll("#mcToneChips .chip").forEach((c) => c.classList.remove("active"));
+  setMcStep(1);
+}
+async function openEditClientModal() {
+  if (!LIVE || !ACTIVE_CLIENT) { toast("Select a client first"); return; }
+  MC_EDITING = true;
+  MC_PENDING_LOGO = null;
+  document.getElementById("mcModalTitle").textContent = `Client Info — ${ACTIVE_CLIENT}`;
+  document.getElementById("mcSlug").value = ACTIVE_CLIENT;
+  document.getElementById("mcSlug").disabled = true;
+  document.getElementById("mcRefVideoWrap").classList.add("hide");
+  try {
+    const d = await apiFetch(`/api/client/profile?client=${encodeURIComponent(ACTIVE_CLIENT)}`);
+    const p = d.profile || {};
+    const bp = p.business_profile || {};
+    const card = (META.client_cards || []).find((c) => c.slug === ACTIVE_CLIENT);
+    document.getElementById("mcName").value = p.business_name || p.name || card?.name || ACTIVE_CLIENT;
+    document.getElementById("mcPreset").value = p.default_preset || p.preset || "general_clean";
+    document.getElementById("mcAccent").value = p.brand_color || p.accent_color || p.accent || "#2563eb";
+    document.getElementById("mcSecondary").value = p.secondary_color || "#0f172a";
+    document.getElementById("mcOffers").value = bp.what_you_sell || "";
+    document.getElementById("mcAudience").value = bp.audience || "";
+    document.getElementById("mcLocation").value = bp.location || "";
+    document.getElementById("mcLanguages").value = bp.languages || "";
+    document.getElementById("mcWebsite").value = bp.website || "";
+    document.getElementById("mcCta").value = p.default_cta || p.cta || "";
+    document.getElementById("mcFacts").value = bp.verified_facts || "";
+    document.getElementById("mcMusicVibe").value = bp.music_vibe || "";
+    document.getElementById("mcWatermark").value = p.default_watermark || "";
+    document.getElementById("mcRules").value = bp.dos_and_donts || "";
+    const tones = new Set(bp.tone || []);
+    document.querySelectorAll("#mcToneChips .chip").forEach((c) => c.classList.toggle("active", tones.has(c.dataset.tone)));
+    const lp = document.getElementById("mcLogoPrev");
+    if (card?.logo_rel) {
+      lp.innerHTML = `<img src="${mediaUrl(card.logo_rel)}&t=${Date.now()}" alt="logo" />`;
+      document.getElementById("mcExtractBtn").classList.remove("hide");
+    } else {
+      lp.textContent = "Logo";
+      document.getElementById("mcExtractBtn").classList.add("hide");
+    }
+    document.getElementById("mcColorSwatches").innerHTML = "";
+    setMcStep(1);
+    document.getElementById("modalNewClient").classList.remove("hide");
+  } catch (e) { toast(e.message, 4500); MC_EDITING = false; }
+}
+document.getElementById("mcLogoInput")?.addEventListener("change", (e) => {
+  const f = e.target.files?.[0]; if (!f) return;
+  MC_PENDING_LOGO = f;
+  const r = new FileReader();
+  r.onload = () => {
+    document.getElementById("mcLogoPrev").innerHTML = `<img src="${r.result}" alt="logo" />`;
+    document.getElementById("mcExtractBtn").classList.remove("hide");
+  };
+  r.readAsDataURL(f);
+});
+async function extractLogoColorsUI() {
+  const slug = _slugify(val("mcSlug") || ACTIVE_CLIENT);
+  if (!slug) { toast("Enter business name first"); return; }
+  try {
+    let rel = "";
+    if (MC_PENDING_LOGO) {
+      await apiFetch("/api/client/init", { method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ client: slug, name: val("mcName") || slug }) });
+      await uploadOne(MC_PENDING_LOGO, slug, "brand", "logo", "up");
+      rel = `clients/${slug}/assets/logos/${MC_PENDING_LOGO.name}`;
+      MC_PENDING_LOGO = null;
+    }
+    const d = await apiFetch("/api/client/logo-colors", { method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ client: slug, path: rel }) });
+    const box = document.getElementById("mcColorSwatches");
+    box.innerHTML = (d.colors || []).map((hx) => `<button type="button" class="color-chip" style="background:${hx}" title="Use ${hx}" onclick="document.getElementById('mcAccent').value='${hx}'"></button>`).join("");
+    if (d.colors?.[0]) document.getElementById("mcAccent").value = d.colors[0];
+    toast(`Picked ${(d.colors || []).length} colors from logo!`);
+  } catch (e) { toast(e.message, 4500); }
+}
+
 async function submitNewClient() {
   if (!LIVE) { toast("Backend offline — start Start_Video_Studio.bat"); return; }
-  const slug = val("mcSlug"); if (!slug) { toast("Enter a client slug"); return; }
+  const name = val("mcName") || val("mcSlug");
+  const slug = _slugify(val("mcSlug") || name);
+  if (!slug) { toast("Enter a business name"); setMcStep(1); return; }
+  const tones = [...document.querySelectorAll("#mcToneChips .chip.active")].map((c) => c.dataset.tone);
+  const payload = {
+    client: slug,
+    business_name: name,
+    default_preset: val("mcPreset"),
+    brand_color: val("mcAccent"),
+    secondary_color: val("mcSecondary"),
+    default_cta: val("mcCta") || "CONTACT US",
+    default_watermark: val("mcWatermark"),
+    business_profile: {
+      what_you_sell: val("mcOffers"),
+      audience: val("mcAudience"),
+      location: val("mcLocation"),
+      languages: val("mcLanguages"),
+      website: val("mcWebsite"),
+      verified_facts: val("mcFacts"),
+      tone: tones,
+      music_vibe: val("mcMusicVibe"),
+      dos_and_donts: val("mcRules"),
+    },
+  };
   try {
-    await apiFetch("/api/client/init", { method: "POST", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ client: slug, name: val("mcName") || slug, accent: val("mcAccent"), preset: val("mcPreset") }) });
-    closeModal("modalNewClient"); ACTIVE_CLIENT = slug; toast(`Created client '${slug}'`); loadMeta();
+    await apiFetch(MC_EDITING ? "/api/client/profile" : "/api/client/init", {
+      method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload),
+    });
+    if (MC_PENDING_LOGO) {
+      await uploadOne(MC_PENDING_LOGO, slug, "brand", "logo", "up");
+      MC_PENDING_LOGO = null;
+    }
+    const refFile = !MC_EDITING ? document.getElementById("mcRefVideo")?.files?.[0] : null;
+    if (refFile) {
+      await uploadOne(refFile, slug, "style_ref", "style_ref", "up");
+      apiFetch("/api/style/learn", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ client: slug }) }).catch(() => {});
+      toast(`Saved '${name}' & started learning style in background!`);
+    } else {
+      toast(MC_EDITING ? `Updated profile for '${name}'!` : `Created client '${name}'!`);
+    }
+    const wasEditing = MC_EDITING;
+    MC_EDITING = false;
+    closeModal("modalNewClient");
+    ACTIVE_CLIENT = slug;
+    await loadMeta();
+    if (wasEditing) renderClientHub();
   } catch (e) { toast(e.message, 4500); }
 }
 
@@ -1180,6 +1338,13 @@ function openStartEditModal(rel, name, cli, ep, isChange = false, prevPrompt = "
   document.getElementById("sePrompt").value = isChange ? prevPrompt : "";
   document.getElementById("sePlanBox").classList.add("hide");
   const card = (META.client_cards || []).find((c) => c.slug === cli);
+  const bz = document.getElementById("seBizBox");
+  if (card?.has_profile && card.business_summary) {
+    bz.classList.remove("hide");
+    document.getElementById("seBizTxt").textContent = card.business_summary;
+  } else {
+    bz.classList.add("hide");
+  }
   const ls = card?.learned_style;
   const lb = document.getElementById("seLearnedBox");
   if (ls?.has_style) {

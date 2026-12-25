@@ -28,6 +28,7 @@ STUDIO_DIR = Path(__file__).resolve().parent
 UI_DIR = STUDIO_DIR / "ui"
 
 sys.path.insert(0, str(SRC / "core"))
+sys.path.insert(0, str(SRC / "agency"))
 sys.path.insert(0, str(STUDIO_DIR))
 from paths import CLIENTS_DIR, PRESETS_DIR, list_clients, resolve_project, safe_slug  # noqa: E402
 from jobs import JobManager  # noqa: E402
@@ -35,14 +36,17 @@ from media_stream import resolve_safe_media, serve_media  # noqa: E402
 from pipeline_runner import run_master_pipeline  # noqa: E402
 import ai_router  # noqa: E402
 import style_learner  # noqa: E402
+import brand_kit  # noqa: E402
 
-STUDIO_VERSION = "6.0.0"
+STUDIO_VERSION = "6.1.0"
 INSTALL_STAMP = CLIENTS_DIR / ".ovs_installed.ok"
 _NO_WIN = 0x08000000 if os.name == "nt" else 0
 
 
 def _bucket_dir(proj: Any, bucket: str) -> Path:
     b = (bucket or "raw").lower()
+    if b in ("logo", "logos"):
+        return proj.client_dir / "assets" / "logos"
     if b in ("style_ref", "style_refs", "style"):
         return proj.client_dir / "assets" / "style_references"
     if b in ("cuts", "cut", "merged"):
@@ -272,15 +276,28 @@ def list_meta() -> dict[str, Any]:
 
     for c in clients:
         cdir = CLIENTS_DIR / c
-        # Load brand.json if available
-        brand = {"name": c.replace("_", " ").title(), "accent": "#2563eb", "preset": "general_clean", "logo_rel": ""}
+        # Load brand.json cleanly (supports both brand_kit v1 & legacy keys)
+        brand = {
+            "name": c.replace("_", " ").title(),
+            "accent": "#2563eb",
+            "secondary": "#0c0f14",
+            "preset": "general_clean",
+            "cta": "CONTACT US",
+            "logo_rel": "",
+            "business_profile": {},
+            "business_summary": "",
+        }
         bj = cdir / "brand.json"
         if bj.exists():
             try:
                 bd = json.loads(bj.read_text(encoding="utf-8"))
-                brand["name"] = bd.get("name") or brand["name"]
-                brand["accent"] = bd.get("accent_color") or bd.get("accent") or brand["accent"]
-                brand["preset"] = bd.get("preset") or brand["preset"]
+                brand["name"] = bd.get("business_name") or bd.get("name") or brand["name"]
+                brand["accent"] = bd.get("brand_color") or bd.get("accent_color") or bd.get("accent") or brand["accent"]
+                brand["secondary"] = bd.get("secondary_color") or brand["secondary"]
+                brand["preset"] = bd.get("default_preset") or bd.get("preset") or brand["preset"]
+                brand["cta"] = bd.get("default_cta") or bd.get("cta") or brand["cta"]
+                brand["business_profile"] = bd.get("business_profile") or {}
+                brand["business_summary"] = brand_kit.format_business_summary(bd)
             except Exception:
                 pass
         lg_dir = cdir / "assets" / "logos"
@@ -412,9 +429,14 @@ def list_meta() -> dict[str, Any]:
             "slug": c,
             "name": brand["name"],
             "accent": brand["accent"],
+            "secondary": brand["secondary"],
             "preset": brand["preset"],
+            "cta": brand["cta"],
             "logo_rel": brand["logo_rel"],
             "cover_rel": cover_rel,
+            "business_profile": brand["business_profile"],
+            "business_summary": brand["business_summary"],
+            "has_profile": bool(any(str(v).strip() for k, v in (brand["business_profile"] or {}).items() if k != "tone") or (brand["business_profile"] or {}).get("tone")),
             "episode_count": len(projs),
             "raw_video_count": raw_total,
             "edited_video_count": edited_total,
@@ -530,6 +552,17 @@ class StudioHandler(BaseHTTPRequestHandler):
             self.send_header("Content-Length", str(len(raw)))
             self.end_headers()
             self.wfile.write(raw)
+        elif path == "/api/client/profile":
+            qs = urllib.parse.parse_qs(parsed.query)
+            cli = safe_slug((qs.get("client") or ["default_client"])[0])
+            bp = CLIENTS_DIR / cli / "brand.json"
+            kit = json.loads(bp.read_text(encoding="utf-8")) if bp.exists() else {}
+            self._send_json({
+                "ok": True,
+                "client": cli,
+                "profile": kit,
+                "summary": brand_kit.format_business_summary(kit),
+            })
         elif path == "/api/style/status":
             qs = urllib.parse.parse_qs(parsed.query)
             cli = safe_slug((qs.get("client") or ["default_client"])[0])
@@ -738,13 +771,52 @@ class StudioHandler(BaseHTTPRequestHandler):
             return
 
         if parsed.path == "/api/client/init":
-            args = [py, str(SRC / "agency" / "brand_kit.py"), "init", client,
-                    "--name", str(data.get("name") or client),
-                    "--preset", str(data.get("preset") or "general_clean"),
-                    "--accent", str(data.get("accent") or "#2563eb"),
-                    "--cta", str(data.get("cta") or "LEARN MORE")]
-            p = subprocess.run(args, capture_output=True, text=True)
-            self._send_json({"ok": p.returncode == 0, "client": client, "log": (p.stdout + p.stderr).strip()}, 200 if p.returncode == 0 else 500)
+            kit = brand_kit.save_client_profile(client, data)
+            self._send_json({"ok": True, "client": kit["slug"], "profile": kit, "summary": brand_kit.format_business_summary(kit)})
+            return
+
+        if parsed.path == "/api/client/profile":
+            kit = brand_kit.save_client_profile(client, data)
+            self._send_json({"ok": True, "client": kit["slug"], "profile": kit, "summary": brand_kit.format_business_summary(kit)})
+            return
+
+        if parsed.path == "/api/client/logo-colors":
+            rel = str(data.get("path") or "")
+            target = resolve_safe_media(rel, CLIENT_ONLY_ROOTS)
+            if target is None or target.suffix.lower() not in IMAGE_EXTS:
+                # Try first logo in client's assets/logos/
+                lg_dir = CLIENTS_DIR / client / "assets" / "logos"
+                logos = sorted(p for p in lg_dir.iterdir() if p.is_file() and p.suffix.lower() in IMAGE_EXTS) if lg_dir.exists() else []
+                target = logos[0] if logos else None
+            if target is None:
+                self._send_json({"error": "Upload a logo image first."}, 400)
+                return
+            try:
+                from PIL import Image
+                img = Image.open(target).convert("RGBA")
+                img.thumbnail((160, 160))
+                # Drop transparent & pure white/black background pixels
+                px = [
+                    (r, g, b) for r, g, b, a in img.getdata()
+                    if a > 180 and not (r > 242 and g > 242 and b > 242) and not (r < 14 and g < 14 and b < 14)
+                ]
+                if not px:
+                    self._send_json({"ok": True, "colors": ["#2563eb", "#0f172a"]})
+                    return
+                tmp = Image.new("RGB", (len(px), 1))
+                tmp.putdata(px)
+                q = tmp.quantize(colors=6)
+                pal = q.getpalette()[:18]
+                counts = sorted(q.getcolors() or [], reverse=True)
+                hexes = []
+                for _, idx in counts:
+                    r, g, b = pal[idx * 3 : idx * 3 + 3]
+                    hx = f"#{r:02x}{g:02x}{b:02x}"
+                    if hx not in hexes:
+                        hexes.append(hx)
+                self._send_json({"ok": True, "colors": hexes[:5] or ["#2563eb", "#0f172a"]})
+            except Exception as exc:
+                self._send_json({"error": f"Color extraction failed: {exc}"}, 500)
             return
 
         if parsed.path == "/api/project/init":
@@ -1099,11 +1171,20 @@ class StudioHandler(BaseHTTPRequestHandler):
             style_note = str(l_prefs.get("auto_summary") or "")
             if learned.get("custom_notes"):
                 style_note = (style_note + " " + str(learned["custom_notes"])).strip()
+            biz_summary = ""
+            bp_file = proj.client_dir / "brand.json"
+            if bp_file.exists():
+                try:
+                    biz_summary = brand_kit.format_business_summary(json.loads(bp_file.read_text(encoding="utf-8")))
+                except Exception:
+                    pass
             wm_text = str(data.get("watermark") or "DRAFT - APPROVAL COPY").strip() or "DRAFT - APPROVAL COPY"
 
             def _run_start_edit(jid_: str) -> None:
-                JM.update(jid_, progress=10, stage="[1/3] AI Ensemble analyzing direction & client style...")
+                JM.update(jid_, progress=10, stage="[1/3] AI Ensemble analyzing direction, business & style...")
                 ens_prompt = f"Video editing direction: '{prompt_txt}'."
+                if biz_summary:
+                    ens_prompt += f" Business context: {biz_summary}."
                 if style_note:
                     ens_prompt += f" Align with client's learned style: {style_note}"
                 ens = ai_router.run_ensemble(ens_prompt + " Give 2 concise production notes.", system="You are a concise film editor.")
@@ -1358,7 +1439,18 @@ class StudioHandler(BaseHTTPRequestHandler):
             plan = direct_prompt(prompt_txt)
             learned = style_learner.load_learned_style(client) if data.get("client") else {}
             l_prefs = learned.get("preferences") or {}
+            biz_summary = ""
+            if data.get("client"):
+                bp_file = CLIENTS_DIR / client / "brand.json"
+                if bp_file.exists():
+                    try:
+                        biz_summary = brand_kit.format_business_summary(json.loads(bp_file.read_text(encoding="utf-8")))
+                    except Exception:
+                        pass
             ens_prompt = f"Give 2 short practical editing tips for this video direction: '{prompt_txt}'."
+            if biz_summary:
+                plan["business_context"] = biz_summary
+                ens_prompt += f" Business context: {biz_summary}."
             if l_prefs.get("auto_summary"):
                 plan["client_learned_style"] = l_prefs
                 ens_prompt += f" Client style profile: {l_prefs['auto_summary']}"

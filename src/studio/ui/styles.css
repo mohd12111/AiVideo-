@@ -579,6 +579,39 @@ input:focus, select:focus, textarea:focus { outline: none; border-color: var(--p
 .mpill.style-on { background: var(--ok-soft); color: var(--ok); border: 1px solid rgba(5, 150, 105, 0.3); }
 .btn.style-active { border-color: rgba(5, 150, 105, 0.45); background: var(--ok-soft); color: var(--ok); }
 
+/* v6.1.0 3-Step Client & Business Profile Wizard */
+.wiz-steps {
+  display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin-bottom: 16px;
+  background: var(--surface-2); padding: 4px; border-radius: 10px; border: 1px solid var(--border);
+}
+.wiz-step {
+  display: inline-flex; align-items: center; justify-content: center; gap: 7px;
+  padding: 8px 10px; border-radius: 7px; border: none; background: transparent;
+  color: var(--muted); font-size: 12.5px; font-weight: 700; transition: all 140ms ease;
+}
+.wiz-step b {
+  width: 20px; height: 20px; border-radius: 50%; background: var(--border); color: var(--text);
+  display: inline-grid; place-items: center; font-size: 11px;
+}
+.wiz-step.active { background: var(--surface); color: var(--primary); box-shadow: var(--shadow-sm); }
+.wiz-step.active b { background: var(--primary); color: #fff; }
+.logo-pick-row { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.logo-prev {
+  width: 54px; height: 54px; border-radius: 10px; border: 1px dashed var(--border-hi);
+  background: var(--surface-2); display: grid; place-items: center; font-size: 11px;
+  color: var(--subtle); font-weight: 700; overflow: hidden; flex-shrink: 0;
+}
+.logo-prev img { width: 100%; height: 100%; object-fit: contain; padding: 4px; background: #fff; }
+.color-chip {
+  width: 24px; height: 24px; border-radius: 6px; border: 1px solid rgba(0, 0, 0, 0.15);
+  cursor: pointer; transition: transform 120ms ease;
+}
+.color-chip:hover { transform: scale(1.12); }
+.biz-pill-box {
+  padding: 8px 12px; border-radius: 9px; font-size: 12px; color: var(--raw-fg);
+  background: var(--raw-bg); border: 1px solid rgba(29, 78, 216, 0.25);
+}
+
 @media (prefers-reduced-motion: reduce) {
   * { transition: none !important; animation: none !important; }
 }
