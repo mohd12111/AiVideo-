@@ -438,6 +438,49 @@ class StudioHandler(BaseHTTPRequestHandler):
             self._send_json({"ok": True, "client": proj.client, "folder": proj.project, "raw_dir": str(proj.raw_dir)})
             return
 
+        if parsed.path == "/api/install-dep":
+            dep = str(data.get("dep") or "all").strip()
+            req_map = {
+                "core": ["requirements-core.txt"],
+                "faster_whisper": ["requirements-transcribe.txt"],
+                "rembg": ["requirements-cutout.txt"],
+                "librosa": ["requirements-audio.txt"],
+                "all": ["requirements-core.txt", "requirements-transcribe.txt", "requirements-cutout.txt", "requirements-audio.txt"],
+            }
+            if dep not in req_map:
+                self._send_json({"error": f"Unknown tool group '{dep}'."}, 400)
+                return
+            ikey = f"system/install_{dep}"
+            if JM.has_active(ikey):
+                self._send_json({"error": f"Already installing '{dep}'."}, 409)
+                return
+            req_files = [str(ROOT / r) for r in req_map[dep] if (ROOT / r).exists()]
+
+            def _run_inst(jid_: str) -> None:
+                all_ok = True
+                for rf in req_files:
+                    ok, _ = JM.run_cmd(jid_, [py, "-m", "pip", "install", "-r", rf], stage=f"Installing {Path(rf).stem}")
+                    if not ok:
+                        all_ok = False
+                if dep in ("core", "all") and (ROOT / "src" / "core" / "download_assets.py").exists():
+                    JM.run_cmd(jid_, [py, str(ROOT / "src" / "core" / "download_assets.py"), "--minimal"], stage="Fetching free CC0 models")
+                JM.update(jid_, status="done" if all_ok else "error",
+                          stage="Installed & Ready" if all_ok else "Install had warnings",
+                          progress=100 if all_ok else 0)
+
+            jid = JM.enqueue(ikey, f"Install {dep}", "system", dep, _run_inst)
+            self._send_json({"ok": True, "job_id": jid, "dep": dep})
+            return
+
+        if parsed.path == "/api/create-icon":
+            if os.name != "nt":
+                self._send_json({"error": "Desktop shortcut helper is Windows-only right now."}, 400)
+                return
+            ps1 = ROOT / "install" / "create_desktop_icon.ps1"
+            p = subprocess.run(["powershell", "-ExecutionPolicy", "Bypass", "-File", str(ps1)], capture_output=True, text=True)
+            self._send_json({"ok": p.returncode == 0, "log": (p.stdout + p.stderr).strip()}, 200 if p.returncode == 0 else 500)
+            return
+
         if parsed.path == "/api/open-folder":
             proj = resolve_project(folder, client=client, must_exist=False)
             which = data.get("which")

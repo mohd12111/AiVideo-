@@ -429,6 +429,8 @@ async function refreshJobs() {
         ${(j.status==='running'||j.status==='queued')?`<button class="btn danger sm" style="margin-top:7px" onclick="cancelJob('${j.id}')">Cancel</button>`:""}
         ${j.logs.length?`<div class="job-logs">${esc(j.logs.slice(-6).join("\n"))}</div>`:""}
       </div>`).join("");
+    const doneInstall = jobs.find((j) => j.client === "system" && j.status === "done" && !LAST_DONE.has(j.id));
+    if (doneInstall) { LAST_DONE.add(doneInstall.id); toast(`Ready: ${doneInstall.label}`); loadMeta(); }
     const pipe = jobs.find((j) => j.result && Array.isArray(j.result.stages));
     if (pipe) {
       for (const st of pipe.result.stages) {
@@ -440,6 +442,22 @@ async function refreshJobs() {
   } catch {}
 }
 
+async function installDep(dep) {
+  if (!LIVE) { toast("Backend offline — start Start_Video_Studio.bat"); return; }
+  try {
+    const d = await apiFetch("/api/install-dep", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ dep }) });
+    toast(`Installing '${dep}' in background (${d.job_id})`); refreshJobs();
+  } catch (e) { toast(e.message, 4500); }
+}
+
+async function createDesktopIcon() {
+  if (!LIVE) { toast("Backend offline"); return; }
+  try {
+    const d = await apiFetch("/api/create-icon", { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" });
+    toast(d.ok ? "Desktop icon 'Open Video Studio' created!" : "Failed to create icon");
+  } catch (e) { toast(e.message, 4500); }
+}
+
 function renderModules() {
   const mods = window.OVS_MODULES || [];
   document.getElementById("modCount").textContent = String(mods.length);
@@ -449,8 +467,11 @@ function renderModules() {
   const list = mods.filter((m) => (ACTIVE_CAT === "All" || m.cat === ACTIVE_CAT) && (!q || m.id.includes(q) || m.title.toLowerCase().includes(q) || m.desc.toLowerCase().includes(q)));
   document.getElementById("modGrid").innerHTML = list.map((m) => {
     const ok = (META.deps || {})[m.dep] !== false;
-    const badge = !LIVE ? `<span class="badge">offline</span>` : (ok ? `<span class="badge ok">ready</span>` : `<span class="badge miss">opt: ${esc(m.dep)}</span>`);
-    return `<div class="mod-card"><div class="mod-head"><span class="mod-cmd">${esc(m.id)}</span>${badge}</div><div class="mod-title">${esc(m.title)}</div><div class="mod-desc">${esc(m.desc)}</div><button class="btn sec sm" onclick="switchView('${esc(m.view)}')">Open</button></div>`;
+    const badge = !LIVE ? `<span class="badge">offline</span>` : (ok ? `<span class="badge ok">ready</span>` : `<span class="badge miss">missing: ${esc(m.dep)}</span>`);
+    const actBtn = (LIVE && !ok)
+      ? `<button class="btn sm" onclick="installDep('${esc(m.dep)}')">Install Tool</button>`
+      : `<button class="btn sec sm" onclick="switchView('${esc(m.view)}')">Open</button>`;
+    return `<div class="mod-card"><div class="mod-head"><span class="mod-cmd">${esc(m.id)}</span>${badge}</div><div class="mod-title">${esc(m.title)}</div><div class="mod-desc">${esc(m.desc)}</div>${actBtn}</div>`;
   }).join("");
 }
 
