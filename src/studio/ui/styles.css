@@ -559,6 +559,18 @@ input:focus, select:focus, textarea:focus { outline: none; border-color: var(--p
 .job-card.done .bar > div { background: var(--ok); }
 .job-card.error .bar > div { background: var(--err); }
 
+/* v6.0.0 Self-Learning Client Brand Style */
+.style-pill-box {
+  padding: 9px 12px; border-radius: 9px;
+  background: var(--ok-soft); border: 1px solid rgba(5, 150, 105, 0.30);
+}
+.style-profile-card {
+  padding: 13px 15px; border-radius: 10px;
+  background: var(--ok-soft); border: 1px solid rgba(5, 150, 105, 0.30);
+}
+.mpill.style-on { background: var(--ok-soft); color: var(--ok); border: 1px solid rgba(5, 150, 105, 0.3); }
+.btn.style-active { border-color: rgba(5, 150, 105, 0.45); background: var(--ok-soft); color: var(--ok); }
+
 @media (prefers-reduced-motion: reduce) {
   * { transition: none !important; animation: none !important; }
 }

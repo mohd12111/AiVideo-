@@ -345,6 +345,12 @@ function renderClientHub() {
   logoEl.innerHTML = card.logo_rel ? `<img src="${mediaUrl(card.logo_rel)}" alt="" />` : esc((card.name || "C").slice(0, 2).toUpperCase());
   document.getElementById("chName").textContent = card.name;
   document.getElementById("chStats").textContent = `${card.episode_count} episode(s) · ${card.raw_video_count} raw · ${card.edited_video_count} final`;
+  const sBtn = document.getElementById("chStyleBtn");
+  if (sBtn) {
+    const hasSt = Boolean(card.learned_style?.has_style);
+    sBtn.classList.toggle("style-active", hasSt);
+    sBtn.textContent = hasSt ? "Style Learned ✓" : "Brand Style";
+  }
   const eps = (META.client_projects || {})[ACTIVE_CLIENT] || [];
   if (CH_EP && !eps.some((e) => e.name === CH_EP)) { CH_EP = ""; CH_FOLDER = ""; }
   const epSelect = document.getElementById("chEpSelect");
@@ -581,6 +587,7 @@ function renderClients() {
           <span class="mpill">${c.episode_count} episode${c.episode_count===1?'':'s'}</span>
           <span class="mpill raw">${c.raw_video_count} raw</span>
           <span class="mpill ed">${c.edited_video_count} edited</span>
+          ${c.learned_style?.has_style ? `<span class="mpill style-on">Style Learned</span>` : ""}
         </div>
         <div class="btn-row" style="margin-top:auto">
           <button class="btn sm" onclick="openClientEpisodes('${esc(c.slug)}')">View Episodes</button>
@@ -618,6 +625,7 @@ function _mediaCardHtml(item, badgeCls, badgeTxt, epClient, epName, withActions 
     } else if (CH_FOLDER === "final") {
       primaryRow = `<div class="card-primary-row">
         <button class="btn sec sm" onclick="openThumbsModal('${esc(item.rel)}','${esc(epClient)}','${esc(epName)}')">Thumbnail</button>
+        <button class="btn ghost sm" style="flex:0 0 auto;padding:5px 8px;border:1px solid var(--border)" title="Learn this video's style for future edits" onclick="learnStyleFromVideo('${esc(item.rel)}','${esc(epClient)}')">Learn Style</button>
       </div>`;
     }
   }
@@ -1006,12 +1014,13 @@ async function refreshJobs() {
         ${logHtml}
       </div>`;
     }).join("");
-    const doneAny = jobs.find((j) => (j.client === "system" || j.label.startsWith("Start Edit") || j.label.startsWith("Final Export") || j.label.startsWith("Generate Thumbnails") || j.label.startsWith("Merge ")) && j.status === "done" && !LAST_DONE.has(j.id));
+    const doneAny = jobs.find((j) => (j.client === "system" || j.label.startsWith("Start Edit") || j.label.startsWith("Final Export") || j.label.startsWith("Generate Thumbnails") || j.label.startsWith("Merge ") || j.label.startsWith("Learn Style")) && j.status === "done" && !LAST_DONE.has(j.id));
     if (doneAny) {
       LAST_DONE.add(doneAny.id);
       toast(`Ready: ${doneAny.label}`);
       loadMeta();
       if (!document.getElementById("modalThumbs").classList.contains("hide")) refreshThumbsModal();
+      if (!document.getElementById("modalClientStyle").classList.contains("hide")) refreshClientStyleModal();
     }
     const pipe = jobs.find((j) => j.result && Array.isArray(j.result.stages));
     if (pipe) {
@@ -1130,6 +1139,18 @@ function openStartEditModal(rel, name, cli, ep, isChange = false, prevPrompt = "
   else pn.classList.add("hide");
   document.getElementById("sePrompt").value = isChange ? prevPrompt : "";
   document.getElementById("sePlanBox").classList.add("hide");
+  const card = (META.client_cards || []).find((c) => c.slug === cli);
+  const ls = card?.learned_style;
+  const lb = document.getElementById("seLearnedBox");
+  if (ls?.has_style) {
+    lb.classList.remove("hide");
+    document.getElementById("seApplyStyle").checked = true;
+    document.getElementById("seLearnedTxt").textContent = ls.auto_summary || `${ls.lut} · ${ls.pacing} · ${ls.target_lufs} LUFS`;
+    if (ls.clarity) document.getElementById("seClarity").value = ls.clarity;
+  } else {
+    lb.classList.add("hide");
+    document.getElementById("seApplyStyle").checked = false;
+  }
   openModal("modalStartEdit");
   setTimeout(() => document.getElementById("sePrompt").focus(), 60);
 }
@@ -1139,7 +1160,7 @@ async function previewStartEditPlan() {
   if (!LIVE) { toast("Backend offline"); return; }
   const prompt = val("sePrompt") || "Clean modern video with crisp clarity";
   try {
-    const d = await apiFetch("/api/direct", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ prompt }) });
+    const d = await apiFetch("/api/direct", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ prompt, client: SE_CTX?.cli || ACTIVE_CLIENT }) });
     const box = document.getElementById("sePlanBox");
     box.textContent = JSON.stringify(d.plan, null, 2);
     box.classList.remove("hide");
@@ -1157,10 +1178,121 @@ async function submitStartEdit() {
         clarity: +val("seClarity") || 0.14,
         watermark: val("seWatermark") || "DRAFT - APPROVAL COPY",
         fix_exposure: document.getElementById("seExposure").checked,
+        apply_learned_style: document.getElementById("seApplyStyle").checked,
       }) });
     closeModal("modalStartEdit");
-    toast(`Producing v${d.version} Preview in background (${d.job_id})`);
+    toast(`Producing v${d.version} Preview${d.learned_applied ? " (aligned to brand style)" : ""} (${d.job_id})`);
     refreshJobs();
+  } catch (e) { toast(e.message, 4500); }
+}
+
+/* Client Self-Learning Brand Style Modal (v6.0.0) */
+async function openClientStyleModal() {
+  if (!LIVE || !ACTIVE_CLIENT) { toast("Select a client first"); return; }
+  document.getElementById("csTitle").textContent = `Brand Style — ${ACTIVE_CLIENT}`;
+  document.getElementById("csRefHint").textContent = `Saves into clients/${ACTIVE_CLIENT}/assets/style_references/ (100% private & local)`;
+  openModal("modalClientStyle");
+  await refreshClientStyleModal();
+}
+async function refreshClientStyleModal() {
+  if (!ACTIVE_CLIENT) return;
+  try {
+    const d = await apiFetch(`/api/style/status?client=${encodeURIComponent(ACTIVE_CLIENT)}`);
+    const grid = document.getElementById("csRefsGrid");
+    if (!d.refs?.length) {
+      grid.innerHTML = `<div style="color:var(--subtle);font-size:12.5px;grid-column:1/-1">No reference videos uploaded yet. Upload a sample above (or click <b>Learn Style</b> on any Final Export video).</div>`;
+    } else {
+      grid.innerHTML = d.refs.map((r) => `
+        <div class="media-card">
+          <div class="thumb-wrap" onclick="openPlayer('${esc(r.rel)}','${esc(r.name)}')">
+            <img src="${thumbUrl(r.rel)}" loading="lazy" alt="${esc(r.name)}" />
+            <span class="thumb-tag preview">REF</span>
+          </div>
+          <div class="media-info">
+            <div class="media-name" title="${esc(r.name)}">${esc(r.name)}</div>
+            <div class="media-actions">
+              <button class="act-btn" onclick="learnStyleFromVideo('${esc(r.rel)}','${esc(ACTIVE_CLIENT)}')">Learn This</button>
+              <button class="act-btn del" style="margin-left:auto" onclick="confirmDeleteOne('${esc(r.rel)}','${esc(r.name)}')">Trash</button>
+            </div>
+          </div>
+        </div>`).join("");
+    }
+    const prefs = d.style?.preferences || {};
+    const pc = document.getElementById("csProfileCard");
+    if (prefs.lut || prefs.auto_summary) {
+      pc.classList.remove("hide");
+      document.getElementById("csUpdatedAt").textContent = d.style.updated_at || "Learned";
+      document.getElementById("csSummary").textContent = prefs.auto_summary || "Style profile ready.";
+      document.getElementById("csChips").innerHTML = [
+        prefs.lut ? `<span class="mpill style-on">LUT: ${esc(prefs.lut.replace('.cube',''))}</span>` : "",
+        prefs.pacing ? `<span class="mpill raw">Pacing: ${esc(prefs.pacing.replace('_',' '))} (${prefs.avg_shot_sec}s/shot)</span>` : "",
+        prefs.transition_style ? `<span class="mpill cuts">TX: ${esc(prefs.transition_style.replace('_',' '))}</span>` : "",
+        prefs.clarity ? `<span class="mpill">Clarity: ${prefs.clarity}</span>` : "",
+        prefs.target_lufs ? `<span class="mpill preview">${prefs.target_lufs} LUFS</span>` : "",
+        prefs.bpm ? `<span class="mpill final">${prefs.bpm} BPM</span>` : "",
+      ].filter(Boolean).join("");
+    } else {
+      pc.classList.add("hide");
+    }
+    document.getElementById("csNotes").value = d.style?.custom_notes || "";
+  } catch (e) { toast(e.message, 4500); }
+}
+document.getElementById("csRefInput")?.addEventListener("change", async (e) => {
+  const files = e.target.files; if (!files?.length || !ACTIVE_CLIENT) return;
+  const wrap = document.getElementById("csProgWrap"); wrap.classList.remove("hide");
+  let ok = 0;
+  for (const f of files) {
+    document.getElementById("csLabel").textContent = `Uploading ${f.name}...`;
+    try {
+      await new Promise((resolve, reject) => {
+        const xhr = new XMLHttpRequest();
+        xhr.open("POST", `${API}/api/upload?client=${encodeURIComponent(ACTIVE_CLIENT)}&folder=style_ref&bucket=style_ref&file=${encodeURIComponent(f.name)}`);
+        xhr.upload.onprogress = (ev) => {
+          if (ev.lengthComputable) {
+            const pct = Math.round((ev.loaded / ev.total) * 100);
+            document.getElementById("csPct").textContent = `${pct}%`;
+            document.getElementById("csBar").style.width = `${pct}%`;
+          }
+        };
+        xhr.onload = () => xhr.status < 300 ? resolve() : reject(new Error(`HTTP ${xhr.status}`));
+        xhr.onerror = () => reject(new Error("Network error"));
+        xhr.send(f);
+      });
+      ok++;
+    } catch (err) { toast(`${f.name}: ${err.message}`, 4500); }
+  }
+  wrap.classList.add("hide"); e.target.value = "";
+  if (ok) { toast(`Uploaded ${ok} reference video(s)! Click Learn Style Now.`); await refreshClientStyleModal(); await loadMeta(); }
+});
+async function runLearnClientStyle() {
+  if (!LIVE || !ACTIVE_CLIENT) return;
+  try {
+    const d = await apiFetch("/api/style/learn", { method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ client: ACTIVE_CLIENT, custom_notes: val("csNotes") }) });
+    toast(`Learning style from references (${d.job_id})`); refreshJobs();
+  } catch (e) { toast(e.message, 4500); }
+}
+async function learnStyleFromVideo(rel, cli) {
+  if (!LIVE) return;
+  try {
+    const d = await apiFetch("/api/style/learn", { method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ client: cli, path: rel }) });
+    toast(`Learning style from video in background (${d.job_id})`); refreshJobs();
+  } catch (e) { toast(e.message, 4500); }
+}
+async function saveClientStyleNotes() {
+  if (!LIVE || !ACTIVE_CLIENT) return;
+  try {
+    await apiFetch("/api/style/save-notes", { method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ client: ACTIVE_CLIENT, custom_notes: val("csNotes") }) });
+    toast("Style notes saved!"); await refreshClientStyleModal(); await loadMeta();
+  } catch (e) { toast(e.message, 4500); }
+}
+async function clearClientStyle() {
+  if (!LIVE || !ACTIVE_CLIENT) return;
+  try {
+    await apiFetch("/api/style/clear", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ client: ACTIVE_CLIENT }) });
+    toast("Client learned style reset."); await refreshClientStyleModal(); await loadMeta();
   } catch (e) { toast(e.message, 4500); }
 }
 
@@ -1395,7 +1527,7 @@ document.addEventListener("keydown", (e) => {
   if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") { e.preventDefault(); openPalette(); return; }
   if (e.key === "Escape") {
     closePalette(); closePlayer(); closeCompare();
-    ["modalNewClient", "modalNewEpisode", "modalQuickUpload", "modalRename", "modalMove", "modalDelete", "modalStartEdit", "modalFinalize", "modalThumbs"].forEach(closeModal);
+    ["modalNewClient", "modalNewEpisode", "modalQuickUpload", "modalRename", "modalMove", "modalDelete", "modalStartEdit", "modalFinalize", "modalThumbs", "modalClientStyle"].forEach(closeModal);
     return;
   }
   const pv = document.getElementById("plVid");

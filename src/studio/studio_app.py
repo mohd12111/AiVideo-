@@ -34,14 +34,17 @@ from jobs import JobManager  # noqa: E402
 from media_stream import resolve_safe_media, serve_media  # noqa: E402
 from pipeline_runner import run_master_pipeline  # noqa: E402
 import ai_router  # noqa: E402
+import style_learner  # noqa: E402
 
-STUDIO_VERSION = "5.9.0"
+STUDIO_VERSION = "6.0.0"
 INSTALL_STAMP = CLIENTS_DIR / ".ovs_installed.ok"
 _NO_WIN = 0x08000000 if os.name == "nt" else 0
 
 
 def _bucket_dir(proj: Any, bucket: str) -> Path:
     b = (bucket or "raw").lower()
+    if b in ("style_ref", "style_refs", "style"):
+        return proj.client_dir / "assets" / "style_references"
     if b in ("cuts", "cut", "merged"):
         return proj.merged_dir / proj.project
     if b in ("preview", "previews", "watermark"):
@@ -402,6 +405,9 @@ def list_meta() -> dict[str, Any]:
             })
 
         projects_map[c] = projs
+        ls = style_learner.load_learned_style(c)
+        ls_refs = style_learner.list_style_refs(c)
+        ls_prefs = ls.get("preferences") or {}
         client_cards.append({
             "slug": c,
             "name": brand["name"],
@@ -412,6 +418,19 @@ def list_meta() -> dict[str, Any]:
             "episode_count": len(projs),
             "raw_video_count": raw_total,
             "edited_video_count": edited_total,
+            "learned_style": {
+                "has_style": bool(ls_prefs),
+                "lut": ls_prefs.get("lut", ""),
+                "pacing": ls_prefs.get("pacing", ""),
+                "transition_style": ls_prefs.get("transition_style", ""),
+                "target_lufs": ls_prefs.get("target_lufs"),
+                "clarity": ls_prefs.get("clarity"),
+                "bpm": ls_prefs.get("bpm"),
+                "auto_summary": ls_prefs.get("auto_summary", ""),
+                "custom_notes": ls.get("custom_notes", ""),
+                "ref_count": len(ls_refs),
+                "updated_at": ls.get("updated_at", ""),
+            },
         })
 
     luts = sorted(p.name for p in LUTS_DIR.glob("*.cube")) if LUTS_DIR.exists() else []
@@ -511,6 +530,15 @@ class StudioHandler(BaseHTTPRequestHandler):
             self.send_header("Content-Length", str(len(raw)))
             self.end_headers()
             self.wfile.write(raw)
+        elif path == "/api/style/status":
+            qs = urllib.parse.parse_qs(parsed.query)
+            cli = safe_slug((qs.get("client") or ["default_client"])[0])
+            self._send_json({
+                "ok": True,
+                "client": cli,
+                "refs": style_learner.list_style_refs(cli),
+                "style": style_learner.load_learned_style(cli),
+            })
         elif path == "/api/thumbnails/list":
             qs = urllib.parse.parse_qs(parsed.query)
             cli = safe_slug((qs.get("client") or ["default_client"])[0])
@@ -953,9 +981,63 @@ class StudioHandler(BaseHTTPRequestHandler):
             self._send_json(res, 200 if res.get("ok") else 400)
             return
 
+        if parsed.path == "/api/style/learn":
+            rel_opt = str(data.get("path") or "").strip()
+            custom_notes = data.get("custom_notes")
+            skey = f"{client}/style_learn"
+            if JM.has_active(skey):
+                self._send_json({"error": "Style learning is already running for this client."}, 409)
+                return
+            vid_list: list[Path] | None = None
+            if rel_opt:
+                tp = resolve_safe_media(rel_opt, CLIENT_ONLY_ROOTS)
+                if tp is None or tp.suffix.lower() not in VIDEO_EXTS:
+                    self._send_json({"error": "Invalid reference video file."}, 403)
+                    return
+                vid_list = [tp]
+
+            def _run_learn(jid_: str) -> None:
+                JM.update(jid_, progress=20, stage="Analyzing reference color, cuts, pacing & audio...")
+                try:
+                    res = style_learner.learn_client_style(
+                        client,
+                        video_paths=vid_list,
+                        custom_notes=str(custom_notes) if custom_notes is not None else None,
+                    )
+                    pref = res.get("preferences") or {}
+                    JM.update(
+                        jid_, status="done", progress=100,
+                        stage="Client style learned & saved!",
+                        log=f"STYLE_LEARNED_OK: {pref.get('auto_summary', '')}",
+                        result={"preferences": pref},
+                    )
+                except Exception as exc:
+                    JM.update(jid_, status="error", progress=0, stage=f"Learn failed: {exc}", log=f"ERROR: {exc}")
+
+            jid = JM.enqueue(skey, f"Learn Style ({client})", client, "style_references", _run_learn)
+            self._send_json({"ok": True, "job_id": jid})
+            return
+
+        if parsed.path == "/api/style/save-notes":
+            p = style_learner.learned_style_path(client)
+            cur = style_learner.load_learned_style(client) or {"client": client, "preferences": {}}
+            cur["custom_notes"] = str(data.get("custom_notes") or "").strip()
+            cur["updated_at"] = time.strftime("%Y-%m-%d %H:%M")
+            p.parent.mkdir(parents=True, exist_ok=True)
+            p.write_text(json.dumps(cur, indent=2) + "\n", encoding="utf-8")
+            self._send_json({"ok": True, "style": cur})
+            return
+
+        if parsed.path == "/api/style/clear":
+            p = style_learner.learned_style_path(client)
+            p.unlink(missing_ok=True)
+            self._send_json({"ok": True})
+            return
+
         if parsed.path == "/api/start-edit":
             rel = str(data.get("path") or "")
             prompt_txt = str(data.get("prompt") or "Clean modern video with crisp clarity and clear voice").strip()
+            apply_learned = bool(data.get("apply_learned_style", True))
             target = resolve_safe_media(rel, CLIENT_ONLY_ROOTS)
             if target is None or target.suffix.lower() not in VIDEO_EXTS:
                 self._send_json({"error": "Invalid source video file."}, 403)
@@ -967,6 +1049,8 @@ class StudioHandler(BaseHTTPRequestHandler):
             sys.path.insert(0, str(SRC / "core"))
             from director import direct_prompt
             plan = direct_prompt(prompt_txt)
+            learned = style_learner.load_learned_style(client) if apply_learned else {}
+            l_prefs = (learned.get("preferences") or {}) if apply_learned else {}
             # Determine original raw source if user clicked "Changes" on an existing preview
             orig_source = target
             side_in = target.with_suffix(".meta.json")
@@ -989,25 +1073,28 @@ class StudioHandler(BaseHTTPRequestHandler):
             clean_out = cuts_dir / f"{base_stem}_EDIT_v{version_num}_CLEAN.mp4"
             prev_out = prev_dir / f"{base_stem}_PREVIEW_v{version_num}_WM.mp4"
             side_out = prev_out.with_suffix(".meta.json")
-            lut_name = str((plan.get("color_grading") or {}).get("lut") or "")
+            lut_name = str(l_prefs.get("lut") or (plan.get("color_grading") or {}).get("lut") or "")
             lut_path = LUTS_DIR / lut_name if lut_name else None
-            clarity_val = float(data.get("clarity") or 0.14)
-            fix_exp = bool(data.get("fix_exposure", True))
+            clarity_val = float(data.get("clarity") or l_prefs.get("clarity") or 0.14)
+            fix_exp = bool(data.get("fix_exposure", l_prefs.get("fix_exposure", True)))
+            target_lufs = float(l_prefs.get("target_lufs") or -14.0)
+            style_note = str(l_prefs.get("auto_summary") or "")
+            if learned.get("custom_notes"):
+                style_note = (style_note + " " + str(learned["custom_notes"])).strip()
             wm_text = str(data.get("watermark") or "DRAFT - APPROVAL COPY").strip() or "DRAFT - APPROVAL COPY"
 
             def _run_start_edit(jid_: str) -> None:
-                JM.update(jid_, progress=10, stage="[1/3] AI Ensemble analyzing direction...")
-                ens = ai_router.run_ensemble(
-                    f"Video editing direction: '{prompt_txt}'. Give 2 concise production notes.",
-                    system="You are a concise film editor.",
-                )
+                JM.update(jid_, progress=10, stage="[1/3] AI Ensemble analyzing direction & client style...")
+                ens_prompt = f"Video editing direction: '{prompt_txt}'."
+                if style_note:
+                    ens_prompt += f" Align with client's learned style: {style_note}"
+                ens = ai_router.run_ensemble(ens_prompt + " Give 2 concise production notes.", system="You are a concise film editor.")
                 ai_notes = ens.get("notes") or []
+                if style_note:
+                    JM.update(jid_, log=f"STYLE_ALIGNED: {style_note}")
                 if ai_notes:
                     JM.update(jid_, log=f"AI_ENSEMBLE ({len(ens.get('enabled', []))} models): {ai_notes[0]['provider']} replied.")
-                else:
-                    JM.update(jid_, log=f"AI_ENSEMBLE: Built-in Local Director plan applied ({plan.get('label', 'default')}).")
 
-                # Step 2: Build clean unwatermarked edit (clarity + optional LUT + auto-exposure + audio repair)
                 JM.update(jid_, progress=30, stage="[2/3] Polishing clarity, color & voice (clean master)...")
                 polish_cmd = [
                     py, str(SRC / "media" / "local_polish.py"),
@@ -1019,18 +1106,16 @@ class StudioHandler(BaseHTTPRequestHandler):
                     polish_cmd.append("--fix-exposure")
                 if lut_path and lut_path.exists():
                     polish_cmd += ["--lut", str(lut_path)]
-                ok_pol, tail_pol = JM.run_cmd(jid_, polish_cmd, stage="[2/3] Applying clarity, color & audio polish")
+                ok_pol, tail_pol = JM.run_cmd(jid_, polish_cmd, stage="[2/3] Applying client-aligned clarity, color & audio")
                 if not ok_pol or not clean_out.exists():
-                    # Safe fallback: audio repair only -> clean_out
                     ok_pol, tail_pol = JM.run_cmd(jid_, [
                         py, str(SRC / "audio" / "audio_repair.py"),
                         "--input", str(orig_source), "--out", str(clean_out),
-                        "--repair-preset", "all_auto",
+                        "--repair-preset", "all_auto", "--target-lufs", f"{target_lufs:.1f}",
                     ], stage="[2/3] Audio repair clean edit fallback")
                     if not ok_pol or not clean_out.exists():
                         shutil.copy2(str(orig_source), str(clean_out))
 
-                # Step 3: Render watermarked preview draft into Preview (Watermark)
                 JM.update(jid_, progress=75, stage="[3/3] Creating watermarked Preview...")
                 ok_wm, tail_wm = JM.run_cmd(jid_, [
                     py, str(SRC / "agency" / "review_draft.py"),
@@ -1040,9 +1125,11 @@ class StudioHandler(BaseHTTPRequestHandler):
                     meta_payload = {
                         "version": version_num,
                         "prompt": prompt_txt,
+                        "applied_learned_style": bool(l_prefs),
                         "plan_label": plan.get("label", ""),
                         "lut": lut_name,
                         "clarity": clarity_val,
+                        "target_lufs": target_lufs,
                         "ai_models": ens.get("enabled", ["local_builtin"]),
                         "ai_notes": ai_notes,
                         "source_rel": orig_source.relative_to(ROOT).as_posix(),
@@ -1056,7 +1143,7 @@ class StudioHandler(BaseHTTPRequestHandler):
                     JM.update(jid_, status="error", progress=0, stage="Preview render failed", result={"tail": tail_wm or tail_pol})
 
             jid = JM.enqueue(jkey, f"Start Edit v{version_num} ({folder})", client, folder, _run_start_edit)
-            self._send_json({"ok": True, "job_id": jid, "version": version_num, "plan": plan})
+            self._send_json({"ok": True, "job_id": jid, "version": version_num, "plan": plan, "learned_applied": bool(l_prefs)})
             return
 
         if parsed.path == "/api/finalize-preview":
@@ -1251,10 +1338,13 @@ class StudioHandler(BaseHTTPRequestHandler):
             from director import direct_prompt
             prompt_txt = str(data.get("prompt") or "")
             plan = direct_prompt(prompt_txt)
-            ens = ai_router.run_ensemble(
-                f"Give 2 short practical editing tips for this video direction: '{prompt_txt}'. Under 40 words.",
-                system="You are a concise film editor.",
-            )
+            learned = style_learner.load_learned_style(client) if data.get("client") else {}
+            l_prefs = learned.get("preferences") or {}
+            ens_prompt = f"Give 2 short practical editing tips for this video direction: '{prompt_txt}'."
+            if l_prefs.get("auto_summary"):
+                plan["client_learned_style"] = l_prefs
+                ens_prompt += f" Client style profile: {l_prefs['auto_summary']}"
+            ens = ai_router.run_ensemble(ens_prompt + " Under 40 words.", system="You are a concise film editor.")
             plan["ai_models_enabled"] = ens.get("enabled", ["local_builtin"])
             plan["ai_notes"] = ens.get("notes", [])
             self._send_json({"ok": True, "plan": plan})
