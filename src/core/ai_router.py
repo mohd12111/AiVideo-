@@ -1,16 +1,20 @@
 #!/usr/bin/env python3
 """
-Open Video Studio v5.7.0 — Optional Free & Local AI Provider Router.
-Default mode is `local_builtin` (100% offline, zero API, zero tokens).
-Users may optionally configure a local model server (Ollama / LM Studio) OR paste
-their own free-tier API key (Gemini Free, Groq Free, OpenRouter Free, Hugging Face Free).
-Config & keys are stored STRICTLY locally in gitignored `clients/.ovs_ai_config.json`.
+Open Video Studio v5.9.0 — Multi-AI Ensemble Provider Router (Free & Local First).
+`local_builtin` is ALWAYS enabled as the primary engine (100% offline, zero tokens).
+Users may optionally enable MULTIPLE extra models at once (Ollama local, LM Studio,
+Gemini Free, Groq Free, OpenRouter Free, Hugging Face Free). All enabled models run
+together in parallel to understand the video direction better; if any optional model
+is offline or missing a key, the built-in engine still completes the job seamlessly.
+
+All config & keys live STRICTLY locally in gitignored `clients/.ovs_ai_config.json`.
 """
 from __future__ import annotations
 
 import json
 import urllib.error
 import urllib.request
+from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
 from typing import Any
 
@@ -19,12 +23,13 @@ CONFIG_PATH = ROOT / "clients" / ".ovs_ai_config.json"
 
 PROVIDERS: dict[str, dict[str, Any]] = {
     "local_builtin": {
-        "name": "Built-in Local Engine (Default — 100% Offline)",
+        "name": "Built-in Local Engine (Always ON — Primary)",
         "needs_key": False,
         "needs_url": False,
         "default_url": "",
         "default_model": "builtin-cv-v5",
         "kind": "local",
+        "always_on": True,
     },
     "ollama": {
         "name": "Ollama Local (Free & Offline)",
@@ -33,6 +38,7 @@ PROVIDERS: dict[str, dict[str, Any]] = {
         "default_url": "http://127.0.0.1:11434",
         "default_model": "llama3.2",
         "kind": "local",
+        "always_on": False,
     },
     "lmstudio": {
         "name": "LM Studio / Custom Local (OpenAI-Compatible)",
@@ -41,6 +47,7 @@ PROVIDERS: dict[str, dict[str, Any]] = {
         "default_url": "http://127.0.0.1:1234/v1",
         "default_model": "local-model",
         "kind": "local",
+        "always_on": False,
     },
     "gemini_free": {
         "name": "Google Gemini Free Tier (BYO API Key)",
@@ -49,6 +56,7 @@ PROVIDERS: dict[str, dict[str, Any]] = {
         "default_url": "https://generativelanguage.googleapis.com/v1beta",
         "default_model": "gemini-2.0-flash",
         "kind": "free_api",
+        "always_on": False,
     },
     "groq_free": {
         "name": "Groq Free Tier (BYO API Key)",
@@ -57,6 +65,7 @@ PROVIDERS: dict[str, dict[str, Any]] = {
         "default_url": "https://api.groq.com/openai/v1",
         "default_model": "llama-3.3-70b-versatile",
         "kind": "free_api",
+        "always_on": False,
     },
     "openrouter_free": {
         "name": "OpenRouter Free Models (:free, BYO API Key)",
@@ -65,6 +74,7 @@ PROVIDERS: dict[str, dict[str, Any]] = {
         "default_url": "https://openrouter.ai/api/v1",
         "default_model": "meta-llama/llama-3.3-70b-instruct:free",
         "kind": "free_api",
+        "always_on": False,
     },
     "huggingface_free": {
         "name": "Hugging Face Free Inference (BYO API Key)",
@@ -73,32 +83,24 @@ PROVIDERS: dict[str, dict[str, Any]] = {
         "default_url": "https://router.huggingface.co/v1",
         "default_model": "Qwen/Qwen2.5-7B-Instruct",
         "kind": "free_api",
+        "always_on": False,
     },
 }
 
 
 def _default_cfg() -> dict[str, Any]:
+    entries = {}
+    for pid, meta in PROVIDERS.items():
+        entries[pid] = {
+            "enabled": pid == "local_builtin",
+            "base_url": meta["default_url"],
+            "model": meta["default_model"],
+            "api_key": "",
+        }
     return {
         "provider": "local_builtin",
-        "base_url": "",
-        "model": "builtin-cv-v5",
-        "api_key": "",
-        "enabled": True,
+        "entries": entries,
     }
-
-
-def load_config() -> dict[str, Any]:
-    cfg = _default_cfg()
-    try:
-        if CONFIG_PATH.exists():
-            saved = json.loads(CONFIG_PATH.read_text(encoding="utf-8"))
-            if isinstance(saved, dict):
-                cfg.update(saved)
-    except Exception:
-        pass
-    if cfg.get("provider") not in PROVIDERS:
-        cfg["provider"] = "local_builtin"
-    return cfg
 
 
 def _mask_key(key: str) -> str:
@@ -109,43 +111,127 @@ def _mask_key(key: str) -> str:
     return f"{'*' * 8}{key[-4:]}"
 
 
+def load_config() -> dict[str, Any]:
+    cfg = _default_cfg()
+    try:
+        if CONFIG_PATH.exists():
+            saved = json.loads(CONFIG_PATH.read_text(encoding="utf-8"))
+            if isinstance(saved, dict):
+                # Migrate legacy v5.7 single-provider format smoothly
+                if "entries" not in saved and saved.get("provider") in PROVIDERS:
+                    pid = saved["provider"]
+                    cfg["provider"] = pid
+                    cfg["entries"][pid]["enabled"] = True
+                    if saved.get("base_url"):
+                        cfg["entries"][pid]["base_url"] = str(saved["base_url"])
+                    if saved.get("model"):
+                        cfg["entries"][pid]["model"] = str(saved["model"])
+                    if saved.get("api_key"):
+                        cfg["entries"][pid]["api_key"] = str(saved["api_key"])
+                elif isinstance(saved.get("entries"), dict):
+                    for pid, ent in saved["entries"].items():
+                        if pid in cfg["entries"] and isinstance(ent, dict):
+                            cfg["entries"][pid].update(ent)
+    except Exception:
+        pass
+    # Built-in local engine is ALWAYS enabled as primary!
+    cfg["entries"]["local_builtin"]["enabled"] = True
+    return cfg
+
+
+def get_enabled_providers() -> list[str]:
+    cfg = load_config()
+    out = ["local_builtin"]
+    for pid in PROVIDERS:
+        if pid != "local_builtin" and cfg["entries"].get(pid, {}).get("enabled"):
+            out.append(pid)
+    return out
+
+
 def get_public_config() -> dict[str, Any]:
     cfg = load_config()
-    raw_key = str(cfg.get("api_key") or "")
+    pub_entries: dict[str, dict[str, Any]] = {}
+    for pid, meta in PROVIDERS.items():
+        ent = cfg["entries"].get(pid, {})
+        raw_key = str(ent.get("api_key") or "")
+        pub_entries[pid] = {
+            "enabled": True if pid == "local_builtin" else bool(ent.get("enabled")),
+            "base_url": ent.get("base_url") or meta["default_url"],
+            "model": ent.get("model") or meta["default_model"],
+            "has_key": bool(raw_key),
+            "api_key_masked": _mask_key(raw_key),
+            "name": meta["name"],
+            "kind": meta["kind"],
+            "needs_key": meta["needs_key"],
+            "needs_url": meta["needs_url"],
+            "always_on": meta["always_on"],
+        }
+    active = [p for p, e in pub_entries.items() if e["enabled"]]
     return {
-        "provider": cfg["provider"],
-        "base_url": cfg.get("base_url") or PROVIDERS[cfg["provider"]]["default_url"],
-        "model": cfg.get("model") or PROVIDERS[cfg["provider"]]["default_model"],
-        "has_key": bool(raw_key),
-        "api_key_masked": _mask_key(raw_key),
+        "provider": active[1] if len(active) > 1 else "local_builtin",
+        "active_providers": active,
+        "active_count": len(active),
+        "entries": pub_entries,
         "providers": PROVIDERS,
         "storage": "clients/.ovs_ai_config.json (local only, gitignored)",
     }
 
 
 def save_config(data: dict[str, Any]) -> dict[str, Any]:
-    cur = load_config()
-    prov = str(data.get("provider") or cur["provider"]).strip()
-    if prov not in PROVIDERS:
-        raise ValueError(f"Unknown AI provider '{prov}'.")
-    meta = PROVIDERS[prov]
-    cur["provider"] = prov
-    cur["base_url"] = str(data.get("base_url") or meta["default_url"]).strip().rstrip("/")
-    cur["model"] = str(data.get("model") or meta["default_model"]).strip()
-    if "api_key" in data and data["api_key"] is not None:
-        new_key = str(data["api_key"]).strip()
-        # Only overwrite stored key if user pasted a real non-masked value
-        if new_key and not new_key.startswith("****"):
-            cur["api_key"] = new_key
-    if data.get("clear_key"):
-        cur["api_key"] = ""
+    cfg = load_config()
+    # Multi-model batch update: {entries: {ollama: {enabled, model, base_url, api_key}, ...}}
+    if isinstance(data.get("entries"), dict):
+        for pid, ent in data["entries"].items():
+            if pid not in PROVIDERS or not isinstance(ent, dict):
+                continue
+            cur = cfg["entries"][pid]
+            if pid != "local_builtin" and "enabled" in ent:
+                cur["enabled"] = bool(ent["enabled"])
+            if "base_url" in ent:
+                cur["base_url"] = str(ent["base_url"] or PROVIDERS[pid]["default_url"]).strip().rstrip("/")
+            if "model" in ent:
+                cur["model"] = str(ent["model"] or PROVIDERS[pid]["default_model"]).strip()
+            if ent.get("clear_key"):
+                cur["api_key"] = ""
+            elif ent.get("api_key"):
+                nk = str(ent["api_key"]).strip()
+                if nk and not nk.startswith("****"):
+                    cur["api_key"] = nk
+    else:
+        # Backwards-compatible single-provider save
+        pid = str(data.get("provider") or "local_builtin").strip()
+        if pid not in PROVIDERS:
+            raise ValueError(f"Unknown AI provider '{pid}'.")
+        cur = cfg["entries"][pid]
+        if pid != "local_builtin":
+            cur["enabled"] = bool(data.get("enabled", True))
+        if "base_url" in data:
+            cur["base_url"] = str(data["base_url"] or PROVIDERS[pid]["default_url"]).strip().rstrip("/")
+        if "model" in data:
+            cur["model"] = str(data["model"] or PROVIDERS[pid]["default_model"]).strip()
+        if data.get("clear_key"):
+            cur["api_key"] = ""
+        elif data.get("api_key"):
+            nk = str(data["api_key"]).strip()
+            if nk and not nk.startswith("****"):
+                cur["api_key"] = nk
+
+    cfg["entries"]["local_builtin"]["enabled"] = True
     CONFIG_PATH.parent.mkdir(parents=True, exist_ok=True)
-    CONFIG_PATH.write_text(json.dumps(cur, indent=2) + "\n", encoding="utf-8")
+    CONFIG_PATH.write_text(json.dumps(cfg, indent=2) + "\n", encoding="utf-8")
     return get_public_config()
 
 
-def clear_key() -> dict[str, Any]:
-    return save_config({"clear_key": True})
+def clear_key(provider_id: str | None = None) -> dict[str, Any]:
+    cfg = load_config()
+    targets = [provider_id] if (provider_id and provider_id in PROVIDERS) else list(PROVIDERS.keys())
+    for pid in targets:
+        cfg["entries"][pid]["api_key"] = ""
+        if pid != "local_builtin" and provider_id:
+            cfg["entries"][pid]["enabled"] = False
+    CONFIG_PATH.parent.mkdir(parents=True, exist_ok=True)
+    CONFIG_PATH.write_text(json.dumps(cfg, indent=2) + "\n", encoding="utf-8")
+    return get_public_config()
 
 
 def list_ollama_models(base_url: str = "http://127.0.0.1:11434") -> dict[str, Any]:
@@ -160,7 +246,7 @@ def list_ollama_models(base_url: str = "http://127.0.0.1:11434") -> dict[str, An
 
 
 def _http_json(url: str, payload: dict[str, Any] | None = None, headers: dict[str, str] | None = None, timeout: int = 12) -> dict[str, Any]:
-    hdrs = {"Content-Type": "application/json", "User-Agent": "open-video-studio/5.7"}
+    hdrs = {"Content-Type": "application/json", "User-Agent": "open-video-studio/5.9"}
     if headers:
         hdrs.update(headers)
     body = json.dumps(payload).encode("utf-8") if payload is not None else None
@@ -169,52 +255,102 @@ def _http_json(url: str, payload: dict[str, Any] | None = None, headers: dict[st
         return json.loads(resp.read().decode("utf-8"))
 
 
-def generate_text(prompt: str, system: str = "You are a concise video director assistant.") -> dict[str, Any]:
+def call_provider(pid: str, prompt: str, system: str = "You are a concise video director assistant.") -> dict[str, Any]:
+    if pid == "local_builtin":
+        return {"ok": True, "provider": pid, "model": "builtin-cv-v5", "text": "Built-in Local Engine active (OpenCV YuNet, RNNoise, Story/Director Brain — 100% offline)."}
     cfg = load_config()
-    prov = cfg["provider"]
-    if prov == "local_builtin":
-        return {"ok": True, "provider": prov, "text": "Built-in local engine ready (100% offline, zero API cost)."}
-
-    base = (cfg.get("base_url") or PROVIDERS[prov]["default_url"]).rstrip("/")
-    model = cfg.get("model") or PROVIDERS[prov]["default_model"]
-    key = str(cfg.get("api_key") or "")
-
-    if PROVIDERS[prov]["needs_key"] and not key:
-        return {"ok": False, "provider": prov, "error": "No API key saved for this provider. Paste your free-tier key first."}
-
+    meta = PROVIDERS.get(pid)
+    if not meta:
+        return {"ok": False, "provider": pid, "error": "Unknown provider"}
+    ent = cfg["entries"].get(pid, {})
+    base = str(ent.get("base_url") or meta["default_url"]).rstrip("/")
+    model = str(ent.get("model") or meta["default_model"])
+    key = str(ent.get("api_key") or "")
+    if meta["needs_key"] and not key:
+        return {"ok": False, "provider": pid, "error": "Missing API key (paste key in System & Updates)."}
     try:
-        if prov == "ollama":
-            data = _http_json(f"{base}/api/generate", {"model": model, "prompt": f"{system}\n\n{prompt}", "stream": False}, timeout=20)
-            return {"ok": True, "provider": prov, "model": model, "text": str(data.get("response") or "").strip()}
-        if prov == "gemini_free":
+        if pid == "ollama":
+            data = _http_json(f"{base}/api/generate", {"model": model, "prompt": f"{system}\n\n{prompt}", "stream": False}, timeout=16)
+            return {"ok": True, "provider": pid, "model": model, "text": str(data.get("response") or "").strip()}
+        if pid == "gemini_free":
             url = f"{base}/models/{model}:generateContent?key={key}"
-            data = _http_json(url, {"contents": [{"parts": [{"text": f"{system}\n\n{prompt}"}]}]}, timeout=20)
+            data = _http_json(url, {"contents": [{"parts": [{"text": f"{system}\n\n{prompt}"}]}]}, timeout=16)
             cands = data.get("candidates") or []
             txt = cands[0]["content"]["parts"][0]["text"] if cands else ""
-            return {"ok": True, "provider": prov, "model": model, "text": txt.strip()}
-        # OpenAI-compatible (lmstudio, groq_free, openrouter_free, huggingface_free)
+            return {"ok": True, "provider": pid, "model": model, "text": txt.strip()}
         hdrs = {"Authorization": f"Bearer {key}"} if key else {}
         data = _http_json(
             f"{base}/chat/completions",
-            {"model": model, "messages": [{"role": "system", "content": system}, {"role": "user", "content": prompt}], "max_tokens": 220},
+            {"model": model, "messages": [{"role": "system", "content": system}, {"role": "user", "content": prompt}], "max_tokens": 180},
             headers=hdrs,
-            timeout=20,
+            timeout=16,
         )
         choices = data.get("choices") or []
         txt = choices[0]["message"]["content"] if choices else ""
-        return {"ok": True, "provider": prov, "model": model, "text": str(txt).strip()}
+        return {"ok": True, "provider": pid, "model": model, "text": str(txt).strip()}
     except urllib.error.HTTPError as exc:
-        msg = exc.read().decode("utf-8", errors="ignore")[:220]
-        return {"ok": False, "provider": prov, "error": f"HTTP {exc.code}: {msg}"}
+        msg = exc.read().decode("utf-8", errors="ignore")[:180]
+        return {"ok": False, "provider": pid, "error": f"HTTP {exc.code}: {msg}"}
     except Exception as exc:
-        return {"ok": False, "provider": prov, "error": str(exc)}
+        return {"ok": False, "provider": pid, "error": str(exc)[:180]}
 
 
-def test_connection() -> dict[str, Any]:
-    cfg = load_config()
-    if cfg["provider"] == "local_builtin":
-        return {"ok": True, "provider": "local_builtin", "message": "Built-in Local Engine is active (100% free, zero API, offline)."}
-    res = generate_text("Reply with only: OK", system="Reply strictly with the word OK.")
-    if res.get("ok"):
-        return {"ok": True, "provider": cfg["provider"], "model": res.get("model", ""), "message": f"Connected! Reply: {res.get('text', '')[:80]}"}
-    return {"ok": False, "provider": cfg["provider"], "error": res.get("error", "Connection failed")}
+def run_ensemble(prompt: str, system: str = "You are a concise film editor giving 2 short editing notes.") -> dict[str, Any]:
+    """Run Built-in Local Engine + all enabled optional models in parallel."""
+    enabled = get_enabled_providers()
+    results: dict[str, dict[str, Any]] = {"local_builtin": call_provider("local_builtin", prompt, system)}
+    extras = [p for p in enabled if p != "local_builtin"]
+    if extras:
+        with ThreadPoolExecutor(max_workers=min(4, len(extras))) as pool:
+            futs = {pool.submit(call_provider, pid, prompt, system): pid for pid in extras}
+            for fut in as_completed(futs):
+                pid = futs[fut]
+                try:
+                    results[pid] = fut.result()
+                except Exception as exc:
+                    results[pid] = {"ok": False, "provider": pid, "error": str(exc)[:160]}
+    notes = []
+    for pid in extras:
+        r = results.get(pid, {})
+        if r.get("ok") and r.get("text"):
+            notes.append({"provider": pid, "model": r.get("model", ""), "text": r["text"]})
+    return {
+        "ok": True,
+        "enabled": enabled,
+        "notes": notes,
+        "results": results,
+    }
+
+
+def generate_text(prompt: str, system: str = "You are a concise video director assistant.") -> dict[str, Any]:
+    ens = run_ensemble(prompt, system)
+    if ens["notes"]:
+        top = ens["notes"][0]
+        return {"ok": True, "provider": top["provider"], "model": top["model"], "text": top["text"]}
+    return ens["results"]["local_builtin"]
+
+
+def test_connection(provider_id: str | None = None) -> dict[str, Any]:
+    if provider_id:
+        r = call_provider(provider_id, "Reply with only: OK", system="Reply strictly with the word OK.")
+        return {
+            "ok": bool(r.get("ok")),
+            "provider": provider_id,
+            "message": f"{provider_id}: Connected ({r.get('text', '')[:40]})" if r.get("ok") else "",
+            "error": r.get("error", ""),
+        }
+    enabled = get_enabled_providers()
+    lines = []
+    all_ok = True
+    with ThreadPoolExecutor(max_workers=min(4, len(enabled))) as pool:
+        futs = {pool.submit(call_provider, pid, "Reply with only: OK", "Reply strictly OK."): pid for pid in enabled}
+        for fut in as_completed(futs):
+            pid = futs[fut]
+            r = fut.result()
+            if r.get("ok"):
+                lines.append(f"{pid}: OK")
+            else:
+                if pid != "local_builtin":
+                    all_ok = False
+                lines.append(f"{pid}: {r.get('error', 'failed')}")
+    return {"ok": all_ok, "enabled": enabled, "message": " | ".join(sorted(lines))}

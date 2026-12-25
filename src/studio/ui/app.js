@@ -531,9 +531,26 @@ function _mediaCardHtml(item, badgeCls, badgeTxt, epClient, epName, withActions 
   const imgSrc = isVisual ? thumbUrl(item.rel) : "";
   const mb = _metaBadge(item);
   const checked = SELECTED_RELS.has(item.rel);
+  let primaryRow = "";
+  if (withActions && item.kind === "video") {
+    if (CH_FOLDER === "raw" || CH_FOLDER === "cuts") {
+      primaryRow = `<div class="card-primary-row">
+        <button class="btn sm" onclick="openStartEditModal('${esc(item.rel)}','${esc(item.name)}','${esc(epClient)}','${esc(epName)}',false)">Start Edit</button>
+      </div>`;
+    } else if (CH_FOLDER === "preview") {
+      const prevPrompt = item.edit_meta?.prompt || "";
+      primaryRow = `<div class="card-primary-row">
+        <button class="btn ok-btn sm" onclick="openFinalizeModal('${esc(item.rel)}','${esc(epClient)}','${esc(epName)}')">Final It</button>
+        <button class="btn warn-btn sm" onclick="openStartEditModal('${esc(item.rel)}','${esc(item.name)}','${esc(epClient)}','${esc(epName)}',true,'${esc(prevPrompt)}')">Changes</button>
+      </div>`;
+    } else if (CH_FOLDER === "final") {
+      primaryRow = `<div class="card-primary-row">
+        <button class="btn sec sm" onclick="openThumbsModal('${esc(item.rel)}','${esc(epClient)}','${esc(epName)}')">Thumbnail</button>
+      </div>`;
+    }
+  }
   const actionsHtml = withActions ? `
     <div class="media-actions">
-      ${item.kind === "video" && CH_FOLDER !== "preview" ? `<button class="act-btn" onclick="makeWatermarkPreview('${esc(item.rel)}','${esc(epClient)}','${esc(epName)}')" title="Make Watermarked Preview">WM</button>` : ""}
       <button class="act-btn" onclick="openRenameModal('${esc(item.rel)}','${esc(item.name)}')" title="Rename">Rename</button>
       <button class="act-btn" onclick="openMoveModal('${esc(item.rel)}','${esc(epClient)}','${esc(epName)}','${esc(CH_FOLDER||'raw')}')" title="Move">Move</button>
       <a class="act-btn" href="${mediaUrl(item.rel)}&download=1" download style="text-decoration:none" title="Download">Save</a>
@@ -551,6 +568,7 @@ function _mediaCardHtml(item, badgeCls, badgeTxt, epClient, epName, withActions 
       <div class="media-info">
         <div class="media-name" title="${esc(item.name)}">${esc(item.name)}</div>
         <div class="media-sub"><span>${fmtSize(item.size)}</span><span class="mono">${esc(epClient)}</span></div>
+        ${primaryRow}
         ${actionsHtml}
       </div>
     </div>`;
@@ -904,8 +922,13 @@ async function refreshJobs() {
         ${(j.status==='running'||j.status==='queued')?`<button class="btn danger sm" style="margin-top:7px" onclick="cancelJob('${j.id}')">Cancel</button>`:""}
         ${j.logs.length?`<div class="job-logs">${esc(j.logs.slice(-6).join("\n"))}</div>`:""}
       </div>`).join("");
-    const doneInstall = jobs.find((j) => j.client === "system" && j.status === "done" && !LAST_DONE.has(j.id));
-    if (doneInstall) { LAST_DONE.add(doneInstall.id); toast(`Ready: ${doneInstall.label}`); loadMeta(); }
+    const doneAny = jobs.find((j) => (j.client === "system" || j.label.startsWith("Start Edit") || j.label.startsWith("Final Export") || j.label.startsWith("Generate Thumbnails") || j.label.startsWith("Merge ")) && j.status === "done" && !LAST_DONE.has(j.id));
+    if (doneAny) {
+      LAST_DONE.add(doneAny.id);
+      toast(`Ready: ${doneAny.label}`);
+      loadMeta();
+      if (!document.getElementById("modalThumbs").classList.contains("hide")) refreshThumbsModal();
+    }
     const pipe = jobs.find((j) => j.result && Array.isArray(j.result.stages));
     if (pipe) {
       for (const st of pipe.result.stages) {
@@ -977,44 +1000,163 @@ async function triggerSystemUpdate(target) {
   }
 }
 
-function _applyAiConfigToUi(ai) {
-  AI_PROVIDERS = ai.providers || {};
-  document.getElementById("aiProvider").value = ai.provider || "local_builtin";
-  document.getElementById("aiModel").value = ai.model || "";
-  document.getElementById("aiBaseUrl").value = ai.base_url || "";
-  document.getElementById("aiApiKey").value = "";
-  const badge = document.getElementById("aiSavedBadge");
-  const pMeta = AI_PROVIDERS[ai.provider] || {};
-  if (ai.provider === "local_builtin") {
-    badge.className = "badge ok";
-    badge.textContent = "Local Default (Zero API)";
-  } else if (ai.has_key) {
-    badge.className = "badge ok";
-    badge.textContent = `Key Saved (${ai.api_key_masked})`;
-  } else if (pMeta.kind === "local") {
-    badge.className = "badge ok";
-    badge.textContent = "Local Model";
-  } else {
-    badge.className = "badge miss";
-    badge.textContent = "Paste API Key";
-  }
-  document.getElementById("aiClearKeyBtn").classList.toggle("hide", !ai.has_key);
-  onAiProviderChange(true);
+/* Start Edit / Changes (Prompt Director), Final It, & Thumbnail Picker (v5.9.0) */
+let SE_CTX = null;
+let FIN_CTX = null;
+let TH_CTX = null;
+
+function openStartEditModal(rel, name, cli, ep, isChange = false, prevPrompt = "") {
+  SE_CTX = { rel, name, cli, ep, isChange };
+  document.getElementById("seHeading").textContent = isChange ? "Prompt Director — Request Changes" : "Prompt Director — Start Edit";
+  document.getElementById("seThumb").innerHTML = `<img src="${thumbUrl(rel)}" alt="" />`;
+  document.getElementById("seVideoName").textContent = name;
+  document.getElementById("seVideoMeta").textContent = `${cli} / ${ep}`;
+  const pn = document.getElementById("sePrevNote");
+  if (isChange && prevPrompt) { pn.textContent = `Previous direction: "${prevPrompt}"`; pn.classList.remove("hide"); }
+  else pn.classList.add("hide");
+  document.getElementById("sePrompt").value = isChange ? prevPrompt : "";
+  document.getElementById("sePlanBox").classList.add("hide");
+  openModal("modalStartEdit");
+  setTimeout(() => document.getElementById("sePrompt").focus(), 60);
+}
+function setSePreset(txt) { document.getElementById("sePrompt").value = txt; }
+
+async function previewStartEditPlan() {
+  if (!LIVE) { toast("Backend offline"); return; }
+  const prompt = val("sePrompt") || "Clean modern video with crisp clarity";
+  try {
+    const d = await apiFetch("/api/direct", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ prompt }) });
+    const box = document.getElementById("sePlanBox");
+    box.textContent = JSON.stringify(d.plan, null, 2);
+    box.classList.remove("hide");
+    toast(`Plan ready (${(d.plan.ai_models_enabled || ["local_builtin"]).length} AI model(s))`);
+  } catch (e) { toast(e.message, 4500); }
 }
 
-function onAiProviderChange(keepValues = false) {
-  const prov = val("aiProvider") || "local_builtin";
-  const meta = AI_PROVIDERS[prov] || {};
-  const needsUrl = prov === "ollama" || prov === "lmstudio";
-  const needsKey = prov !== "local_builtin";
-  document.getElementById("aiUrlWrap").classList.toggle("hide", !needsUrl);
-  document.getElementById("aiKeyWrap").classList.toggle("hide", !needsKey);
-  document.getElementById("aiDetectBtn").classList.toggle("hide", prov !== "ollama");
-  if (!keepValues && meta.default_url) document.getElementById("aiBaseUrl").value = meta.default_url;
-  if (!keepValues && meta.default_model) document.getElementById("aiModel").value = meta.default_model;
-  document.getElementById("aiApiKey").placeholder = prov === "ollama" || prov === "lmstudio"
-    ? "Optional (leave blank for local)"
-    : "Paste your free-tier API key here";
+async function submitStartEdit() {
+  if (!LIVE || !SE_CTX) return;
+  const prompt = val("sePrompt") || "Clean modern video with crisp clarity and balanced audio";
+  try {
+    const d = await apiFetch("/api/start-edit", { method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        path: SE_CTX.rel, client: SE_CTX.cli, folder: SE_CTX.ep, prompt,
+        clarity: +val("seClarity") || 0.14,
+        watermark: val("seWatermark") || "DRAFT - APPROVAL COPY",
+        fix_exposure: document.getElementById("seExposure").checked,
+      }) });
+    closeModal("modalStartEdit");
+    toast(`Producing v${d.version} Preview in background (${d.job_id})`);
+    refreshJobs();
+  } catch (e) { toast(e.message, 4500); }
+}
+
+function openFinalizeModal(rel, cli, ep) {
+  FIN_CTX = { rel, cli, ep };
+  document.getElementById("finTitle").value = ep.replace(/_/g, " ").toUpperCase();
+  document.getElementById("finSub").value = "";
+  openModal("modalFinalize");
+}
+async function submitFinalize() {
+  if (!LIVE || !FIN_CTX) return;
+  try {
+    const d = await apiFetch("/api/finalize-preview", { method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ path: FIN_CTX.rel, client: FIN_CTX.cli, folder: FIN_CTX.ep, title: val("finTitle"), subtitle: val("finSub") }) });
+    closeModal("modalFinalize");
+    toast(`Exporting Final + 3 Thumbnails (${d.job_id})`);
+    refreshJobs();
+  } catch (e) { toast(e.message, 4500); }
+}
+
+async function openThumbsModal(videoRel, cli, ep) {
+  TH_CTX = { videoRel, cli, ep };
+  document.getElementById("thModalTitle").value = ep.replace(/_/g, " ").toUpperCase();
+  document.getElementById("thModalSub").value = "";
+  openModal("modalThumbs");
+  await refreshThumbsModal();
+}
+async function refreshThumbsModal() {
+  if (!TH_CTX) return;
+  const grid = document.getElementById("thModalGrid");
+  try {
+    const d = await apiFetch(`/api/thumbnails/list?client=${encodeURIComponent(TH_CTX.cli)}&folder=${encodeURIComponent(TH_CTX.ep)}`);
+    if (!d.items?.length) {
+      grid.innerHTML = `<div class="empty" style="grid-column:1/-1"><h3>No thumbnails yet</h3><p>Click <b>Regenerate 3</b> or <b>Upload Custom</b> above.</p></div>`;
+      return;
+    }
+    grid.innerHTML = d.items.map((it) => `
+      <div class="th-card${it.is_cover ? ' cover' : ''}">
+        <img src="${mediaUrl(it.rel)}&t=${Date.now()}" alt="${esc(it.name)}" onclick="openPlayer('${esc(it.rel)}','${esc(it.name)}')" />
+        <div class="th-foot">
+          <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="${esc(it.name)}">${esc(it.name)}</span>
+          ${it.is_cover ? `<span class="badge ok">Cover</span>` : `<button class="btn sec sm" onclick="selectEpisodeThumb('${esc(it.rel)}')">Set Cover</button>`}
+        </div>
+      </div>`).join("");
+  } catch (e) { grid.innerHTML = `<div class="empty" style="grid-column:1/-1">${esc(e.message)}</div>`; }
+}
+async function selectEpisodeThumb(rel) {
+  if (!TH_CTX) return;
+  try {
+    await apiFetch("/api/thumbnails/select", { method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ path: rel, client: TH_CTX.cli, folder: TH_CTX.ep }) });
+    toast("Episode thumbnail updated!");
+    await refreshThumbsModal();
+    await loadMeta();
+  } catch (e) { toast(e.message, 4500); }
+}
+async function regenEpisodeThumbs() {
+  if (!TH_CTX) return;
+  try {
+    const d = await apiFetch("/api/thumbnails/generate", { method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ path: TH_CTX.videoRel, client: TH_CTX.cli, folder: TH_CTX.ep, title: val("thModalTitle"), subtitle: val("thModalSub") }) });
+    toast(`Generating 3 thumbnails (${d.job_id})`);
+    refreshJobs();
+  } catch (e) { toast(e.message, 4500); }
+}
+document.getElementById("thCustomInput")?.addEventListener("change", async (e) => {
+  const f = e.target.files?.[0]; if (!f || !TH_CTX) return;
+  try {
+    await uploadOne(f, TH_CTX.cli, TH_CTX.ep, "thumbs");
+    await apiFetch("/api/thumbnails/select", { method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ path: `clients/${TH_CTX.cli}/03_final_deliveries/${TH_CTX.ep}/thumbnails/${f.name}`, client: TH_CTX.cli, folder: TH_CTX.ep }) });
+    toast("Custom thumbnail uploaded & set as cover!");
+    await refreshThumbsModal();
+    await loadMeta();
+  } catch (err) { toast(err.message, 4500); }
+  e.target.value = "";
+});
+
+function _applyAiConfigToUi(ai) {
+  const entries = ai.entries || {};
+  const activeCount = (ai.active_providers || ["local_builtin"]).length;
+  const badge = document.getElementById("aiSavedBadge");
+  badge.className = "badge ok";
+  badge.textContent = `${activeCount} Active (Built-in + ${Math.max(0, activeCount - 1)})`;
+
+  const grid = document.getElementById("aiModelsGrid");
+  if (!grid) return;
+  grid.innerHTML = Object.entries(entries).map(([pid, ent]) => {
+    const dis = ent.always_on ? "checked disabled" : (ent.enabled ? "checked" : "");
+    const statusTag = ent.always_on
+      ? `<span class="badge ok">ALWAYS ON · PRIMARY</span>`
+      : (ent.has_key ? `<span class="badge ok">Key: ${esc(ent.api_key_masked)}</span>` : (ent.kind === "local" ? `<span class="badge">Local</span>` : `<span class="badge miss">No Key</span>`));
+    const fields = ent.always_on ? `<div class="sys-sub">OpenCV YuNet, RNNoise, Story/Director Brain — always active offline.</div>` : `
+      <div class="ai-fields">
+        <div><label class="fl">Model</label><div style="display:flex;gap:5px"><input id="aim_mod_${pid}" value="${esc(ent.model||'')}" ${pid==='ollama'?'list="aiModelList"':''} />${pid==='ollama'?'<button class="btn sec sm" onclick="detectOllamaModels()">Detect</button>':''}</div></div>
+        ${ent.needs_url ? `<div><label class="fl">Base URL</label><input id="aim_url_${pid}" value="${esc(ent.base_url||'')}" /></div>` : ""}
+        <div><label class="fl">${ent.needs_key ? 'Paste API Key' : 'Optional Key'}</label><input id="aim_key_${pid}" type="password" autocomplete="off" placeholder="${ent.has_key ? 'Saved (paste to replace)' : 'Paste free-tier key'}" /></div>
+      </div>
+      <div class="btn-row">
+        <button class="btn sec sm" onclick="testSingleAi('${pid}')">Test</button>
+        ${ent.has_key ? `<button class="btn danger sm" onclick="clearSingleAiKey('${pid}')">Clear Key</button>` : ""}
+      </div>`;
+    return `<div class="ai-row${ent.enabled ? ' active' : ''}" id="airow_${pid}">
+      <div class="ai-head">
+        <label class="chk" style="margin:0"><input type="checkbox" id="aim_en_${pid}" ${dis} onchange="document.getElementById('airow_${pid}').classList.toggle('active',this.checked)" /> <strong>${esc(ent.name)}</strong></label>
+        ${statusTag}
+      </div>
+      ${fields}
+    </div>`;
+  }).join("") + `<datalist id="aiModelList"></datalist>`;
 }
 
 function _setAiStatus(msg, ok = true) {
@@ -1023,59 +1165,67 @@ function _setAiStatus(msg, ok = true) {
   box.className = "sys-status " + (ok ? "ok" : "err");
 }
 
-async function saveAiConfig() {
+async function saveAllAiModels() {
   if (!LIVE) { toast("Backend offline"); return; }
-  const payload = {
-    provider: val("aiProvider"),
-    base_url: val("aiBaseUrl"),
-    model: val("aiModel"),
-  };
-  const k = val("aiApiKey");
-  if (k) payload.api_key = k;
+  const entries = {};
+  document.querySelectorAll("[id^='aim_en_']").forEach((cb) => {
+    const pid = cb.id.replace("aim_en_", "");
+    const e = { enabled: pid === "local_builtin" ? true : cb.checked };
+    const modEl = document.getElementById(`aim_mod_${pid}`);
+    const urlEl = document.getElementById(`aim_url_${pid}`);
+    const keyEl = document.getElementById(`aim_key_${pid}`);
+    if (modEl) e.model = modEl.value.trim();
+    if (urlEl) e.base_url = urlEl.value.trim();
+    if (keyEl && keyEl.value.trim()) e.api_key = keyEl.value.trim();
+    entries[pid] = e;
+  });
   try {
-    const d = await apiFetch("/api/ai/config", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload) });
+    const d = await apiFetch("/api/ai/config", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ entries }) });
     _applyAiConfigToUi(d.config);
-    _setAiStatus(`Saved locally (${d.config.provider} · ${d.config.model}).`, true);
-    toast("AI settings saved locally!");
-  } catch (e) {
-    _setAiStatus(e.message, false);
-  }
-}
-
-async function clearAiKey() {
-  if (!LIVE) return;
-  try {
-    const d = await apiFetch("/api/ai/clear-key", { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" });
-    _applyAiConfigToUi(d.config);
-    _setAiStatus("Saved API key removed from this PC.", true);
+    _setAiStatus(`Saved! Active models (${d.config.active_count}): ${d.config.active_providers.join(", ")}`, true);
+    toast("All AI models saved locally!");
   } catch (e) { _setAiStatus(e.message, false); }
 }
 
-async function testAiConfig() {
-  if (!LIVE) { toast("Backend offline"); return; }
-  _setAiStatus("Testing connection...", true);
+async function clearSingleAiKey(pid) {
+  if (!LIVE) return;
+  try {
+    const d = await apiFetch("/api/ai/clear-key", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ provider: pid }) });
+    _applyAiConfigToUi(d.config);
+    _setAiStatus(`Cleared saved key for ${pid}.`, true);
+  } catch (e) { _setAiStatus(e.message, false); }
+}
+
+async function testSingleAi(pid) {
+  if (!LIVE) return;
+  _setAiStatus(`Testing ${pid}...`, true);
+  try {
+    const d = await apiFetch("/api/ai/test", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ provider: pid }) });
+    _setAiStatus(d.message || `${pid}: OK`, true);
+  } catch (e) { _setAiStatus(`${pid}: ${e.message}`, false); }
+}
+
+async function testAllAiModels() {
+  if (!LIVE) return;
+  _setAiStatus("Testing all active AI models in parallel...", true);
   try {
     const d = await apiFetch("/api/ai/test", { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" });
-    _setAiStatus(d.message || "Connected!", true);
-  } catch (e) {
-    _setAiStatus(e.message, false);
-  }
+    _setAiStatus(d.message || "All active models ready!", true);
+  } catch (e) { _setAiStatus(e.message, false); }
 }
 
 async function detectOllamaModels() {
-  const base_url = val("aiBaseUrl") || "http://127.0.0.1:11434";
+  const base_url = (document.getElementById("aim_url_ollama")?.value || "http://127.0.0.1:11434").trim();
   try {
     const d = await apiFetch("/api/ai/ollama-models", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ base_url }) });
     if (d.ok && d.models?.length) {
       document.getElementById("aiModelList").innerHTML = d.models.map((m) => `<option value="${esc(m)}"></option>`).join("");
-      document.getElementById("aiModel").value = d.models[0];
+      document.getElementById("aim_mod_ollama").value = d.models[0];
       _setAiStatus(`Found ${d.models.length} local Ollama model(s): ${d.models.join(", ")}`, true);
     } else {
       _setAiStatus(d.error || "No local Ollama models found. Run: ollama pull llama3.2", false);
     }
-  } catch (e) {
-    _setAiStatus(e.message, false);
-  }
+  } catch (e) { _setAiStatus(e.message, false); }
 }
 
 function renderModules() {
@@ -1139,7 +1289,7 @@ document.addEventListener("keydown", (e) => {
   if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") { e.preventDefault(); openPalette(); return; }
   if (e.key === "Escape") {
     closePalette(); closePlayer(); closeCompare();
-    ["modalNewClient", "modalNewEpisode", "modalQuickUpload", "modalRename", "modalMove", "modalDelete"].forEach(closeModal);
+    ["modalNewClient", "modalNewEpisode", "modalQuickUpload", "modalRename", "modalMove", "modalDelete", "modalStartEdit", "modalFinalize", "modalThumbs"].forEach(closeModal);
     return;
   }
   const pv = document.getElementById("plVid");

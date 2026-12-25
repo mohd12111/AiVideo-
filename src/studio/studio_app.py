@@ -35,7 +35,7 @@ from media_stream import resolve_safe_media, serve_media  # noqa: E402
 from pipeline_runner import run_master_pipeline  # noqa: E402
 import ai_router  # noqa: E402
 
-STUDIO_VERSION = "5.8.0"
+STUDIO_VERSION = "5.9.0"
 INSTALL_STAMP = CLIENTS_DIR / ".ovs_installed.ok"
 _NO_WIN = 0x08000000 if os.name == "nt" else 0
 
@@ -322,7 +322,14 @@ def list_meta() -> dict[str, Any]:
             if prev_dir.exists():
                 for f in sorted(prev_dir.iterdir()):
                     if f.is_file() and f.suffix.lower() in VIDEO_EXTS:
-                        preview_files.append(_file_entry(f, "preview"))
+                        ent = _file_entry(f, "preview")
+                        side = f.with_suffix(".meta.json")
+                        if side.exists():
+                            try:
+                                ent["edit_meta"] = json.loads(side.read_text(encoding="utf-8"))
+                            except Exception:
+                                pass
+                        preview_files.append(ent)
             if prev_root.exists():
                 for f in sorted(prev_root.iterdir()):
                     if f.is_file() and f.suffix.lower() in VIDEO_EXTS and f.stem.lower().startswith(ep.lower()):
@@ -347,20 +354,25 @@ def list_meta() -> dict[str, Any]:
                 for f in sorted(qa_dir.rglob("*.png")):
                     proofs.append({"name": f.name, "rel": f.relative_to(ROOT).as_posix()})
 
-            # Pick best episode poster (final export -> preview -> cut -> raw video -> raw image)
+            # Pick best episode poster (chosen episode_cover.jpg -> final export -> preview -> cut -> raw video -> thumb)
             ep_poster = ""
-            for cand_list, filt in (
-                (edited_files, lambda x: x["kind"] == "video"),
-                (preview_files, lambda x: x["kind"] == "video"),
-                (cut_files, lambda x: x["kind"] == "video"),
-                (raw_files, lambda x: x["kind"] == "video"),
-                (raw_files, lambda x: x["kind"] == "image"),
-                (thumbs, lambda x: True),
-            ):
-                hit = next((x for x in cand_list if filt(x)), None)
-                if hit:
-                    ep_poster = hit["rel"]
-                    break
+            cover_cand = deliv_dir / "thumbnails" / "episode_cover.jpg"
+            if cover_cand.exists():
+                ep_poster = cover_cand.relative_to(ROOT).as_posix()
+            if not ep_poster:
+                for cand_list, filt in (
+                    (thumbs, lambda x: "THUMBNAIL_16x9" in x["name"] or "THUMB_01" in x["name"]),
+                    (edited_files, lambda x: x["kind"] == "video"),
+                    (preview_files, lambda x: x["kind"] == "video"),
+                    (cut_files, lambda x: x["kind"] == "video"),
+                    (raw_files, lambda x: x["kind"] == "video"),
+                    (raw_files, lambda x: x["kind"] == "image"),
+                    (thumbs, lambda x: True),
+                ):
+                    hit = next((x for x in cand_list if filt(x)), None)
+                    if hit:
+                        ep_poster = hit["rel"]
+                        break
             if not cover_rel and ep_poster:
                 cover_rel = ep_poster
 
@@ -499,6 +511,22 @@ class StudioHandler(BaseHTTPRequestHandler):
             self.send_header("Content-Length", str(len(raw)))
             self.end_headers()
             self.wfile.write(raw)
+        elif path == "/api/thumbnails/list":
+            qs = urllib.parse.parse_qs(parsed.query)
+            cli = safe_slug((qs.get("client") or ["default_client"])[0])
+            ep = safe_slug((qs.get("folder") or ["episode_01"])[0], "episode_01")
+            proj = resolve_project(ep, client=cli, must_exist=False)
+            tdir = proj.deliveries_dir / "thumbnails"
+            items = []
+            cover_rel = ""
+            if tdir.exists():
+                for f in sorted(tdir.iterdir()):
+                    if f.is_file() and f.suffix.lower() in IMAGE_EXTS:
+                        rel = f.relative_to(ROOT).as_posix()
+                        if f.name == "episode_cover.jpg":
+                            cover_rel = rel
+                        items.append({"name": f.name, "rel": rel, "size": f.stat().st_size, "is_cover": f.name == "episode_cover.jpg"})
+            self._send_json({"ok": True, "client": cli, "folder": ep, "cover_rel": cover_rel, "items": items})
         elif path == "/api/ai/config":
             self._send_json(ai_router.get_public_config())
         elif path == "/api/system/status":
@@ -893,12 +921,230 @@ class StudioHandler(BaseHTTPRequestHandler):
             return
 
         if parsed.path == "/api/ai/clear-key":
-            self._send_json({"ok": True, "config": ai_router.clear_key()})
+            pid = str(data.get("provider") or "").strip() or None
+            self._send_json({"ok": True, "config": ai_router.clear_key(pid)})
             return
 
         if parsed.path == "/api/ai/test":
-            res = ai_router.test_connection()
+            pid = str(data.get("provider") or "").strip() or None
+            res = ai_router.test_connection(pid)
             self._send_json(res, 200 if res.get("ok") else 400)
+            return
+
+        if parsed.path == "/api/start-edit":
+            rel = str(data.get("path") or "")
+            prompt_txt = str(data.get("prompt") or "Clean modern video with crisp clarity and clear voice").strip()
+            target = resolve_safe_media(rel, CLIENT_ONLY_ROOTS)
+            if target is None or target.suffix.lower() not in VIDEO_EXTS:
+                self._send_json({"error": "Invalid source video file."}, 403)
+                return
+            if JM.has_active(jkey):
+                self._send_json({"error": f"Job already running/queued for '{jkey}'."}, 409)
+                return
+            proj = resolve_project(folder, client=client, must_exist=False).ensure()
+            sys.path.insert(0, str(SRC / "core"))
+            from director import direct_prompt
+            plan = direct_prompt(prompt_txt)
+            # Determine original raw source if user clicked "Changes" on an existing preview
+            orig_source = target
+            side_in = target.with_suffix(".meta.json")
+            version_num = 1
+            if side_in.exists():
+                try:
+                    old_meta = json.loads(side_in.read_text(encoding="utf-8"))
+                    cand = resolve_safe_media(str(old_meta.get("source_rel") or ""), CLIENT_ONLY_ROOTS)
+                    if cand is not None:
+                        orig_source = cand
+                    version_num = int(old_meta.get("version") or 1) + 1
+                except Exception:
+                    pass
+
+            base_stem = re.sub(r"_PREVIEW.*$", "", re.sub(r"[^a-zA-Z0-9_\-]", "_", orig_source.stem))[:40] or "video"
+            cuts_dir = proj.merged_dir / proj.project
+            prev_dir = proj.previews_dir / proj.project
+            cuts_dir.mkdir(parents=True, exist_ok=True)
+            prev_dir.mkdir(parents=True, exist_ok=True)
+            clean_out = cuts_dir / f"{base_stem}_EDIT_v{version_num}_CLEAN.mp4"
+            prev_out = prev_dir / f"{base_stem}_PREVIEW_v{version_num}_WM.mp4"
+            side_out = prev_out.with_suffix(".meta.json")
+            lut_name = str((plan.get("color_grading") or {}).get("lut") or "")
+            lut_path = LUTS_DIR / lut_name if lut_name else None
+            clarity_val = float(data.get("clarity") or 0.14)
+            fix_exp = bool(data.get("fix_exposure", True))
+            wm_text = str(data.get("watermark") or "DRAFT - APPROVAL COPY").strip() or "DRAFT - APPROVAL COPY"
+
+            def _run_start_edit(jid_: str) -> None:
+                JM.update(jid_, progress=10, stage="[1/3] AI Ensemble analyzing direction...")
+                ens = ai_router.run_ensemble(
+                    f"Video editing direction: '{prompt_txt}'. Give 2 concise production notes.",
+                    system="You are a concise film editor.",
+                )
+                ai_notes = ens.get("notes") or []
+                if ai_notes:
+                    JM.update(jid_, log=f"AI_ENSEMBLE ({len(ens.get('enabled', []))} models): {ai_notes[0]['provider']} replied.")
+                else:
+                    JM.update(jid_, log=f"AI_ENSEMBLE: Built-in Local Director plan applied ({plan.get('label', 'default')}).")
+
+                # Step 2: Build clean unwatermarked edit (clarity + optional LUT + auto-exposure + audio repair)
+                JM.update(jid_, progress=30, stage="[2/3] Polishing clarity, color & voice (clean master)...")
+                polish_cmd = [
+                    py, str(SRC / "media" / "local_polish.py"),
+                    "--input", str(orig_source),
+                    "--out", str(clean_out),
+                    "--clarity", f"{clarity_val:.2f}",
+                ]
+                if fix_exp:
+                    polish_cmd.append("--fix-exposure")
+                if lut_path and lut_path.exists():
+                    polish_cmd += ["--lut", str(lut_path)]
+                ok_pol, tail_pol = JM.run_cmd(jid_, polish_cmd, stage="[2/3] Applying clarity, color & audio polish")
+                if not ok_pol or not clean_out.exists():
+                    # Safe fallback: audio repair only -> clean_out
+                    ok_pol, tail_pol = JM.run_cmd(jid_, [
+                        py, str(SRC / "audio" / "audio_repair.py"),
+                        "--input", str(orig_source), "--out", str(clean_out),
+                        "--repair-preset", "all_auto",
+                    ], stage="[2/3] Audio repair clean edit fallback")
+                    if not ok_pol or not clean_out.exists():
+                        shutil.copy2(str(orig_source), str(clean_out))
+
+                # Step 3: Render watermarked preview draft into Preview (Watermark)
+                JM.update(jid_, progress=75, stage="[3/3] Creating watermarked Preview...")
+                ok_wm, tail_wm = JM.run_cmd(jid_, [
+                    py, str(SRC / "agency" / "review_draft.py"),
+                    "--input", str(clean_out), "--out", str(prev_out), "--text", wm_text,
+                ], stage="[3/3] Watermarking approval preview")
+                if ok_wm and prev_out.exists():
+                    meta_payload = {
+                        "version": version_num,
+                        "prompt": prompt_txt,
+                        "plan_label": plan.get("label", ""),
+                        "lut": lut_name,
+                        "clarity": clarity_val,
+                        "ai_models": ens.get("enabled", ["local_builtin"]),
+                        "ai_notes": ai_notes,
+                        "source_rel": orig_source.relative_to(ROOT).as_posix(),
+                        "clean_rel": clean_out.relative_to(ROOT).as_posix(),
+                        "preview_rel": prev_out.relative_to(ROOT).as_posix(),
+                        "created_at": time.strftime("%Y-%m-%d %H:%M"),
+                    }
+                    side_out.write_text(json.dumps(meta_payload, indent=2), encoding="utf-8")
+                    JM.update(jid_, status="done", progress=100, stage="Preview ready (with watermark)!", result={"preview_rel": meta_payload["preview_rel"], "version": version_num})
+                else:
+                    JM.update(jid_, status="error", progress=0, stage="Preview render failed", result={"tail": tail_wm or tail_pol})
+
+            jid = JM.enqueue(jkey, f"Start Edit v{version_num} ({folder})", client, folder, _run_start_edit)
+            self._send_json({"ok": True, "job_id": jid, "version": version_num, "plan": plan})
+            return
+
+        if parsed.path == "/api/finalize-preview":
+            rel = str(data.get("path") or "")
+            target = resolve_safe_media(rel, CLIENT_ONLY_ROOTS)
+            if target is None or target.suffix.lower() not in VIDEO_EXTS:
+                self._send_json({"error": "Invalid preview video file."}, 403)
+                return
+            if JM.has_active(jkey):
+                self._send_json({"error": f"Job already running/queued for '{jkey}'."}, 409)
+                return
+            proj = resolve_project(folder, client=client, must_exist=False).ensure()
+            clean_src = target
+            side = target.with_suffix(".meta.json")
+            if side.exists():
+                try:
+                    m = json.loads(side.read_text(encoding="utf-8"))
+                    cand = resolve_safe_media(str(m.get("clean_rel") or m.get("source_rel") or ""), CLIENT_ONLY_ROOTS)
+                    if cand is not None:
+                        clean_src = cand
+                except Exception:
+                    pass
+            base_stem = re.sub(r"(_PREVIEW.*|_EDIT.*|_CLEAN.*)$", "", re.sub(r"[^a-zA-Z0-9_\-]", "_", target.stem))[:40] or proj.project
+            final_out = proj.deliveries_dir / f"{base_stem}_FINAL.mp4"
+            thumb_dir = proj.deliveries_dir / "thumbnails"
+            thumb_dir.mkdir(parents=True, exist_ok=True)
+            title = str(data.get("title") or proj.project.replace("_", " ").upper()).strip()
+            subtitle = str(data.get("subtitle") or "").strip()
+            accent = str(data.get("accent") or "").strip()
+
+            def _run_finalize(jid_: str) -> None:
+                JM.update(jid_, progress=25, stage="[1/2] Exporting clean unwatermarked Final Export...")
+                shutil.copy2(str(clean_src), str(final_out))
+                JM.update(jid_, progress=60, log=f"FINAL_EXPORT_OK: {final_out.name}", stage="[2/2] Auto-generating 3 best thumbnails...")
+                th_cmd = [
+                    py, str(SRC / "agency" / "thumbnail_maker.py"),
+                    "--video", str(final_out), "--title", title,
+                    "--subtitle", subtitle, "--client", client, "--project", folder,
+                    "--out-dir", str(thumb_dir),
+                ]
+                if accent:
+                    th_cmd += ["--accent", accent]
+                ok_th, tail_th = JM.run_cmd(jid_, th_cmd, stage="[2/2] Extracting top 3 face-scored thumbnails")
+                # Pick first generated thumbnail as default episode cover if none set
+                cover = thumb_dir / "episode_cover.jpg"
+                if ok_th and not cover.exists():
+                    cands = sorted(p for p in thumb_dir.iterdir() if p.is_file() and p.suffix.lower() in IMAGE_EXTS and "SHEET" not in p.name.upper())
+                    if cands:
+                        shutil.copy2(str(cands[0]), str(cover))
+                JM.update(
+                    jid_,
+                    status="done",
+                    progress=100,
+                    stage="Final Export + 3 Thumbnails Ready!" if ok_th else "Final Export Ready (thumbs warned)",
+                    result={"final_rel": final_out.relative_to(ROOT).as_posix(), "tail": tail_th},
+                )
+
+            jid = JM.enqueue(jkey, f"Final Export + Thumbs ({folder})", client, folder, _run_finalize)
+            self._send_json({"ok": True, "job_id": jid, "out": final_out.name})
+            return
+
+        if parsed.path == "/api/thumbnails/generate":
+            rel = str(data.get("path") or "")
+            target = resolve_safe_media(rel, CLIENT_ONLY_ROOTS)
+            if target is None or target.suffix.lower() not in VIDEO_EXTS:
+                self._send_json({"error": "Invalid video file for thumbnails."}, 403)
+                return
+            if JM.has_active(jkey):
+                self._send_json({"error": f"Job already running/queued for '{jkey}'."}, 409)
+                return
+            proj = resolve_project(folder, client=client, must_exist=False).ensure()
+            thumb_dir = proj.deliveries_dir / "thumbnails"
+            thumb_dir.mkdir(parents=True, exist_ok=True)
+            title = str(data.get("title") or proj.project.replace("_", " ").upper()).strip()
+            subtitle = str(data.get("subtitle") or "").strip()
+            accent = str(data.get("accent") or "").strip()
+            cmd = [
+                py, str(SRC / "agency" / "thumbnail_maker.py"),
+                "--video", str(target), "--title", title,
+                "--subtitle", subtitle, "--client", client, "--project", folder,
+                "--out-dir", str(thumb_dir),
+            ]
+            if accent:
+                cmd += ["--accent", accent]
+
+            def _run_th(jid_: str) -> None:
+                ok, tail = JM.run_cmd(jid_, cmd, stage="Generating 3 best thumbnails")
+                JM.update(jid_, status="done" if ok else "error", progress=100 if ok else 0,
+                          stage="Thumbnails ready!" if ok else "Thumbnail generation failed", result={"tail": tail})
+
+            jid = JM.enqueue(jkey, f"Generate Thumbnails ({folder})", client, folder, _run_th)
+            self._send_json({"ok": True, "job_id": jid})
+            return
+
+        if parsed.path == "/api/thumbnails/select":
+            rel = str(data.get("path") or "")
+            target = resolve_safe_media(rel, CLIENT_ONLY_ROOTS)
+            if target is None or target.suffix.lower() not in IMAGE_EXTS:
+                self._send_json({"error": "Invalid thumbnail image."}, 403)
+                return
+            proj = resolve_project(folder, client=client, must_exist=False).ensure()
+            thumb_dir = proj.deliveries_dir / "thumbnails"
+            thumb_dir.mkdir(parents=True, exist_ok=True)
+            cover = thumb_dir / "episode_cover.jpg"
+            try:
+                from PIL import Image
+                Image.open(target).convert("RGB").save(cover, "JPEG", quality=92)
+            except Exception:
+                shutil.copy2(str(target), str(cover))
+            self._send_json({"ok": True, "cover_rel": cover.relative_to(ROOT).as_posix()})
             return
 
         if parsed.path == "/api/ai/ollama-models":
@@ -969,16 +1215,12 @@ class StudioHandler(BaseHTTPRequestHandler):
             from director import direct_prompt
             prompt_txt = str(data.get("prompt") or "")
             plan = direct_prompt(prompt_txt)
-            # Optional enrichment ONLY if user enabled local Ollama or free-tier BYO API
-            ai_cfg = ai_router.load_config()
-            if ai_cfg.get("provider") != "local_builtin":
-                ai_note = ai_router.generate_text(
-                    f"Give 2 short practical editing tips for a video direction: '{prompt_txt}'. Keep it under 40 words.",
-                    system="You are a concise film editor.",
-                )
-                if ai_note.get("ok") and ai_note.get("text"):
-                    plan["ai_director_note"] = ai_note["text"]
-                    plan["ai_provider"] = ai_cfg["provider"]
+            ens = ai_router.run_ensemble(
+                f"Give 2 short practical editing tips for this video direction: '{prompt_txt}'. Under 40 words.",
+                system="You are a concise film editor.",
+            )
+            plan["ai_models_enabled"] = ens.get("enabled", ["local_builtin"])
+            plan["ai_notes"] = ens.get("notes", [])
             self._send_json({"ok": True, "plan": plan})
             return
 

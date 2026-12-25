@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Open Video Studio v5.8 — Clients &amp; 4K Studio</title>
+  <title>Open Video Studio v5.9 — Clients &amp; 4K Studio</title>
   <link rel="stylesheet" href="styles.css" />
 </head>
 <body>
@@ -12,7 +12,7 @@
   <header class="topbar">
     <div class="brand">
       <div class="brand-mark"><svg class="ico" viewBox="0 0 24 24"><polygon points="6 4 20 12 6 20 6 4" fill="currentColor" stroke="none"/></svg></div>
-      Open Video Studio <span class="ver">v5.8</span>
+      Open Video Studio <span class="ver">v5.9</span>
     </div>
     <div class="ctx-bar" aria-label="Active client and episode">
       <select id="clientSelect" aria-label="Active client" onchange="onSelectClient(this.value)"></select>
@@ -221,49 +221,20 @@
           <p class="sys-note">All updates run <strong>100% silently in the background</strong> — track progress live in the Job Queue on the right (no terminal popups).</p>
         </div>
 
-        <!-- Card 2: Optional AI Provider & API Key (Free & Local) -->
+        <!-- Card 2: Multi-AI Models Ensemble (Built-In Always ON + Optional Free/Local Models) -->
         <div class="card">
           <div class="card-title">
-            <span>AI Provider &amp; Optional API Key (Free &amp; Local)</span>
-            <span id="aiSavedBadge" class="badge ok">Local Default</span>
+            <span>AI Models Ensemble (Built-in + Optional Free &amp; Local)</span>
+            <span id="aiSavedBadge" class="badge ok">1 Active (Built-in)</span>
           </div>
-          <div class="grid2">
-            <div>
-              <label class="fl">AI Provider</label>
-              <select id="aiProvider" onchange="onAiProviderChange()">
-                <option value="local_builtin">Built-in Local Engine (Default — 100% Offline)</option>
-                <option value="ollama">Ollama Local (Free &amp; Offline)</option>
-                <option value="lmstudio">LM Studio / Custom Local (OpenAI-Compatible)</option>
-                <option value="gemini_free">Google Gemini Free Tier (BYO API Key)</option>
-                <option value="groq_free">Groq Free Tier (BYO API Key)</option>
-                <option value="openrouter_free">OpenRouter Free Models (:free, BYO Key)</option>
-                <option value="huggingface_free">Hugging Face Free Inference (BYO Key)</option>
-              </select>
-            </div>
-            <div>
-              <label class="fl">Model Name</label>
-              <div style="display:flex;gap:6px">
-                <input id="aiModel" list="aiModelList" placeholder="builtin-cv-v5" />
-                <datalist id="aiModelList"></datalist>
-                <button class="btn sec sm hide" id="aiDetectBtn" onclick="detectOllamaModels()">Detect</button>
-              </div>
-            </div>
-            <div id="aiUrlWrap" class="hide">
-              <label class="fl">Local / Custom Base URL</label>
-              <input id="aiBaseUrl" placeholder="http://127.0.0.1:11434" />
-            </div>
-            <div id="aiKeyWrap" class="hide">
-              <label class="fl">Paste API Key (Stored Locally Only)</label>
-              <input id="aiApiKey" type="password" autocomplete="off" placeholder="Paste your free-tier API key here" />
-            </div>
-          </div>
+          <p class="sys-sub" style="margin-bottom:12px">Run <strong>multiple AI models together</strong> for smarter Prompt Director plans. The <strong>Built-in Local Engine</strong> always stays ON as the reliable offline foundation.</p>
+          <div id="aiModelsGrid" class="ai-grid"></div>
           <div class="btn-row" style="margin-top:14px">
-            <button class="btn" onclick="saveAiConfig()">Save AI Settings</button>
-            <button class="btn sec" onclick="testAiConfig()">Test Connection</button>
-            <button class="btn danger sm" id="aiClearKeyBtn" onclick="clearAiKey()">Clear Saved Key</button>
+            <button class="btn" onclick="saveAllAiModels()">Save All AI Models</button>
+            <button class="btn sec" onclick="testAllAiModels()">Test All Active</button>
           </div>
           <div id="aiStatusBox" class="sys-status hide"></div>
-          <p class="sys-note">Keys are saved <strong>strictly on this PC</strong> inside gitignored <code>clients/.ovs_ai_config.json</code> and never committed or uploaded. Built-in Local Engine requires zero keys.</p>
+          <p class="sys-note">Keys are saved <strong>strictly on this PC</strong> inside gitignored <code>clients/.ovs_ai_config.json</code> and never committed or uploaded.</p>
         </div>
 
         <!-- Card 3: Quick Health & Shortcuts -->
@@ -428,6 +399,78 @@
       <button class="btn sec" onclick="closeModal('modalDelete')">Cancel</button>
       <button class="btn danger" onclick="submitDelete()">Move to Trash</button>
     </div>
+  </div>
+</div>
+
+<!-- Modal: Start Edit / Changes (Prompt Director) -->
+<div id="modalStartEdit" class="modal-bg hide" onclick="if(event.target===this) closeModal('modalStartEdit')">
+  <div class="modal wide">
+    <div class="modal-head">
+      <h3 id="seHeading">Prompt Director — Start Edit</h3>
+      <button class="btn ghost sm" onclick="closeModal('modalStartEdit')">Close</button>
+    </div>
+    <div class="se-src-row">
+      <div class="se-thumb" id="seThumb"></div>
+      <div style="flex:1;min-width:0">
+        <div id="seVideoName" style="font-weight:800;font-size:14.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis"></div>
+        <div id="seVideoMeta" style="font-size:12px;color:var(--subtle);margin-top:2px"></div>
+        <div id="sePrevNote" class="sys-sub hide" style="margin-top:4px;color:var(--warn)"></div>
+      </div>
+    </div>
+    <label class="fl" style="margin-top:12px">Explain the Edit / Changes You Want</label>
+    <textarea id="sePrompt" rows="3" placeholder="e.g. Clean modern explainer, crisp clarity, warm cinematic look, balanced voice, remove harshness"></textarea>
+    <div class="chips" style="margin-top:8px">
+      <button class="chip sm-chip" onclick="setSePreset('Clean modern product showcase with warm commercial look and crisp sharpness')">Clean Product</button>
+      <button class="chip sm-chip" onclick="setSePreset('Netflix documentary style, calm pacing, balanced voice, natural contrast')">Documentary</button>
+      <button class="chip sm-chip" onclick="setSePreset('High energy social reel look, punchy clarity, bright exposure')">Social Reel</button>
+      <button class="chip sm-chip" onclick="setSePreset('Fix lighting & exposure, make voice louder and clearer, natural color')">Fix Light &amp; Voice</button>
+    </div>
+    <div class="grid2" style="margin-top:12px">
+      <div><label class="fl">Sharpness Clarity (0–0.4)</label><input id="seClarity" type="number" step="0.02" min="0" max="0.4" value="0.14" /></div>
+      <div><label class="fl">Preview Watermark Text</label><input id="seWatermark" value="DRAFT - APPROVAL COPY" /></div>
+    </div>
+    <label class="chk" style="margin-top:8px"><input type="checkbox" id="seExposure" checked /> Auto-fix dark / uneven exposure</label>
+    <div id="sePlanBox" class="job-logs hide" style="margin-top:10px;max-height:160px"></div>
+    <div class="btn-row" style="margin-top:16px;justify-content:flex-end">
+      <button class="btn sec" onclick="previewStartEditPlan()">Preview Plan (AI Ensemble)</button>
+      <button class="btn" onclick="submitStartEdit()">Start Produce → Preview</button>
+    </div>
+  </div>
+</div>
+
+<!-- Modal: Final It (Export Clean Master + Auto 3 Thumbnails) -->
+<div id="modalFinalize" class="modal-bg hide" onclick="if(event.target===this) closeModal('modalFinalize')">
+  <div class="modal">
+    <div class="modal-head"><h3>Finalize Video &amp; Generate Thumbnails</h3><button class="btn ghost sm" onclick="closeModal('modalFinalize')">Close</button></div>
+    <p style="font-size:13px;color:var(--muted);margin-bottom:12px">Saves a clean <strong>unwatermarked Final Export</strong> and automatically generates <strong>3 best face-scored thumbnails</strong> for this episode.</p>
+    <div class="grid2">
+      <div><label class="fl">Thumbnail Title</label><input id="finTitle" placeholder="HOW IT WORKS" /></div>
+      <div><label class="fl">Episode Label (optional)</label><input id="finSub" placeholder="EPISODE 01" /></div>
+    </div>
+    <div class="btn-row" style="margin-top:16px;justify-content:flex-end">
+      <button class="btn sec" onclick="closeModal('modalFinalize')">Cancel</button>
+      <button class="btn ok-btn" onclick="submitFinalize()">Final It + Auto Thumbnails</button>
+    </div>
+  </div>
+</div>
+
+<!-- Modal: Thumbnail Picker & Change Thumbnail -->
+<div id="modalThumbs" class="modal-bg hide" onclick="if(event.target===this) closeModal('modalThumbs')">
+  <div class="modal wide">
+    <div class="modal-head">
+      <h3>Episode Thumbnails (Choose / Regenerate / Upload)</h3>
+      <button class="btn ghost sm" onclick="closeModal('modalThumbs')">Close</button>
+    </div>
+    <div class="grid3" style="margin-bottom:10px">
+      <div><label class="fl">Title</label><input id="thModalTitle" placeholder="HOW IT WORKS" /></div>
+      <div><label class="fl">Subtitle (optional)</label><input id="thModalSub" placeholder="EPISODE 01" /></div>
+      <div style="display:flex;align-items:flex-end;gap:8px">
+        <button class="btn sm" onclick="regenEpisodeThumbs()">Regenerate 3</button>
+        <button class="btn sec sm" onclick="document.getElementById('thCustomInput').click()">Upload Custom</button>
+        <input id="thCustomInput" type="file" accept=".jpg,.jpeg,.png,.webp" class="hide" />
+      </div>
+    </div>
+    <div id="thModalGrid" class="th-grid"></div>
   </div>
 </div>
 

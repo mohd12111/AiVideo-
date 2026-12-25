@@ -500,6 +500,36 @@ input:focus, select:focus, textarea:focus { outline: none; border-color: var(--p
 .sys-status.ok { background: var(--ok-soft); border-color: rgba(5, 150, 105, 0.35); color: var(--ok); }
 .sys-status.err { background: var(--err-soft); border-color: rgba(220, 38, 38, 0.35); color: var(--err); }
 
+/* v5.9.0 Start Edit, Final It / Changes, Thumbnail Picker & Multi-AI Ensemble */
+.btn.ok-btn { background: #059669; color: #fff; }
+.btn.ok-btn:hover { background: #047857; }
+.btn.warn-btn { background: var(--warn-soft); color: var(--warn); border-color: rgba(180, 83, 9, 0.3); }
+.btn.warn-btn:hover { border-color: var(--warn); }
+.card-primary-row { display: flex; gap: 6px; margin-top: 6px; }
+.card-primary-row .btn { flex: 1; padding: 6px 8px; font-size: 12px; }
+.se-src-row {
+  display: flex; align-items: center; gap: 12px; padding: 10px;
+  border-radius: 10px; background: var(--surface-2); border: 1px solid var(--border);
+}
+.se-thumb { width: 128px; aspect-ratio: 16 / 9; border-radius: 7px; overflow: hidden; background: #0f172a; flex-shrink: 0; }
+.se-thumb img { width: 100%; height: 100%; object-fit: cover; object-position: center 22%; display: block; }
+.th-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 12px; margin-top: 10px; }
+.th-card {
+  border: 2px solid var(--border); border-radius: 10px; overflow: hidden; background: var(--surface);
+  display: flex; flex-direction: column;
+}
+.th-card.cover { border-color: #059669; box-shadow: 0 0 0 2px rgba(5, 150, 105, 0.2); }
+.th-card img { width: 100%; aspect-ratio: 16 / 9; object-fit: cover; display: block; cursor: pointer; }
+.th-foot { padding: 8px 10px; display: flex; align-items: center; justify-content: space-between; gap: 6px; font-size: 11.5px; }
+.ai-grid { display: flex; flex-direction: column; gap: 8px; }
+.ai-row {
+  padding: 11px 12px; border-radius: 10px; background: var(--surface-2);
+  border: 1px solid var(--border); display: flex; flex-direction: column; gap: 8px;
+}
+.ai-row.active { background: var(--primary-soft); border-color: rgba(37, 99, 235, 0.30); }
+.ai-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+.ai-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 8px; }
+
 @media (prefers-reduced-motion: reduce) {
   * { transition: none !important; animation: none !important; }
 }
