@@ -623,10 +623,44 @@ class StudioHandler(BaseHTTPRequestHandler):
         return
 
 
+def _auto_install_missing_on_boot() -> None:
+    """Automatically queue installation of any missing module packages once on server boot."""
+    deps = _probe_deps()
+    req_for = {
+        "faster_whisper": "requirements-transcribe.txt",
+        "rembg": "requirements-cutout.txt",
+        "librosa": "requirements-audio.txt",
+    }
+    missing = [req for mod, req in req_for.items() if not deps.get(mod) and (ROOT / req).exists()]
+    if not missing:
+        return
+    ikey = "system/auto_install_all"
+    if JM.has_active(ikey):
+        return
+    py = sys.executable
+
+    def _run_all(jid_: str) -> None:
+        all_ok = True
+        for i, req in enumerate(missing, 1):
+            rf = str(ROOT / req)
+            ok, _ = JM.run_cmd(jid_, [py, "-m", "pip", "install", "-r", rf], stage=f"Auto-installing {req} ({i}/{len(missing)})")
+            if not ok:
+                all_ok = False
+        JM.update(jid_, status="done" if all_ok else "error",
+                  stage="All modules ready" if all_ok else "Some installs failed",
+                  progress=100 if all_ok else 0)
+
+    JM.enqueue(ikey, "Auto-install missing modules", "system", "all_modules", _run_all)
+
+
 def main() -> None:
-    port = int(sys.argv[1]) if len(sys.argv) > 1 else 8765
+    no_auto = "--no-auto-install" in sys.argv
+    port_args = [a for a in sys.argv[1:] if a.isdigit()]
+    port = int(port_args[0]) if port_args else 8765
+    if not no_auto:
+        _auto_install_missing_on_boot()
     srv = ThreadingHTTPServer(("127.0.0.1", port), StudioHandler)
-    print(f"Open Video Studio v5.1.0 running at http://127.0.0.1:{port} (max upload: {MAX_UPLOAD_MB} MB)")
+    print(f"Open Video Studio v5.4.0 running at http://127.0.0.1:{port} (max upload: {MAX_UPLOAD_MB} MB)")
     try:
         srv.serve_forever()
     except KeyboardInterrupt:
