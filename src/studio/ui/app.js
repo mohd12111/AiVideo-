@@ -616,16 +616,21 @@ function _mediaCardHtml(item, badgeCls, badgeTxt, epClient, epName, withActions 
   const mb = _metaBadge(item);
   const checked = SELECTED_RELS.has(item.rel);
   let primaryRow = "";
+  const scPill = (item.kind === "video" && (item.scenes_count || 0) > 1)
+    ? `<button class="btn ghost sm" style="flex:0 0 auto;padding:5px 7px;border:1px solid var(--border);color:var(--primary)" title="Inspect & play ${item.scenes_count} generated scenes" onclick="openScenesModal('${esc(item.rel)}','${esc(item.name)}')">${item.scenes_count} Scenes</button>`
+    : "";
   if (withActions && item.kind === "video") {
     if (CH_FOLDER === "raw" || CH_FOLDER === "cuts") {
       primaryRow = `<div class="card-primary-row">
         <button class="btn sm" onclick="openStartEditModal('${esc(item.rel)}','${esc(item.name)}','${esc(epClient)}','${esc(epName)}',false)">Start Edit</button>
+        ${scPill}
       </div>`;
     } else if (CH_FOLDER === "preview") {
       const prevPrompt = item.edit_meta?.prompt || "";
       primaryRow = `<div class="card-primary-row">
         <button class="btn ok-btn sm" onclick="openFinalizeModal('${esc(item.rel)}','${esc(epClient)}','${esc(epName)}')">Final It</button>
         <button class="btn warn-btn sm" onclick="openStartEditModal('${esc(item.rel)}','${esc(item.name)}','${esc(epClient)}','${esc(epName)}',true,'${esc(prevPrompt)}')">Changes</button>
+        ${scPill}
       </div>`;
     } else if (CH_FOLDER === "final") {
       primaryRow = `<div class="card-primary-row">
@@ -636,7 +641,7 @@ function _mediaCardHtml(item, badgeCls, badgeTxt, epClient, epName, withActions 
     }
   }
   const actionsHtml = withActions ? `
-    <div class="media-actions">
+    <div class="media-actions" style="flex-wrap:wrap;row-gap:4px">
       ${item.kind === "video" ? `<button class="act-btn" onclick="scoreOrOpenVideo('${esc(item.rel)}','${esc(item.name)}','${esc(epClient)}','${esc(epName)}')" title="Score video quality (0-100)">${item.score ? `${item.score.score_100}` : 'Score'}</button>` : ""}
       <button class="act-btn" onclick="openHistoryModal('${esc(item.rel)}','${esc(item.name)}')" title="View all changes made">${item.history_count ? `Log(${item.history_count})` : 'Log'}</button>
       <button class="act-btn" onclick="openRenameModal('${esc(item.rel)}','${esc(item.name)}')" title="Rename">Rename</button>
@@ -731,6 +736,7 @@ function openPlayer(rel, title) {
   document.getElementById("playerTitle").textContent = title;
   const low = rel.toLowerCase();
   const isVid = /\.(mp4|mov|mkv|webm|m4v)$/.test(low);
+  document.getElementById("plScenesBtn").classList.toggle("hide", !isVid);
   document.getElementById("plProxyBtn").classList.toggle("hide", !isVid);
   document.getElementById("plSnapBtn").classList.toggle("hide", !isVid);
   document.getElementById("playerBar").classList.toggle("hide", !isVid);
@@ -1600,6 +1606,20 @@ function openStartEditModal(rel, name, cli, ep, isChange = false, prevPrompt = "
     lb.classList.add("hide");
     document.getElementById("seApplyStyle").checked = false;
   }
+  document.getElementById("seSplitScenes").checked = true;
+  document.getElementById("sePacing").value = "auto";
+  document.getElementById("seTransition").value = "auto";
+  const hp = document.getElementById("seHistPreview");
+  hp.classList.add("hide");
+  hp.innerHTML = "";
+  if (LIVE && rel) {
+    apiFetch(`/api/video/history?path=${encodeURIComponent(rel)}`).then((hd) => {
+      if (hd?.items?.length) {
+        hp.innerHTML = `<strong>Previous Changes (${hd.count}):</strong> ` + hd.items.slice(0, 3).map((x) => `<span class="se-hist-chip">${esc(x.action)}: ${esc((x.detail || '').slice(0, 68))}</span>`).join(" ");
+        hp.classList.remove("hide");
+      }
+    }).catch(() => {});
+  }
   openModal("modalStartEdit");
   setTimeout(() => document.getElementById("sePrompt").focus(), 60);
 }
@@ -1628,6 +1648,9 @@ async function submitStartEdit() {
         watermark: val("seWatermark") || "DRAFT - APPROVAL COPY",
         fix_exposure: document.getElementById("seExposure").checked,
         apply_learned_style: document.getElementById("seApplyStyle").checked,
+        split_scenes: document.getElementById("seSplitScenes").checked,
+        pacing: val("sePacing") || "auto",
+        transition_style: val("seTransition") || "auto",
       }) });
     closeModal("modalStartEdit");
     toast(`Producing v${d.version} Preview${d.learned_applied ? " (aligned to brand style)" : ""} (${d.job_id})`);
@@ -1743,6 +1766,47 @@ async function clearClientStyle() {
     await apiFetch("/api/style/clear", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ client: ACTIVE_CLIENT }) });
     toast("Client learned style reset."); await refreshClientStyleModal(); await loadMeta();
   } catch (e) { toast(e.message, 4500); }
+}
+
+/* Multi-Scene Breakdown Viewer (v6.4.0) */
+function _fmtSec(sec) {
+  const s = Math.max(0, Math.round(+sec || 0));
+  return `${String(Math.floor(s / 60)).padStart(2, "0")}:${String(s % 60).padStart(2, "0")}`;
+}
+async function openScenesModal(rel, name) {
+  if (!rel) return;
+  document.getElementById("scenesTitle").textContent = `Scenes — ${name || rel.split("/").pop()}`;
+  document.getElementById("scenesMeta").textContent = "Loading scenes breakdown...";
+  const grid = document.getElementById("scenesGrid");
+  grid.innerHTML = "";
+  openModal("modalScenes");
+  try {
+    const d = await apiFetch(`/api/video/scenes?path=${encodeURIComponent(rel)}`);
+    if (!d.scene_count || !d.scenes?.length) {
+      document.getElementById("scenesMeta").textContent = "No multi-scene breakdown generated for this video yet.";
+      grid.innerHTML = `<div class="empty" style="grid-column:1/-1;padding:24px"><h3>Not split into scenes yet</h3><p>Click <b>Start Edit</b> or <b>Changes</b> with <b>Split into scenes</b> checked to automatically generate distinct scenes with framing &amp; transitions.</p></div>`;
+      return;
+    }
+    const m = d.manifest || {};
+    document.getElementById("scenesMeta").textContent =
+      `${d.scene_count} scenes · Method: ${(m.method || "beats").replace(/_/g, " ")} · Avg ${m.avg_sec || 0}s/scene · ${m.resolution || ""} ${m.fps || ""}p · LUT: ${m.lut || "auto"} · Transitions: ${(m.transitions_used || []).join(", ") || "hard cut"}`;
+    grid.innerHTML = d.scenes.map((sc) => `
+      <div class="scene-card" onclick="closeModal('modalScenes');openPlayer('${esc(sc.clip_rel)}','Scene ${sc.index}: ${esc(sc.role)}')">
+        <div class="scene-thumb">
+          ${sc.thumb_rel ? `<img src="${mediaUrl(sc.thumb_rel)}" loading="lazy" alt="Scene ${sc.index}" />` : `<span class="mono" style="color:#94a3b8;font-size:12px">S${String(sc.index).padStart(2, "0")}</span>`}
+          <span class="scene-idx">S${String(sc.index).padStart(2, "0")}</span>
+          <span class="scene-time">${_fmtSec(sc.start_sec)} – ${_fmtSec(sc.end_sec)}</span>
+        </div>
+        <div class="scene-body">
+          <div class="scene-role">${esc(sc.role || `Scene ${sc.index}`)}</div>
+          <div class="scene-detail">${esc(sc.framing || "Wide")} · ${Number(sc.duration_sec || 0).toFixed(1)}s</div>
+          <div class="scene-tx">${sc.transition_in && sc.transition_in !== "none" ? `In: ${esc(sc.transition_in.replace(/_/g, " "))}` : "Opening shot"}</div>
+        </div>
+      </div>`).join("");
+  } catch (e) {
+    document.getElementById("scenesMeta").textContent = "";
+    grid.innerHTML = `<div class="empty" style="grid-column:1/-1">${esc(e.message)}</div>`;
+  }
 }
 
 /* Per-Video Change History Timeline (v6.3.0) */
@@ -2046,7 +2110,7 @@ document.addEventListener("keydown", (e) => {
   if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") { e.preventDefault(); openPalette(); return; }
   if (e.key === "Escape") {
     closePalette(); closePlayer(); closeCompare();
-    ["modalNewClient", "modalNewEpisode", "modalQuickUpload", "modalRename", "modalMove", "modalDelete", "modalStartEdit", "modalFinalize", "modalThumbs", "modalClientStyle", "modalDeleteClient", "modalScore", "modalReopen", "modalHistory"].forEach(closeModal);
+    ["modalNewClient", "modalNewEpisode", "modalQuickUpload", "modalRename", "modalMove", "modalDelete", "modalStartEdit", "modalFinalize", "modalThumbs", "modalClientStyle", "modalDeleteClient", "modalScore", "modalReopen", "modalHistory", "modalScenes"].forEach(closeModal);
     return;
   }
   const pv = document.getElementById("plVid");

@@ -37,18 +37,25 @@ from pipeline_runner import run_master_pipeline  # noqa: E402
 import ai_router  # noqa: E402
 import style_learner  # noqa: E402
 import brand_kit  # noqa: E402
+import scene_builder  # noqa: E402
 
-STUDIO_VERSION = "6.3.0"
+STUDIO_VERSION = "6.4.0"
 INSTALL_STAMP = CLIENTS_DIR / ".ovs_installed.ok"
 SCORES_FILE = CLIENTS_DIR / ".ovs_scores.json"
 HISTORY_FILE = CLIENTS_DIR / ".ovs_history.json"
 _NO_WIN = 0x08000000 if os.name == "nt" else 0
 
 
+def _norm_rel(rel: str) -> str:
+    return str(rel or "").replace("\\", "/").lstrip("/")
+
+
 def _load_history() -> dict[str, list[dict[str, Any]]]:
     try:
         if HISTORY_FILE.exists():
-            return json.loads(HISTORY_FILE.read_text(encoding="utf-8"))
+            raw = json.loads(HISTORY_FILE.read_text(encoding="utf-8"))
+            if isinstance(raw, dict):
+                return {_norm_rel(k): v for k, v in raw.items() if isinstance(v, list)}
     except Exception:
         pass
     return {}
@@ -62,19 +69,180 @@ def _save_history(hist: dict[str, list[dict[str, Any]]]) -> None:
         pass
 
 
-def _log_video_change(rel: str, action: str, detail: str, meta: dict[str, Any] | None = None, *, inherit_from: str = "") -> None:
-    if not rel:
-        return
+def _append_unique(hist: dict[str, list[dict[str, Any]]], rel: str, entry: dict[str, Any]) -> bool:
+    key = _norm_rel(rel)
+    if not key:
+        return False
+    items = list(hist.get(key) or [])
+    sig = (entry.get("action", ""), entry.get("at", ""), entry.get("detail", ""))
+    for ex in items:
+        if (ex.get("action", ""), ex.get("at", ""), ex.get("detail", "")) == sig:
+            return False
+    items.append(entry)
+    items.sort(key=lambda x: str(x.get("at") or ""))
+    hist[key] = items[-100:]
+    return True
+
+
+def _backfill_history_from_disk() -> int:
+    """Idempotently populate history from existing scores, edit .meta.json sidecars & scenes manifests."""
+    added = 0
     with _META_LOCK:
         hist = _load_history()
-        entries = list(hist.get(inherit_from, [])) if inherit_from and inherit_from in hist else list(hist.get(rel, []))
+        # 1. Backfill from .ovs_scores.json
+        for rel, sc in (_load_scores() or {}).items():
+            nrel = _norm_rel(rel)
+            if not nrel or not sc:
+                continue
+            scored_at = str(sc.get("scored_at") or "").strip()
+            at_ts = scored_at if len(scored_at) >= 16 else (scored_at + " 00:00" if scored_at else time.strftime("%Y-%m-%d %H:%M:%S"))
+            if len(at_ts) == 16:
+                at_ts += ":00"
+            subs = sc.get("sub_scores") or {}
+            detail = (
+                f"Quality scored {int(sc.get('score_100') or 0)}/100 "
+                f"(focus {round(float(subs.get('focus', 0)))}, "
+                f"shake {round(float(subs.get('camera_shake', 0)))}, "
+                f"lighting {round(float(subs.get('lighting', 0)))})"
+            )
+            # Avoid duplicate score entry for same score & minute
+            already = any(
+                e.get("action") == "score" and f"scored {int(sc.get('score_100') or 0)}/100" in str(e.get("detail") or "")
+                for e in (hist.get(nrel) or [])
+            )
+            if not already:
+                if _append_unique(hist, nrel, {"at": at_ts, "action": "score", "detail": detail, "meta": {"score_100": int(sc.get("score_100") or 0)}}):
+                    added += 1
+
+        # 2. Backfill from preview *.meta.json sidecars
+        if CLIENTS_DIR.exists():
+            for meta_file in sorted(CLIENTS_DIR.glob("*/02_auto_workspace/previews/*/*.meta.json")):
+                try:
+                    m = json.loads(meta_file.read_text(encoding="utf-8"))
+                except Exception:
+                    continue
+                at_raw = str(m.get("created_at") or "").strip()
+                at_ts = (at_raw + ":00") if len(at_raw) == 16 else (at_raw or time.strftime("%Y-%m-%d %H:%M:%S"))
+                ver = int(m.get("version") or 1)
+                act = "edit" if ver == 1 else "changes"
+                prompt = str(m.get("prompt") or "").strip()
+                lut = str(m.get("lut") or "auto")
+                clarity = float(m.get("clarity") or 0.14)
+                lufs = float(m.get("target_lufs") or -14.0)
+                sc_cnt = int(m.get("scene_count") or 0)
+                sc_txt = f", {sc_cnt} scenes" if sc_cnt > 1 else ""
+                desc = (
+                    f"Edit v{ver} — \"{prompt}\" "
+                    f"(LUT: {lut}, clarity {clarity:.2f}, "
+                    f"{'brand style ON' if m.get('applied_learned_style') else 'manual'}, "
+                    f"{lufs:.0f} LUFS{sc_txt})"
+                )
+                prev_rel = _norm_rel(str(m.get("preview_rel") or ""))
+                clean_rel = _norm_rel(str(m.get("clean_rel") or ""))
+                src_rel = _norm_rel(str(m.get("source_rel") or ""))
+                for tgt_rel, d_txt in (
+                    (prev_rel, desc),
+                    (clean_rel, f"Clean Edit v{ver} — \"{prompt}\" (LUT: {lut}, clarity {clarity:.2f}{sc_txt})"),
+                    (src_rel, f"Produced {Path(prev_rel).name if prev_rel else f'v{ver}'}: \"{prompt}\""),
+                ):
+                    if not tgt_rel:
+                        continue
+                    already = any(
+                        e.get("action") == act and f"v{ver}" in str(e.get("detail") or "") and prompt in str(e.get("detail") or "")
+                        for e in (hist.get(tgt_rel) or [])
+                    )
+                    if not already and _append_unique(hist, tgt_rel, {"at": at_ts, "action": act, "detail": d_txt, "meta": {"version": ver}}):
+                        added += 1
+
+                # Propagate source score into preview history if source had a score
+                if prev_rel and src_rel:
+                    for e in list(hist.get(src_rel) or []):
+                        if e.get("action") == "score":
+                            already_sc = any(
+                                x.get("action") == "score" and x.get("detail") == e.get("detail")
+                                for x in (hist.get(prev_rel) or [])
+                            )
+                            if not already_sc and _append_unique(hist, prev_rel, dict(e)):
+                                added += 1
+
+            # 3. Backfill from scenes_manifest.json files
+            for mf in sorted(CLIENTS_DIR.glob("*/02_auto_workspace/project_scenes/*/*/scenes_manifest.json")):
+                try:
+                    sm = json.loads(mf.read_text(encoding="utf-8"))
+                except Exception:
+                    continue
+                cnt = int(sm.get("scene_count") or 0)
+                if cnt <= 1:
+                    continue
+                at_raw = str(sm.get("created_at") or "").strip()
+                at_ts = (at_raw + ":00") if len(at_raw) == 16 else (at_raw or time.strftime("%Y-%m-%d %H:%M:%S"))
+                txs = ", ".join(sm.get("transitions_used") or []) or "hard cut"
+                detail = f"Split into {cnt} scenes ({sm.get('method', 'beats')}, avg {sm.get('avg_sec', 0)}s, transitions: {txs})"
+                for rel_k in ("clean_rel", "source_rel"):
+                    tgt = _norm_rel(str(sm.get(rel_k) or ""))
+                    if tgt and _append_unique(hist, tgt, {"at": at_ts, "action": "scenes", "detail": detail, "meta": {"scene_count": cnt}}):
+                        added += 1
+
+        if added > 0:
+            _save_history(hist)
+    return added
+
+
+def _find_scenes_manifest(target: Path) -> Path | None:
+    """Locate the latest scenes_manifest.json linked to a raw, clean cut, or preview video."""
+    if not CLIENTS_DIR.exists():
+        return None
+    nrel = _norm_rel(target.relative_to(ROOT).as_posix()) if ROOT in target.resolve().parents else ""
+    # 1. Direct sidecar link on preview files
+    side = target.with_suffix(".meta.json")
+    if side.exists():
+        try:
+            m = json.loads(side.read_text(encoding="utf-8"))
+            cand_rel = str(m.get("scenes_manifest_rel") or "")
+            if cand_rel:
+                cand = (ROOT / cand_rel).resolve()
+                if cand.exists() and CLIENTS_DIR.resolve() in cand.parents:
+                    return cand
+        except Exception:
+            pass
+    # 2. Match clean_rel or source_rel inside client's project_scenes folder
+    try:
+        client_slug = target.relative_to(CLIENTS_DIR).parts[0]
+    except Exception:
+        return None
+    ps_root = CLIENTS_DIR / client_slug / "02_auto_workspace" / "project_scenes"
+    if not ps_root.exists():
+        return None
+    best: Path | None = None
+    best_mtime = 0.0
+    for mf in ps_root.glob("*/*/scenes_manifest.json"):
+        try:
+            sm = json.loads(mf.read_text(encoding="utf-8"))
+            if nrel and nrel in (_norm_rel(sm.get("clean_rel", "")), _norm_rel(sm.get("source_rel", ""))):
+                mt = mf.stat().st_mtime
+                if mt >= best_mtime:
+                    best = mf
+                    best_mtime = mt
+        except Exception:
+            continue
+    return best
+
+
+def _log_video_change(rel: str, action: str, detail: str, meta: dict[str, Any] | None = None, *, inherit_from: str = "") -> None:
+    nrel = _norm_rel(rel)
+    if not nrel:
+        return
+    inh = _norm_rel(inherit_from)
+    with _META_LOCK:
+        hist = _load_history()
+        entries = list(hist.get(inh, [])) if inh and inh in hist else list(hist.get(nrel, []))
         entries.append({
             "at": time.strftime("%Y-%m-%d %H:%M:%S"),
             "action": action,
             "detail": detail,
             "meta": meta or {},
         })
-        hist[rel] = entries[-80:]
+        hist[nrel] = entries[-100:]
         _save_history(hist)
 
 
@@ -340,6 +508,13 @@ def _file_entry(f: Path, bucket: str) -> dict[str, Any]:
         entry["history_count"] = len(h_list)
         if h_list:
             entry["last_change"] = h_list[-1]
+        mf = _find_scenes_manifest(f)
+        if mf is not None:
+            try:
+                sm = json.loads(mf.read_text(encoding="utf-8"))
+                entry["scenes_count"] = int(sm.get("scene_count") or 0)
+            except Exception:
+                pass
     return entry
 
 
@@ -671,9 +846,26 @@ class StudioHandler(BaseHTTPRequestHandler):
             if target is None:
                 self._send_json({"error": "Forbidden or missing file."}, 403)
                 return
-            norm_rel = target.relative_to(ROOT).as_posix()
+            norm_rel = _norm_rel(target.relative_to(ROOT).as_posix())
+            _backfill_history_from_disk()
             items = list(reversed(_load_history().get(norm_rel) or []))
             self._send_json({"ok": True, "rel": norm_rel, "name": target.name, "count": len(items), "items": items})
+        elif path == "/api/video/scenes":
+            qs = urllib.parse.parse_qs(parsed.query)
+            rel = (qs.get("path") or [""])[0]
+            target = resolve_safe_media(rel, CLIENT_ONLY_ROOTS)
+            if target is None:
+                self._send_json({"error": "Forbidden or missing file."}, 403)
+                return
+            mf = _find_scenes_manifest(target)
+            if mf is None or not mf.exists():
+                self._send_json({"ok": True, "scene_count": 0, "scenes": [], "manifest": None})
+                return
+            try:
+                sm = json.loads(mf.read_text(encoding="utf-8"))
+                self._send_json({"ok": True, "scene_count": int(sm.get("scene_count") or 0), "scenes": sm.get("scenes") or [], "manifest": sm})
+            except Exception as exc:
+                self._send_json({"error": f"Failed to read scenes manifest: {exc}"}, 500)
         elif path == "/api/client/profile":
             qs = urllib.parse.parse_qs(parsed.query)
             cli = safe_slug((qs.get("client") or ["default_client"])[0])
@@ -1416,6 +1608,7 @@ class StudioHandler(BaseHTTPRequestHandler):
             base_stem = re.sub(r"_PREVIEW.*$", "", re.sub(r"[^a-zA-Z0-9_\-]", "_", orig_source.stem))[:40] or "video"
             cuts_dir = proj.merged_dir / proj.project
             prev_dir = proj.previews_dir / proj.project
+            scenes_dir = proj.scenes_dir / f"{base_stem}_v{version_num}_scenes"
             cuts_dir.mkdir(parents=True, exist_ok=True)
             prev_dir.mkdir(parents=True, exist_ok=True)
             clean_out = cuts_dir / f"{base_stem}_EDIT_v{version_num}_CLEAN.mp4"
@@ -1426,6 +1619,13 @@ class StudioHandler(BaseHTTPRequestHandler):
             clarity_val = float(data.get("clarity") or l_prefs.get("clarity") or 0.14)
             fix_exp = bool(data.get("fix_exposure", l_prefs.get("fix_exposure", True)))
             target_lufs = float(l_prefs.get("target_lufs") or -14.0)
+            enable_split = bool(data.get("split_scenes", True))
+            pacing_pref = str(data.get("pacing") or "auto").strip().lower()
+            if pacing_pref == "auto":
+                pacing_pref = str(l_prefs.get("pacing") or plan.get("edit_style") or "auto")
+            tx_pref = str(data.get("transition_style") or "auto").strip().lower()
+            if tx_pref == "auto":
+                tx_pref = str(l_prefs.get("transition_style") or (plan.get("pacing") or {}).get("transition") or "auto")
             style_note = str(l_prefs.get("auto_summary") or "")
             if learned.get("custom_notes"):
                 style_note = (style_note + " " + str(learned["custom_notes"])).strip()
@@ -1439,7 +1639,7 @@ class StudioHandler(BaseHTTPRequestHandler):
             wm_text = str(data.get("watermark") or "DRAFT - APPROVAL COPY").strip() or "DRAFT - APPROVAL COPY"
 
             def _run_start_edit(jid_: str) -> None:
-                JM.update(jid_, progress=10, stage="[1/3] AI Ensemble analyzing direction, business & style...")
+                JM.update(jid_, progress=8, stage="[1/4] AI Ensemble analyzing direction, business & style...")
                 ens_prompt = f"Video editing direction: '{prompt_txt}'."
                 if biz_summary:
                     ens_prompt += f" Business context: {biz_summary}."
@@ -1452,33 +1652,51 @@ class StudioHandler(BaseHTTPRequestHandler):
                 if ai_notes:
                     JM.update(jid_, log=f"AI_ENSEMBLE ({len(ens.get('enabled', []))} models): {ai_notes[0]['provider']} replied.")
 
-                JM.update(jid_, progress=30, stage="[2/3] Polishing clarity, color & voice (clean master)...")
-                polish_cmd = [
-                    py, str(SRC / "media" / "local_polish.py"),
-                    "--input", str(orig_source),
-                    "--out", str(clean_out),
-                    "--clarity", f"{clarity_val:.2f}",
-                ]
-                if fix_exp:
-                    polish_cmd.append("--fix-exposure")
-                if lut_path and lut_path.exists():
-                    polish_cmd += ["--lut", str(lut_path)]
-                ok_pol, tail_pol = JM.run_cmd(jid_, polish_cmd, stage="[2/3] Applying client-aligned clarity, color & audio")
-                if not ok_pol or not clean_out.exists():
-                    ok_pol, tail_pol = JM.run_cmd(jid_, [
-                        py, str(SRC / "audio" / "audio_repair.py"),
-                        "--input", str(orig_source), "--out", str(clean_out),
-                        "--repair-preset", "all_auto", "--target-lufs", f"{target_lufs:.1f}",
-                    ], stage="[2/3] Audio repair clean edit fallback")
+                scene_manifest: dict[str, Any] = {}
+                tail_pol = ""
+                try:
+                    scene_manifest = scene_builder.build_multi_scene_edit(
+                        orig_source,
+                        scenes_dir,
+                        clean_out,
+                        prompt=prompt_txt,
+                        pacing=pacing_pref,
+                        transition_style=tx_pref,
+                        lut_path=lut_path if (lut_path and lut_path.exists()) else None,
+                        clarity=clarity_val,
+                        fix_exposure=fix_exp,
+                        target_lufs=target_lufs,
+                        enable_split=enable_split,
+                        progress_cb=lambda pct, msg: JM.update(jid_, progress=pct, stage=msg),
+                    )
+                    JM.update(jid_, log=f"SCENES_BUILT: {scene_manifest.get('scene_count', 1)} scene(s) ({scene_manifest.get('method')}, avg {scene_manifest.get('avg_sec')}s)")
+                except Exception as exc:
+                    tail_pol = str(exc)
+                    JM.update(jid_, log=f"WARN scene_builder fallback: {exc}")
+                    polish_cmd = [
+                        py, str(SRC / "media" / "local_polish.py"),
+                        str(orig_source),
+                        str(clean_out),
+                        "--clarity", f"{clarity_val:.2f}",
+                    ]
+                    if fix_exp:
+                        polish_cmd.append("--fix-exposure")
+                    if lut_path and lut_path.exists():
+                        polish_cmd += ["--lut", str(lut_path)]
+                    ok_pol, tail_pol = JM.run_cmd(jid_, polish_cmd, stage="[3/4] Single-pass clarity & color fallback")
                     if not ok_pol or not clean_out.exists():
                         shutil.copy2(str(orig_source), str(clean_out))
 
-                JM.update(jid_, progress=75, stage="[3/3] Creating watermarked Preview...")
+                JM.update(jid_, progress=82, stage="[4/4] Creating watermarked Preview...")
                 ok_wm, tail_wm = JM.run_cmd(jid_, [
                     py, str(SRC / "agency" / "review_draft.py"),
                     "--input", str(clean_out), "--out", str(prev_out), "--text", wm_text,
-                ], stage="[3/3] Watermarking approval preview")
+                ], stage="[4/4] Watermarking approval preview")
                 if ok_wm and prev_out.exists():
+                    sc_count = int(scene_manifest.get("scene_count") or 1)
+                    sc_method = str(scene_manifest.get("method") or "single_pass")
+                    sc_txs = scene_manifest.get("transitions_used") or []
+                    sc_mf_rel = str(scene_manifest.get("manifest_rel") or "")
                     meta_payload = {
                         "version": version_num,
                         "prompt": prompt_txt,
@@ -1487,6 +1705,10 @@ class StudioHandler(BaseHTTPRequestHandler):
                         "lut": lut_name,
                         "clarity": clarity_val,
                         "target_lufs": target_lufs,
+                        "scene_count": sc_count,
+                        "scene_method": sc_method,
+                        "transitions_used": sc_txs,
+                        "scenes_manifest_rel": sc_mf_rel,
                         "ai_models": ens.get("enabled", ["local_builtin"]),
                         "ai_notes": ai_notes,
                         "source_rel": orig_source.relative_to(ROOT).as_posix(),
@@ -1495,15 +1717,24 @@ class StudioHandler(BaseHTTPRequestHandler):
                         "created_at": time.strftime("%Y-%m-%d %H:%M"),
                     }
                     side_out.write_text(json.dumps(meta_payload, indent=2), encoding="utf-8")
-                    src_rel_norm = orig_source.relative_to(ROOT).as_posix()
+                    src_rel_norm = _norm_rel(orig_source.relative_to(ROOT).as_posix())
+                    clean_rel_norm = _norm_rel(clean_out.relative_to(ROOT).as_posix())
+                    prev_rel_norm = _norm_rel(prev_out.relative_to(ROOT).as_posix())
+                    tx_label = ", ".join(sc_txs) if sc_txs else "hard cut"
                     edit_desc = (
                         f"Edit v{version_num} — \"{prompt_txt}\" "
-                        f"(LUT: {lut_name or 'auto'}, clarity {clarity_val:.2f}, "
+                        f"({sc_count} scenes via {sc_method}, tx: {tx_label}, "
+                        f"LUT: {lut_name or 'auto'}, clarity {clarity_val:.2f}, "
                         f"{'brand style ON' if l_prefs else 'manual'}, {target_lufs:.0f} LUFS)"
                     )
-                    _log_video_change(meta_payload["preview_rel"], "edit" if version_num == 1 else "changes", edit_desc, inherit_from=src_rel_norm)
-                    _log_video_change(src_rel_norm, "edit" if version_num == 1 else "changes", f"Produced {prev_out.name}: \"{prompt_txt}\"")
-                    JM.update(jid_, status="done", progress=100, stage="Preview ready (with watermark)!", result={"preview_rel": meta_payload["preview_rel"], "version": version_num})
+                    _log_video_change(prev_rel_norm, "edit" if version_num == 1 else "changes", edit_desc, inherit_from=src_rel_norm)
+                    _log_video_change(clean_rel_norm, "edit" if version_num == 1 else "changes", edit_desc, inherit_from=src_rel_norm)
+                    _log_video_change(src_rel_norm, "edit" if version_num == 1 else "changes", f"Produced {prev_out.name} ({sc_count} scenes): \"{prompt_txt}\"")
+                    if sc_count > 1:
+                        sc_note = f"Split into {sc_count} scenes ({sc_method}, avg {scene_manifest.get('avg_sec', 0)}s, transitions: {tx_label})"
+                        _log_video_change(prev_rel_norm, "scenes", sc_note)
+                        _log_video_change(clean_rel_norm, "scenes", sc_note)
+                    JM.update(jid_, status="done", progress=100, stage=f"Preview ready ({sc_count} scenes, watermarked)!", result={"preview_rel": prev_rel_norm, "version": version_num, "scene_count": sc_count})
                 else:
                     JM.update(jid_, status="error", progress=0, stage="Preview render failed", result={"tail": tail_wm or tail_pol})
 
@@ -1896,6 +2127,12 @@ def main() -> None:
     no_auto = "--no-auto-install" in sys.argv
     port_args = [a for a in sys.argv[1:] if a.isdigit()]
     port = int(port_args[0]) if port_args else 8765
+    try:
+        bf = _backfill_history_from_disk()
+        if bf:
+            print(f"History synced: backfilled {bf} change event(s) from scores/previews/scenes.")
+    except Exception:
+        pass
     if not no_auto:
         _auto_install_missing_on_boot()
     srv = ThreadingHTTPServer(("127.0.0.1", port), StudioHandler)
