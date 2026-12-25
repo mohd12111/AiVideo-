@@ -466,12 +466,12 @@ input:focus, select:focus, textarea:focus { outline: none; border-color: var(--p
 .folder-toolbar input { width: 220px; padding: 6px 10px; font-size: 12.5px; }
 .folder-toolbar select { width: 155px; padding: 6px 9px; font-size: 12.5px; }
 .media-actions {
-  display: flex; align-items: center; gap: 4px; margin-top: 4px; padding-top: 6px;
-  border-top: 1px solid var(--border);
+  display: flex; align-items: center; gap: 2px; margin-top: 4px; padding-top: 6px;
+  border-top: 1px solid var(--border); flex-wrap: nowrap;
 }
 .act-btn {
-  padding: 3px 6px; border-radius: 5px; border: 1px solid transparent; background: transparent;
-  color: var(--muted); font-size: 11px; font-weight: 700; transition: all 120ms ease;
+  padding: 3px 5px; border-radius: 5px; border: 1px solid transparent; background: transparent;
+  color: var(--muted); font-size: 10.5px; font-weight: 700; transition: all 120ms ease; white-space: nowrap;
 }
 .act-btn:hover { background: var(--surface-2); color: var(--primary); border-color: var(--border); }
 .act-btn.del:hover { color: var(--err); background: var(--err-soft); border-color: rgba(220, 38, 38, 0.25); }
