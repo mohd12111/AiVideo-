@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Open Video Studio v6.1 — Clients &amp; 4K Studio</title>
+  <title>Open Video Studio v6.2 — Clients &amp; 4K Studio</title>
   <link rel="stylesheet" href="styles.css" />
 </head>
 <body>
@@ -12,7 +12,7 @@
   <header class="topbar">
     <div class="brand">
       <div class="brand-mark"><svg class="ico" viewBox="0 0 24 24"><polygon points="6 4 20 12 6 20 6 4" fill="currentColor" stroke="none"/></svg></div>
-      Open Video Studio <span class="ver">v6.1</span>
+      Open Video Studio <span class="ver">v6.2</span>
     </div>
     <button class="btn sec sm" onclick="openModal('modalNewClient')">+ New Client</button>
     <button class="btn sm" onclick="openAddVideoModal()">+ Add Video</button>
@@ -35,7 +35,11 @@
     <!-- Left Sidebar -->
     <nav class="sidebar" aria-label="Studio navigation">
       <div class="nav-label">Library</div>
-      <button class="nav-item active" data-view="clients">
+      <button class="nav-item active" data-view="dashboard">
+        <svg class="ico" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="9" rx="1"/><rect x="14" y="3" width="7" height="5" rx="1"/><rect x="14" y="12" width="7" height="9" rx="1"/><rect x="3" y="16" width="7" height="5" rx="1"/></svg>
+        Dashboard
+      </button>
+      <button class="nav-item" data-view="clients">
         <svg class="ico" viewBox="0 0 24 24"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
         All Clients <span class="nav-count" id="navClientsCount">0</span>
       </button>
@@ -66,8 +70,45 @@
         <button class="btn sec sm" onclick="copyCmd('python ovs.py studio')">Copy Command</button>
       </div>
 
+      <!-- 0. EXECUTIVE DASHBOARD & VIDEO SCORES -->
+      <section class="view" id="view-dashboard">
+        <div class="page-head">
+          <div>
+            <h1>Studio Dashboard</h1>
+            <p>Live overview across all clients, pipeline folders, storage &amp; 0–100 video quality scores</p>
+          </div>
+          <div class="btn-row">
+            <button class="btn sec" onclick="openModal('modalNewClient')">+ New Client</button>
+            <button class="btn" onclick="openAddVideoModal()">+ Upload Video</button>
+          </div>
+        </div>
+        <div class="grid4" style="margin-bottom:16px">
+          <div class="kpi"><div class="kpi-val num" id="dbClients">0</div><div class="kpi-lbl">Active Clients</div></div>
+          <div class="kpi"><div class="kpi-val num" id="dbEpisodes">0</div><div class="kpi-lbl">Episodes / Projects</div></div>
+          <div class="kpi"><div class="kpi-val num" id="dbFinal">0</div><div class="kpi-lbl">Final Exports</div></div>
+          <div class="kpi"><div class="kpi-val num" id="dbAvgScore">—</div><div class="kpi-lbl">Avg Video Score (0–100)</div></div>
+        </div>
+        <div class="grid2" style="margin-bottom:16px">
+          <div class="card" style="margin-bottom:0">
+            <div class="card-title"><span>Pipeline Breakdown</span><span class="mono" id="dbStorage">0 GB</span></div>
+            <div id="dbPipelineBars" class="db-bars"></div>
+          </div>
+          <div class="card" style="margin-bottom:0">
+            <div class="card-title"><span>Client Readiness</span><button class="btn ghost sm" onclick="switchView('clients')">All Clients →</button></div>
+            <div id="dbClientsList" class="db-client-list"></div>
+          </div>
+        </div>
+        <div class="card">
+          <div class="card-title">
+            <span>Video Quality Scores (0–100 · 9 Camera Dimensions)</span>
+            <span class="badge" id="dbScoredBadge">0 Scored</span>
+          </div>
+          <div id="dbScoresBody"></div>
+        </div>
+      </section>
+
       <!-- 1. ALL CLIENTS (HERO HOME) -->
-      <section class="view" id="view-clients">
+      <section class="view hide" id="view-clients">
         <div class="page-head">
           <div>
             <h1>All Clients</h1>
@@ -426,7 +467,10 @@
     </div>
 
     <div class="btn-row" style="margin-top:16px;justify-content:space-between">
-      <button class="btn sec sm" id="mcBackBtn" onclick="setMcStep(MC_STEP-1)">← Back</button>
+      <div class="btn-row">
+        <button class="btn sec sm" id="mcBackBtn" onclick="setMcStep(MC_STEP-1)">← Back</button>
+        <button class="btn danger sm hide" id="mcDeleteBtn" onclick="openDeleteClientModal()">Delete Client</button>
+      </div>
       <div class="btn-row">
         <button class="btn sec" onclick="closeModal('modalNewClient')">Cancel</button>
         <button class="btn sec" id="mcQuickSaveBtn" onclick="submitNewClient()">Create Client Now</button>
@@ -700,6 +744,51 @@
       <div class="btn-row">
         <button class="btn sec sm" onclick="saveClientStyleNotes()">Save Notes</button>
         <button class="btn sm" onclick="closeModal('modalClientStyle')">Done</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Modal: Confirm Delete Client (Recoverable Trash) -->
+<div id="modalDeleteClient" class="modal-bg hide" onclick="if(event.target===this) closeModal('modalDeleteClient')">
+  <div class="modal">
+    <div class="modal-head"><h3>Delete Client (Move to Trash)?</h3><button class="btn ghost sm" onclick="closeModal('modalDeleteClient')">Close</button></div>
+    <p style="font-size:13.5px;color:var(--muted);margin-bottom:10px">This moves <strong id="dcName"></strong> and all of its episodes safely into <code>clients/.trash/</code> (recoverable anytime).</p>
+    <label class="fl">Type client folder slug (<span class="mono" id="dcSlugHint"></span>) to confirm</label>
+    <input id="dcConfirmInput" placeholder="type slug here" />
+    <div class="btn-row" style="margin-top:16px;justify-content:flex-end">
+      <button class="btn sec" onclick="closeModal('modalDeleteClient')">Cancel</button>
+      <button class="btn danger" onclick="submitDeleteClient()">Move Client to Trash</button>
+    </div>
+  </div>
+</div>
+
+<!-- Modal: Video Score Breakdown (0-100, 9 Dimensions) -->
+<div id="modalScore" class="modal-bg hide" onclick="if(event.target===this) closeModal('modalScore')">
+  <div class="modal wide">
+    <div class="modal-head">
+      <h3 id="scModalTitle">Video Score</h3>
+      <button class="btn ghost sm" onclick="closeModal('modalScore')">Close</button>
+    </div>
+    <div class="score-hero">
+      <div class="score-ring" id="scRing"><span id="scTotal">0</span><small>/100</small></div>
+      <div style="flex:1;min-width:0">
+        <div id="scGradeLbl" style="font-size:17px;font-weight:800"></div>
+        <div id="scMeta" style="font-size:12.5px;color:var(--muted);margin-top:2px"></div>
+        <div class="btn-row" style="margin-top:10px">
+          <button class="btn sec sm" id="scRescoreBtn" onclick="rescoreFromModal()">Re-Score Video</button>
+        </div>
+      </div>
+    </div>
+    <div class="grid2" style="margin-top:14px">
+      <div>
+        <div class="card-title">9 Camera Dimensions</div>
+        <div id="scDims" class="db-bars"></div>
+      </div>
+      <div>
+        <div class="card-title">Improvement Tips</div>
+        <ul id="scTips" class="sc-tips"></ul>
+        <div id="scOverlayBox" class="preview-box hide" style="margin-top:10px;min-height:140px"></div>
       </div>
     </div>
   </div>

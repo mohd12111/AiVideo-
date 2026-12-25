@@ -38,9 +38,27 @@ import ai_router  # noqa: E402
 import style_learner  # noqa: E402
 import brand_kit  # noqa: E402
 
-STUDIO_VERSION = "6.1.0"
+STUDIO_VERSION = "6.2.0"
 INSTALL_STAMP = CLIENTS_DIR / ".ovs_installed.ok"
+SCORES_FILE = CLIENTS_DIR / ".ovs_scores.json"
 _NO_WIN = 0x08000000 if os.name == "nt" else 0
+
+
+def _load_scores() -> dict[str, dict[str, Any]]:
+    try:
+        if SCORES_FILE.exists():
+            return json.loads(SCORES_FILE.read_text(encoding="utf-8"))
+    except Exception:
+        pass
+    return {}
+
+
+def _save_scores(scores: dict[str, dict[str, Any]]) -> None:
+    try:
+        SCORES_FILE.parent.mkdir(parents=True, exist_ok=True)
+        SCORES_FILE.write_text(json.dumps(scores, indent=2), encoding="utf-8")
+    except Exception:
+        pass
 
 
 def _bucket_dir(proj: Any, bucket: str) -> Path:
@@ -265,6 +283,9 @@ def _file_entry(f: Path, bucket: str) -> dict[str, Any]:
         meta = _probe_video_meta(f)
         if meta:
             entry["meta"] = meta
+        sc = _load_scores().get(entry["rel"])
+        if sc:
+            entry["score"] = sc
     return entry
 
 
@@ -455,10 +476,47 @@ def list_meta() -> dict[str, Any]:
             },
         })
 
+    # Compute real dashboard totals & video score leaderboard
+    scores_map = _load_scores()
+    d_raw = d_cuts = d_prev = d_final = d_bytes = 0
+    for c_projs in projects_map.values():
+        for ep in c_projs:
+            for k, arr in (("raw", ep.get("files", [])), ("cuts", ep.get("cuts", [])), ("prev", ep.get("previews", [])), ("final", ep.get("outputs", []))):
+                v_cnt = sum(1 for x in arr if x.get("kind") == "video")
+                if k == "raw":
+                    d_raw += v_cnt
+                elif k == "cuts":
+                    d_cuts += v_cnt
+                elif k == "prev":
+                    d_prev += v_cnt
+                else:
+                    d_final += v_cnt
+                d_bytes += sum(int(x.get("size") or 0) for x in arr)
+    score_rows = []
+    for rel, sc in scores_map.items():
+        if (ROOT / rel).exists():
+            score_rows.append({"rel": rel, "name": Path(rel).name, **sc})
+    score_rows.sort(key=lambda x: -float(x.get("score_100") or 0))
+    avg_score = round(sum(float(x.get("score_100") or 0) for x in score_rows) / len(score_rows), 1) if score_rows else 0.0
+    dashboard = {
+        "total_clients": len(client_cards),
+        "total_episodes": sum(c["episode_count"] for c in client_cards),
+        "raw_videos": d_raw,
+        "cut_videos": d_cuts,
+        "preview_videos": d_prev,
+        "final_videos": d_final,
+        "total_gb": round(d_bytes / (1024 ** 3), 2),
+        "clients_with_style": sum(1 for c in client_cards if c.get("learned_style", {}).get("has_style")),
+        "scored_count": len(score_rows),
+        "avg_score": avg_score,
+        "scores": score_rows[:20],
+    }
+
     luts = sorted(p.name for p in LUTS_DIR.glob("*.cube")) if LUTS_DIR.exists() else []
     music = sorted(f.relative_to(ROOT).as_posix() for f in (ROOT / "assets" / "audio" / "music").glob("*") if f.is_file()) if (ROOT / "assets" / "audio" / "music").exists() else []
     return {
         "version": STUDIO_VERSION,
+        "dashboard": dashboard,
         "clients": clients or ["default_client"],
         "client_cards": client_cards,
         "client_projects": projects_map,
@@ -778,6 +836,77 @@ class StudioHandler(BaseHTTPRequestHandler):
         if parsed.path == "/api/client/profile":
             kit = brand_kit.save_client_profile(client, data)
             self._send_json({"ok": True, "client": kit["slug"], "profile": kit, "summary": brand_kit.format_business_summary(kit)})
+            return
+
+        if parsed.path == "/api/client/delete":
+            raw_slug = str(data.get("client") or "").strip()
+            slug = safe_slug(raw_slug, "")
+            if not slug or slug in (".", ".."):
+                self._send_json({"error": "Invalid client slug."}, 400)
+                return
+            cdir = (CLIENTS_DIR / slug).resolve()
+            if CLIENTS_DIR.resolve() not in cdir.parents or not cdir.exists() or not cdir.is_dir():
+                self._send_json({"error": f"Client '{slug}' not found."}, 404)
+                return
+            stamp = time.strftime("%Y%m%d_%H%M%S")
+            trash_dest = TRASH_DIR / f"{stamp}_client_{slug}"
+            trash_dest.parent.mkdir(parents=True, exist_ok=True)
+            shutil.move(str(cdir), str(trash_dest))
+            # Drop cached scores belonging to the trashed client
+            with _META_LOCK:
+                scores = _load_scores()
+                prefix = f"clients/{slug}/"
+                scores = {k: v for k, v in scores.items() if not k.startswith(prefix)}
+                _save_scores(scores)
+            self._send_json({"ok": True, "deleted": slug, "trash_name": trash_dest.name})
+            return
+
+        if parsed.path == "/api/video/score":
+            rel = str(data.get("path") or "")
+            target = resolve_safe_media(rel, CLIENT_ONLY_ROOTS)
+            if target is None or target.suffix.lower() not in VIDEO_EXTS:
+                self._send_json({"error": "Invalid video file to score."}, 403)
+                return
+            proj = resolve_project(folder, client=client, must_exist=False).ensure()
+            safe_stem = re.sub(r"[^a-zA-Z0-9_\-]", "_", target.stem)[:40] or "video"
+            out_dir = proj.analysis_dir / "cine_scores" / safe_stem
+            out_dir.mkdir(parents=True, exist_ok=True)
+            skey = f"{client}/score_{safe_stem}"
+            if JM.has_active(skey):
+                self._send_json({"error": "Already scoring this video."}, 409)
+                return
+
+            def _run_score(jid_: str) -> None:
+                ok, tail = JM.run_cmd(jid_, [
+                    py, str(SRC / "core" / "cinematography_qa.py"),
+                    "--video", str(target), "--out-dir", str(out_dir),
+                ], stage=f"Scoring {target.name} (9 dimensions)")
+                score_json = out_dir / "cine_score.json"
+                if ok and score_json.exists():
+                    res = json.loads(score_json.read_text(encoding="utf-8"))
+                    ov_p = Path(str(res.get("overlay_png") or ""))
+                    ov_rel = ov_p.relative_to(ROOT).as_posix() if ov_p.exists() and ROOT in ov_p.resolve().parents else ""
+                    entry = {
+                        "score_100": int(res.get("score_100") or 0),
+                        "sub_scores": res.get("sub_scores") or {},
+                        "improvements": res.get("improvements") or [],
+                        "overlay_rel": ov_rel,
+                        "client": client,
+                        "folder": folder,
+                        "scored_at": time.strftime("%Y-%m-%d %H:%M"),
+                    }
+                    with _META_LOCK:
+                        scores = _load_scores()
+                        scores[rel] = entry
+                        _save_scores(scores)
+                    JM.update(jid_, status="done", progress=100,
+                              stage=f"Scored {entry['score_100']} / 100!",
+                              result={"score": entry, "rel": rel})
+                else:
+                    JM.update(jid_, status="error", progress=0, stage="Scoring failed", result={"tail": tail})
+
+            jid = JM.enqueue(skey, f"Score Video ({target.name})", client, folder, _run_score)
+            self._send_json({"ok": True, "job_id": jid})
             return
 
         if parsed.path == "/api/client/logo-colors":

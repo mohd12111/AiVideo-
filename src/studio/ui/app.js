@@ -106,6 +106,7 @@ function switchView(name) {
   document.querySelectorAll(".view").forEach((v) => v.classList.toggle("hide", v.id !== `view-${name}`));
   document.querySelectorAll(".nav-item").forEach((b) => b.classList.toggle("active", b.dataset.view === name));
   if (name === "library") renderEpisodes();
+  if (name === "dashboard") renderDashboard();
   if (name === "clients") renderClients();
   if (name === "media") renderInspectGrid();
   if (name === "modules") renderModules();
@@ -152,6 +153,7 @@ async function loadMeta() {
     document.getElementById("kpiEdited").textContent = String(cards.reduce((a, c) => a + c.edited_video_count, 0));
     document.getElementById("dropHint").textContent = `Saves straight into clients/${ACTIVE_CLIENT}/01_raw_uploads/${ACTIVE_PROJECT || "episode_01"}/`;
 
+    renderDashboard();
     renderClients();
     renderEpisodes();
     renderInspectGrid();
@@ -160,6 +162,7 @@ async function loadMeta() {
     if (!document.getElementById("view-client-hub").classList.contains("hide")) renderClientHub();
   } catch {
     setConn(false);
+    renderDashboard();
     renderClients();
     renderEpisodes();
     renderModules();
@@ -633,16 +636,21 @@ function _mediaCardHtml(item, badgeCls, badgeTxt, epClient, epName, withActions 
   }
   const actionsHtml = withActions ? `
     <div class="media-actions">
+      ${item.kind === "video" ? `<button class="act-btn" onclick="scoreOrOpenVideo('${esc(item.rel)}','${esc(item.name)}','${esc(epClient)}','${esc(epName)}')" title="Score video quality (0-100)">${item.score ? `${item.score.score_100}/100` : 'Score'}</button>` : ""}
       <button class="act-btn" onclick="openRenameModal('${esc(item.rel)}','${esc(item.name)}')" title="Rename">Rename</button>
       <button class="act-btn" onclick="openMoveModal('${esc(item.rel)}','${esc(epClient)}','${esc(epName)}','${esc(CH_FOLDER||'raw')}')" title="Move">Move</button>
       <a class="act-btn" href="${mediaUrl(item.rel)}&download=1" download style="text-decoration:none" title="Download">Save</a>
       <button class="act-btn del" style="margin-left:auto" onclick="confirmDeleteOne('${esc(item.rel)}','${esc(item.name)}')" title="Move to Trash">Trash</button>
     </div>` : "";
+  const scBadge = item.score
+    ? `<span class="score-chip ${_scoreCls(item.score.score_100)}" onclick="event.stopPropagation();openScoreModal('${esc(item.rel)}')" title="View 9-dimension score">${item.score.score_100}</span>`
+    : "";
   return `
     <div class="media-card${checked ? ' selected' : ''}">
       <div class="thumb-wrap" onclick="openPlayer('${esc(item.rel)}','${esc(item.name)}')">
         ${imgSrc ? `<img src="${imgSrc}" loading="lazy" alt="${esc(item.name)}" />` : `<span class="mono" style="color:var(--subtle);font-size:12px">${esc(item.name.split('.').pop().toUpperCase())}</span>`}
         <span class="thumb-tag ${badgeCls}">${badgeTxt}</span>
+        ${scBadge}
         ${mb ? `<span class="thumb-meta">${esc(mb)}</span>` : ""}
         ${withActions ? `<input type="checkbox" class="card-sel" ${checked ? 'checked' : ''} onclick="event.stopPropagation();toggleSelectRel('${esc(item.rel)}',this.checked)" aria-label="Select ${esc(item.name)}" />` : ""}
         ${item.kind === "video" ? `<div class="play-overlay"><div class="play-circle"><svg class="ico" viewBox="0 0 24 24"><polygon points="7 4 20 12 7 20 7 4" fill="#fff" stroke="none"/></svg></div></div>` : ""}
@@ -992,6 +1000,145 @@ let MC_STEP = 1;
 let MC_EDITING = false;
 let MC_PENDING_LOGO = null;
 
+/* Dashboard, Video Scoring (0-100) & Recoverable Delete Client (v6.2.0) */
+let SC_CTX = null;
+const _scoreCls = (n) => (Number(n) >= 80 ? "hi" : (Number(n) >= 62 ? "mid" : "lo"));
+const _scoreGrade = (n) => (Number(n) >= 85 ? "Grade A — Ready for 4K" : (Number(n) >= 70 ? "Grade B — Solid Quality" : (Number(n) >= 55 ? "Grade C — Minor Polish Needed" : "Needs Fix — Lighting / Framing")));
+
+function renderDashboard() {
+  const db = META.dashboard || {};
+  const set = (id, v) => { const el = document.getElementById(id); if (el) el.textContent = v; };
+  set("dbClients", String(db.total_clients || (META.client_cards || []).length || 0));
+  set("dbEpisodes", String(db.total_episodes || 0));
+  set("dbFinal", String(db.final_videos || 0));
+  set("dbAvgScore", db.scored_count ? `${db.avg_score}` : "—");
+  set("dbStorage", `${db.total_gb || 0} GB`);
+  set("dbScoredBadge", `${db.scored_count || 0} Scored`);
+
+  const pBars = document.getElementById("dbPipelineBars");
+  if (pBars) {
+    const rows = [
+      { lbl: "Raw Files", val: db.raw_videos || 0, color: "#2563eb" },
+      { lbl: "Cuts", val: db.cut_videos || 0, color: "#4f46e5" },
+      { lbl: "Previews (WM)", val: db.preview_videos || 0, color: "#d97706" },
+      { lbl: "Final Exports", val: db.final_videos || 0, color: "#059669" },
+    ];
+    const mx = Math.max(1, ...rows.map((r) => r.val));
+    pBars.innerHTML = rows.map((r) => `<div class="db-bar-row">
+      <div class="db-bar-lbl">${esc(r.lbl)}</div>
+      <div class="db-bar-track"><div class="db-bar-fill" style="width:${Math.round((r.val/mx)*100)}%;background:${r.color}"></div></div>
+      <div class="db-bar-val">${r.val}</div>
+    </div>`).join("");
+  }
+
+  const cList = document.getElementById("dbClientsList");
+  if (cList) {
+    const cards = META.client_cards || [];
+    cList.innerHTML = cards.slice(0, 5).map((c) => `
+      <div class="db-cli-row" onclick="openClientEpisodes('${esc(c.slug)}')">
+        <div style="display:flex;align-items:center;gap:9px;min-width:0">
+          <span class="swatch" style="background:${esc(c.accent||'#2563eb')};width:12px;height:12px"></span>
+          <strong style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(c.name)}</strong>
+          ${c.learned_style?.has_style ? `<span class="mpill style-on">Style</span>` : ""}
+        </div>
+        <span style="font-size:11.5px;color:var(--subtle);white-space:nowrap">${c.episode_count} ep · ${c.raw_video_count} raw · ${c.edited_video_count} final</span>
+      </div>`).join("") || `<span style="color:var(--subtle);font-size:12.5px">No clients yet.</span>`;
+  }
+
+  const sBody = document.getElementById("dbScoresBody");
+  if (sBody) {
+    const scs = db.scores || [];
+    if (!scs.length) {
+      sBody.innerHTML = `<div class="empty" style="padding:22px"><h3>No videos scored yet</h3><p>Open any episode folder and click <b>Score</b> on a video to grade lighting, exposure, focus, framing, color &amp; shake (0–100).</p></div>`;
+    } else {
+      sBody.innerHTML = scs.map((sc) => {
+        const cls = _scoreCls(sc.score_100);
+        return `<div class="db-score-row" onclick="openScoreModal('${esc(sc.rel)}')">
+          <span class="score-pill ${cls}" style="min-width:56px">${sc.score_100}/100</span>
+          <div style="flex:1;min-width:0">
+            <div style="font-weight:700;font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(sc.name)}</div>
+            <div style="font-size:11.5px;color:var(--subtle)">${esc(sc.client || '')} / ${esc(sc.folder || '')} · ${esc(sc.scored_at || '')}</div>
+          </div>
+          <span style="font-size:12px;color:var(--primary);font-weight:700">Breakdown →</span>
+        </div>`;
+      }).join("");
+    }
+  }
+}
+
+async function scoreOrOpenVideo(rel, name, cli, ep) {
+  const existing = (META.dashboard?.scores || []).find((s) => s.rel === rel);
+  if (existing) { openScoreModal(rel); return; }
+  await runScoreVideo(rel, cli, ep);
+}
+async function runScoreVideo(rel, cli, ep) {
+  if (!LIVE) { toast("Backend offline"); return; }
+  try {
+    const d = await apiFetch("/api/video/score", { method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ path: rel, client: cli, folder: ep }) });
+    toast(`Scoring video in background (${d.job_id})`);
+    refreshJobs();
+  } catch (e) { toast(e.message, 4500); }
+}
+function openScoreModal(rel) {
+  const sc = (META.dashboard?.scores || []).find((s) => s.rel === rel);
+  if (!sc) return;
+  SC_CTX = sc;
+  const cls = _scoreCls(sc.score_100);
+  document.getElementById("scModalTitle").textContent = `Video Score — ${sc.name}`;
+  const ring = document.getElementById("scRing");
+  ring.className = `score-ring ${cls}`;
+  document.getElementById("scTotal").textContent = String(sc.score_100);
+  document.getElementById("scGradeLbl").textContent = _scoreGrade(sc.score_100);
+  document.getElementById("scMeta").textContent = `${sc.client || ""} / ${sc.folder || ""} · Scored ${sc.scored_at || ""}`;
+  const dims = Object.entries(sc.sub_scores || {});
+  document.getElementById("scDims").innerHTML = dims.map(([k, v]) => {
+    const col = Number(v) >= 80 ? "#059669" : (Number(v) >= 62 ? "#d97706" : "#dc2626");
+    return `<div class="db-bar-row">
+      <div class="db-bar-lbl">${esc(k.replace(/_/g, " "))}</div>
+      <div class="db-bar-track"><div class="db-bar-fill" style="width:${Math.min(100, Math.max(0, Number(v)))}%;background:${col}"></div></div>
+      <div class="db-bar-val">${Math.round(Number(v))}</div>
+    </div>`;
+  }).join("");
+  document.getElementById("scTips").innerHTML = (sc.improvements || []).map((t) => `<li>${esc(t)}</li>`).join("");
+  const ob = document.getElementById("scOverlayBox");
+  if (sc.overlay_rel) {
+    ob.classList.remove("hide");
+    ob.innerHTML = `<img src="${mediaUrl(sc.overlay_rel)}&t=${Date.now()}" alt="score overlay" style="max-height:220px" />`;
+  } else {
+    ob.classList.add("hide");
+  }
+  openModal("modalScore");
+}
+async function rescoreFromModal() {
+  if (!SC_CTX) return;
+  closeModal("modalScore");
+  await runScoreVideo(SC_CTX.rel, SC_CTX.client || ACTIVE_CLIENT, SC_CTX.folder || ACTIVE_PROJECT);
+}
+
+function openDeleteClientModal() {
+  if (!ACTIVE_CLIENT) return;
+  document.getElementById("dcName").textContent = ACTIVE_CLIENT;
+  document.getElementById("dcSlugHint").textContent = ACTIVE_CLIENT;
+  document.getElementById("dcConfirmInput").value = "";
+  openModal("modalDeleteClient");
+  setTimeout(() => document.getElementById("dcConfirmInput").focus(), 60);
+}
+async function submitDeleteClient() {
+  const typed = val("dcConfirmInput");
+  if (typed !== ACTIVE_CLIENT) { toast(`Type "${ACTIVE_CLIENT}" exactly to confirm.`); return; }
+  try {
+    await apiFetch("/api/client/delete", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ client: ACTIVE_CLIENT }) });
+    closeModal("modalDeleteClient");
+    closeModal("modalNewClient");
+    MC_EDITING = false;
+    toast(`Moved client '${ACTIVE_CLIENT}' to clients/.trash/`);
+    ACTIVE_CLIENT = ""; ACTIVE_PROJECT = ""; CH_EP = ""; CH_FOLDER = "";
+    await loadMeta();
+    switchView("clients");
+  } catch (e) { toast(e.message, 4500); }
+}
+
 function setMcStep(step) {
   MC_STEP = Math.max(1, Math.min(3, step));
   [1, 2, 3].forEach((n) => {
@@ -1001,6 +1148,7 @@ function setMcStep(step) {
     b.classList.toggle("active", Number(b.dataset.ws) === MC_STEP);
   });
   document.getElementById("mcBackBtn").classList.toggle("hide", MC_STEP === 1);
+  document.getElementById("mcDeleteBtn").classList.toggle("hide", !MC_EDITING);
   document.getElementById("mcNextBtn").classList.toggle("hide", MC_STEP === 3);
   document.getElementById("mcQuickSaveBtn").classList.toggle("hide", MC_STEP === 3);
   document.getElementById("mcSaveBtn").classList.toggle("hide", MC_STEP !== 3);
@@ -1228,7 +1376,7 @@ async function refreshJobs() {
         ${logHtml}
       </div>`;
     }).join("");
-    const doneAny = jobs.find((j) => (j.client === "system" || j.label.startsWith("Start Edit") || j.label.startsWith("Final Export") || j.label.startsWith("Generate Thumbnails") || j.label.startsWith("Merge ") || j.label.startsWith("Learn Style")) && j.status === "done" && !LAST_DONE.has(j.id));
+    const doneAny = jobs.find((j) => (j.client === "system" || j.label.startsWith("Start Edit") || j.label.startsWith("Final Export") || j.label.startsWith("Generate Thumbnails") || j.label.startsWith("Merge ") || j.label.startsWith("Learn Style") || j.label.startsWith("Score Video")) && j.status === "done" && !LAST_DONE.has(j.id));
     if (doneAny) {
       LAST_DONE.add(doneAny.id);
       toast(`Ready: ${doneAny.label}`);
@@ -1748,7 +1896,7 @@ document.addEventListener("keydown", (e) => {
   if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") { e.preventDefault(); openPalette(); return; }
   if (e.key === "Escape") {
     closePalette(); closePlayer(); closeCompare();
-    ["modalNewClient", "modalNewEpisode", "modalQuickUpload", "modalRename", "modalMove", "modalDelete", "modalStartEdit", "modalFinalize", "modalThumbs", "modalClientStyle"].forEach(closeModal);
+    ["modalNewClient", "modalNewEpisode", "modalQuickUpload", "modalRename", "modalMove", "modalDelete", "modalStartEdit", "modalFinalize", "modalThumbs", "modalClientStyle", "modalDeleteClient", "modalScore"].forEach(closeModal);
     return;
   }
   const pv = document.getElementById("plVid");
