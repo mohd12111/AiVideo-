@@ -554,10 +554,30 @@ class StudioHandler(BaseHTTPRequestHandler):
                     update_available = bool(lat_v and lat_v > cur_v)
             except Exception:
                 pass
+            updates_state_file = CLIENTS_DIR / ".ovs_updates_state.json"
+            upd_state: dict[str, Any] = {}
+            if updates_state_file.exists():
+                try:
+                    upd_state = json.loads(updates_state_file.read_text(encoding="utf-8"))
+                except Exception:
+                    upd_state = {}
+            deps_now = _probe_deps()
+            models_now = {
+                "yunet": (ROOT / "assets" / "models" / "face_detection_yunet_2023mar.onnx").exists(),
+                "rnnoise": (ROOT / "assets" / "models" / "sh.rnnn").exists(),
+            }
+            all_up_to_date = (
+                not update_available
+                and all(deps_now.values())
+                and all(models_now.values())
+                and (upd_state.get("all_ok") is True or latest_tag in (f"v{STUDIO_VERSION}", "offline"))
+            )
             self._send_json({
                 "current_version": STUDIO_VERSION,
                 "latest_tag": latest_tag,
                 "update_available": update_available,
+                "all_up_to_date": all_up_to_date,
+                "last_updated_at": upd_state.get("last_updated_at", ""),
                 "is_git_repo": (ROOT / ".git").exists(),
                 "tools": {
                     "ffmpeg": _ver(["ffmpeg", "-version"]) if shutil.which("ffmpeg") else "not found",
@@ -566,11 +586,8 @@ class StudioHandler(BaseHTTPRequestHandler):
                     "yt_dlp": _ver(["yt-dlp", "--version"]) if shutil.which("yt-dlp") else "not found",
                     "auto_editor": _ver(["auto-editor", "--version"]) if shutil.which("auto-editor") else "not found",
                 },
-                "deps": _probe_deps(),
-                "models": {
-                    "yunet": (ROOT / "assets" / "models" / "face_detection_yunet_2023mar.onnx").exists(),
-                    "rnnoise": (ROOT / "assets" / "models" / "sh.rnnn").exists(),
-                },
+                "deps": deps_now,
+                "models": models_now,
                 "ai": ai_router.get_public_config(),
             })
         elif path == "/api/probe":
@@ -685,6 +702,11 @@ class StudioHandler(BaseHTTPRequestHandler):
 
         if parsed.path == "/api/jobs/cancel":
             self._send_json({"ok": JM.cancel(str(data.get("id") or ""))})
+            return
+
+        if parsed.path == "/api/jobs/clear":
+            removed = JM.clear_finished()
+            self._send_json({"ok": True, "removed": removed})
             return
 
         if parsed.path == "/api/client/init":
@@ -1195,14 +1217,28 @@ class StudioHandler(BaseHTTPRequestHandler):
                 for idx, (label, cmd) in enumerate(steps, 1):
                     pct = int(((idx - 1) / len(steps)) * 90) + 5
                     JM.update(jid_, progress=pct)
-                    ok, _ = JM.run_cmd(jid_, cmd, stage=f"[{idx}/{len(steps)}] {label}")
-                    if not ok:
+                    ok, tail = JM.run_cmd(jid_, cmd, stage=f"[{idx}/{len(steps)}] {label}")
+                    # winget returns non-zero when a tool is already on the latest version
+                    benign_up_to_date = (not ok) and ("winget" in cmd[0].lower()) and any(
+                        p in tail.lower() for p in ("no newer package versions", "no available upgrade", "no applicable update")
+                    )
+                    if benign_up_to_date:
+                        JM.update(jid_, log="Already on latest version.")
+                    elif not ok:
                         warns += 1
                         JM.update(jid_, log=f"WARN: '{label}' returned non-zero (skipped safely).")
+                if target == "all" and warns == 0:
+                    st_file = CLIENTS_DIR / ".ovs_updates_state.json"
+                    st_file.parent.mkdir(parents=True, exist_ok=True)
+                    st_file.write_text(json.dumps({
+                        "version": STUDIO_VERSION,
+                        "all_ok": True,
+                        "last_updated_at": time.strftime("%Y-%m-%d %H:%M"),
+                    }, indent=2), encoding="utf-8")
                 JM.update(
                     jid_,
                     status="done",
-                    stage="All updates finished (background)" if warns == 0 else f"Updated with {warns} warning(s)",
+                    stage="Already up to date!" if warns == 0 else f"Updated with {warns} warning(s)",
                     progress=100,
                 )
 

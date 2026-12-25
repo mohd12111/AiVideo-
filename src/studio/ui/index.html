@@ -177,74 +177,101 @@
         <div class="mod-grid" id="modGrid"></div>
       </section>
 
-      <!-- 11. SYSTEM & UPDATES -->
+      <!-- 11. SYSTEM & UPDATES (3 Clean Tabs: Updates | AI Models | Maintenance) -->
       <section class="view hide" id="view-system">
         <div class="page-head">
           <div>
-            <h2>System &amp; Background Updates</h2>
-            <p>Update repos, tools &amp; models silently in the background (zero popups) — plus optional free &amp; local AI models</p>
+            <h2>System &amp; Updates</h2>
+            <p>Silent background updates, multi-AI models ensemble, and quick health checks</p>
           </div>
           <div class="btn-row">
-            <button class="btn sec" onclick="loadSystemStatus()">Check Updates</button>
-            <button class="btn" onclick="triggerSystemUpdate('all')">Update All (Background)</button>
+            <button class="btn sec sm" onclick="loadSystemStatus()">Check Updates</button>
           </div>
         </div>
 
-        <!-- Card 1: Silent Background Tool & Repo Updates -->
-        <div class="card">
-          <div class="card-title">
-            <span>Tools, Repo &amp; Feature Updates</span>
-            <span id="sysVerBadge" class="badge">Checking...</span>
-          </div>
-          <div class="sys-list">
-            <div class="sys-row">
-              <div><strong>Repo &amp; New Features</strong><div class="sys-sub" id="sysRepoInfo">Pulls latest Open Video Studio features silently via git pull</div></div>
-              <button class="btn sec sm" onclick="triggerSystemUpdate('repo')">Update</button>
-            </div>
-            <div class="sys-row">
-              <div><strong>Python Packages</strong><div class="sys-sub" id="sysPyInfo">OpenCV, Whisper, Rembg, Librosa, SoundFile, PySubs2</div></div>
-              <button class="btn sec sm" onclick="triggerSystemUpdate('python')">Update</button>
-            </div>
-            <div class="sys-row">
-              <div><strong>HyperFrames CLI</strong><div class="sys-sub" id="sysHfInfo">HTML-to-video motion engine</div></div>
-              <button class="btn sec sm" onclick="triggerSystemUpdate('hyperframes')">Update</button>
-            </div>
-            <div class="sys-row">
-              <div><strong>External Tools (FFmpeg / yt-dlp)</strong><div class="sys-sub" id="sysToolsInfo">Media processing &amp; reference downloader</div></div>
-              <button class="btn sec sm" onclick="triggerSystemUpdate('tools')">Update</button>
-            </div>
-            <div class="sys-row">
-              <div><strong>Free CC0 Local Models</strong><div class="sys-sub" id="sysModelsInfo">YuNet face detector &amp; RNNoise speech denoiser</div></div>
-              <button class="btn sec sm" onclick="triggerSystemUpdate('models')">Update</button>
-            </div>
-          </div>
-          <p class="sys-note">All updates run <strong>100% silently in the background</strong> — track progress live in the Job Queue on the right (no terminal popups).</p>
+        <div class="subtabs" role="tablist">
+          <button class="subtab active" data-st="updates" onclick="setSystemTab('updates')">Updates</button>
+          <button class="subtab" data-st="ai" onclick="setSystemTab('ai')">AI Models</button>
+          <button class="subtab" data-st="maint" onclick="setSystemTab('maint')">Maintenance</button>
         </div>
 
-        <!-- Card 2: Multi-AI Models Ensemble (Built-In Always ON + Optional Free/Local Models) -->
-        <div class="card">
-          <div class="card-title">
-            <span>AI Models Ensemble (Built-in + Optional Free &amp; Local)</span>
-            <span id="aiSavedBadge" class="badge ok">1 Active (Built-in)</span>
+        <!-- Tab 1: Tools, Repo & Feature Updates -->
+        <div id="st-updates">
+          <div id="sysAllUpToDateCard" class="card up-to-date-card hide">
+            <div class="utd-icon"><svg class="ico" viewBox="0 0 24 24"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg></div>
+            <div style="flex:1;min-width:0">
+              <div style="font-size:15.5px;font-weight:800;color:var(--ok)">Everything is already up to date</div>
+              <div id="sysUtdMeta" style="font-size:12.5px;color:var(--muted);margin-top:2px">All tools, Python packages, HyperFrames CLI, repo &amp; CC0 models are on the latest version.</div>
+            </div>
+            <div class="btn-row">
+              <button class="btn sec sm" onclick="loadSystemStatus()">Check Again</button>
+              <button class="btn ghost sm" onclick="toggleUpdateDetails()">Show Details</button>
+            </div>
           </div>
-          <p class="sys-sub" style="margin-bottom:12px">Run <strong>multiple AI models together</strong> for smarter Prompt Director plans. The <strong>Built-in Local Engine</strong> always stays ON as the reliable offline foundation.</p>
-          <div id="aiModelsGrid" class="ai-grid"></div>
-          <div class="btn-row" style="margin-top:14px">
-            <button class="btn" onclick="saveAllAiModels()">Save All AI Models</button>
-            <button class="btn sec" onclick="testAllAiModels()">Test All Active</button>
+
+          <div class="card" id="sysUpdatesCard">
+            <div class="card-title">
+              <span>Tools, Repo &amp; Feature Updates</span>
+              <span id="sysVerBadge" class="badge">Checking...</span>
+            </div>
+            <div class="sys-list">
+              <div class="sys-row">
+                <div><strong>Repo &amp; New Features</strong><div class="sys-sub" id="sysRepoInfo">Pulls latest Open Video Studio features silently via git pull</div></div>
+                <button class="btn sec sm" onclick="triggerSystemUpdate('repo')">Update</button>
+              </div>
+              <div class="sys-row">
+                <div><strong>Python Packages</strong><div class="sys-sub" id="sysPyInfo">OpenCV, Whisper, Rembg, Librosa, SoundFile, PySubs2</div></div>
+                <button class="btn sec sm" onclick="triggerSystemUpdate('python')">Update</button>
+              </div>
+              <div class="sys-row">
+                <div><strong>HyperFrames CLI</strong><div class="sys-sub" id="sysHfInfo">HTML-to-video motion engine</div></div>
+                <button class="btn sec sm" onclick="triggerSystemUpdate('hyperframes')">Update</button>
+              </div>
+              <div class="sys-row">
+                <div><strong>External Tools (FFmpeg / yt-dlp)</strong><div class="sys-sub" id="sysToolsInfo">Media processing &amp; reference downloader</div></div>
+                <button class="btn sec sm" onclick="triggerSystemUpdate('tools')">Update</button>
+              </div>
+              <div class="sys-row">
+                <div><strong>Free CC0 Local Models</strong><div class="sys-sub" id="sysModelsInfo">YuNet face detector &amp; RNNoise speech denoiser</div></div>
+                <button class="btn sec sm" onclick="triggerSystemUpdate('models')">Update</button>
+              </div>
+            </div>
+            <div class="btn-row" style="margin-top:14px">
+              <button class="btn" onclick="triggerSystemUpdate('all')">Update All (Background)</button>
+              <button class="btn sec sm hide" id="sysHideDetailsBtn" onclick="toggleUpdateDetails()">Hide Details</button>
+            </div>
+            <p class="sys-note">All updates run <strong>100% silently in the background</strong> — track progress in the Job Queue on the right (no terminal popups).</p>
           </div>
-          <div id="aiStatusBox" class="sys-status hide"></div>
-          <p class="sys-note">Keys are saved <strong>strictly on this PC</strong> inside gitignored <code>clients/.ovs_ai_config.json</code> and never committed or uploaded.</p>
         </div>
 
-        <!-- Card 3: Quick Health & Shortcuts -->
-        <div class="card">
-          <div class="card-title">Quick Maintenance &amp; Shortcuts</div>
-          <div class="btn-row">
-            <button class="btn sec" onclick="installDep('all')">Install Missing Modules</button>
-            <button class="btn sec" onclick="createDesktopIcon()">Create Desktop Icon</button>
-            <button class="btn sec" onclick="runAction('doctor')">Run System Doctor</button>
-            <button class="btn sec" onclick="runAction('hygiene')">Run Git Hygiene Scan</button>
+        <!-- Tab 2: Multi-AI Models Ensemble -->
+        <div id="st-ai" class="hide">
+          <div class="card">
+            <div class="card-title">
+              <span>AI Models Ensemble (Built-in + Optional Free &amp; Local)</span>
+              <span id="aiSavedBadge" class="badge ok">1 Active (Built-in)</span>
+            </div>
+            <p class="sys-sub" style="margin-bottom:12px">Run <strong>multiple AI models together</strong> for smarter Prompt Director plans. The <strong>Built-in Local Engine</strong> always stays ON as the reliable offline foundation.</p>
+            <div id="aiModelsGrid" class="ai-grid"></div>
+            <div class="btn-row" style="margin-top:14px">
+              <button class="btn" onclick="saveAllAiModels()">Save All AI Models</button>
+              <button class="btn sec" onclick="testAllAiModels()">Test All Active</button>
+            </div>
+            <div id="aiStatusBox" class="sys-status hide"></div>
+            <p class="sys-note">Keys are saved <strong>strictly on this PC</strong> inside gitignored <code>clients/.ovs_ai_config.json</code> and never committed or uploaded.</p>
+          </div>
+        </div>
+
+        <!-- Tab 3: Quick Maintenance & Shortcuts -->
+        <div id="st-maint" class="hide">
+          <div class="card">
+            <div class="card-title">Quick Maintenance &amp; Shortcuts</div>
+            <div class="btn-row">
+              <button class="btn sec" onclick="installDep('all')">Install Missing Modules</button>
+              <button class="btn sec" onclick="createDesktopIcon()">Create Desktop Icon</button>
+              <button class="btn sec" onclick="runAction('doctor')">Run System Doctor</button>
+              <button class="btn sec" onclick="runAction('hygiene')">Run Git Hygiene Scan</button>
+            </div>
           </div>
         </div>
       </section>
@@ -252,7 +279,13 @@
 
     <!-- Right Live Job Queue -->
     <aside class="jobs-drawer" aria-label="Job Queue">
-      <div class="card-title" style="margin-bottom:2px">Job Queue <button class="btn sec sm" onclick="refreshJobs()">Refresh</button></div>
+      <div class="card-title" style="margin-bottom:4px">
+        <span>Job Queue</span>
+        <div class="btn-row" style="gap:4px">
+          <button class="btn sec sm" onclick="clearFinishedJobs()" title="Clear finished jobs">Clear</button>
+          <button class="btn sec sm" onclick="refreshJobs()" title="Refresh queue">Refresh</button>
+        </div>
+      </div>
       <div id="jobsList" style="display:flex;flex-direction:column;gap:8px"><span style="color:var(--subtle);font-size:12.5px">No active jobs yet.</span></div>
     </aside>
   </div>

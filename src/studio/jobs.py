@@ -120,6 +120,12 @@ class JobManager:
         self.update(jid, status="cancelled", stage="Cancelled by user", log="[CANCELLED]")
         return True
 
+    def clear_finished(self) -> int:
+        with DB_LOCK, self._conn() as c:
+            cur = c.execute("DELETE FROM jobs WHERE status IN ('done','error','cancelled')")
+            c.commit()
+            return cur.rowcount
+
     def run_cmd(self, jid: str, cmd: list[str], stage: str = "") -> tuple[bool, str]:
         if self.is_cancelled(jid):
             return False, "cancelled"

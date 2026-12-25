@@ -907,6 +907,14 @@ async function cancelJob(id) {
   await apiFetch("/api/jobs/cancel", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id }) });
   toast("Cancelled"); refreshJobs();
 }
+async function clearFinishedJobs() {
+  if (!LIVE) return;
+  try {
+    const d = await apiFetch("/api/jobs/clear", { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" });
+    toast(d.removed ? `Cleared ${d.removed} finished job(s)` : "Nothing to clear");
+    refreshJobs();
+  } catch (e) { toast(e.message, 4000); }
+}
 
 async function refreshJobs() {
   if (!LIVE) return;
@@ -914,14 +922,18 @@ async function refreshJobs() {
     const { jobs } = await apiFetch("/api/jobs");
     const box = document.getElementById("jobsList");
     if (!jobs.length) { box.innerHTML = `<span style="color:var(--subtle);font-size:12.5px">No active jobs yet.</span>`; return; }
-    box.innerHTML = jobs.slice(0, 10).map((j) => `
-      <div class="job-card">
-        <div class="job-top"><span>${esc(j.label)}</span><span class="badge ${j.status==='done'?'ok':(j.status==='error'?'miss':'')}">${esc(j.status)}</span></div>
+    box.innerHTML = jobs.slice(0, 12).map((j) => {
+      const logHtml = j.logs.length
+        ? `<details class="job-details"${j.status === "error" ? " open" : ""}><summary>Show log (${j.logs.length})</summary><div class="job-logs">${esc(j.logs.slice(-8).join("\n"))}</div></details>`
+        : "";
+      return `<div class="job-card ${esc(j.status)}">
+        <div class="job-top"><span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(j.label)}</span><span class="badge ${j.status==='done'?'ok':(j.status==='error'?'miss':'')}">${esc(j.status)}</span></div>
         <div class="job-stage">${esc(j.stage)} · <span class="num">${j.progress}%</span></div>
         <div class="bar"><div style="width:${j.progress}%"></div></div>
         ${(j.status==='running'||j.status==='queued')?`<button class="btn danger sm" style="margin-top:7px" onclick="cancelJob('${j.id}')">Cancel</button>`:""}
-        ${j.logs.length?`<div class="job-logs">${esc(j.logs.slice(-6).join("\n"))}</div>`:""}
-      </div>`).join("");
+        ${logHtml}
+      </div>`;
+    }).join("");
     const doneAny = jobs.find((j) => (j.client === "system" || j.label.startsWith("Start Edit") || j.label.startsWith("Final Export") || j.label.startsWith("Generate Thumbnails") || j.label.startsWith("Merge ")) && j.status === "done" && !LAST_DONE.has(j.id));
     if (doneAny) {
       LAST_DONE.add(doneAny.id);
@@ -959,21 +971,51 @@ async function createDesktopIcon() {
 /* System & Background Updates + Optional Free/Local AI Config (v5.7.0) */
 let AI_PROVIDERS = {};
 
+/* System & Background Updates + Tabs + Already-Updated State */
+let SYS_SHOW_DETAILS = false;
+function setSystemTab(tab) {
+  document.querySelectorAll("[data-st]").forEach((b) => b.classList.toggle("active", b.dataset.st === tab));
+  ["updates", "ai", "maint"].forEach((t) => {
+    const el = document.getElementById(`st-${t}`);
+    if (el) el.classList.toggle("hide", t !== tab);
+  });
+}
+function toggleUpdateDetails() {
+  SYS_SHOW_DETAILS = !SYS_SHOW_DETAILS;
+  loadSystemStatus();
+}
+
 async function loadSystemStatus() {
   if (!LIVE) return;
   try {
     const s = await apiFetch("/api/system/status");
     const badge = document.getElementById("sysVerBadge");
-    if (s.update_available) {
-      badge.className = "badge miss";
-      badge.textContent = `Update: v${s.current_version} -> ${s.latest_tag}`;
-    } else {
+    const utdCard = document.getElementById("sysAllUpToDateCard");
+    const updCard = document.getElementById("sysUpdatesCard");
+    const hideBtn = document.getElementById("sysHideDetailsBtn");
+    const isUpToDate = Boolean(s.all_up_to_date && !s.update_available);
+
+    if (isUpToDate) {
+      utdCard.classList.remove("hide");
+      document.getElementById("sysUtdMeta").textContent =
+        `v${s.current_version} · Latest GitHub: ${s.latest_tag}${s.last_updated_at ? ` · Last checked: ${s.last_updated_at}` : ""}`;
+      updCard.classList.toggle("hide", !SYS_SHOW_DETAILS);
+      hideBtn.classList.toggle("hide", !SYS_SHOW_DETAILS);
       badge.className = "badge ok";
-      badge.textContent = `v${s.current_version} · Up to Date (${s.latest_tag})`;
+      badge.textContent = `v${s.current_version} · Up to Date`;
+    } else {
+      utdCard.classList.add("hide");
+      updCard.classList.remove("hide");
+      hideBtn.classList.add("hide");
+      badge.className = s.update_available ? "badge miss" : "badge ok";
+      badge.textContent = s.update_available
+        ? `Update: v${s.current_version} → ${s.latest_tag}`
+        : `v${s.current_version} · Ready`;
     }
+
     document.getElementById("sysRepoInfo").textContent = s.is_git_repo
       ? `Git connected · Current v${s.current_version} · Latest tag: ${s.latest_tag}`
-      : `Not a git clone — update manually or clone from GitHub`;
+      : `Local copy (not a git clone) · v${s.current_version}`;
     document.getElementById("sysPyInfo").textContent = Object.entries(s.deps || {}).map(([k, v]) => `${k}: ${v ? "OK" : "missing"}`).join(" · ");
     document.getElementById("sysHfInfo").textContent = `HyperFrames: ${s.tools?.hyperframes || "not found"} · Node: ${s.tools?.node || "not found"}`;
     document.getElementById("sysToolsInfo").textContent = `yt-dlp: ${s.tools?.yt_dlp || "not found"} · FFmpeg: ${(s.tools?.ffmpeg || "").split(" ").slice(0, 3).join(" ")}`;

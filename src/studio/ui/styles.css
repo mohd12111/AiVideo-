@@ -539,6 +539,27 @@ input:focus, select:focus, textarea:focus { outline: none; border-color: var(--p
 .ai-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
 .ai-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 8px; }
 
+/* Already-updated calm banner + collapsible Job Queue logs */
+.up-to-date-card {
+  display: flex; align-items: center; gap: 14px; flex-wrap: wrap;
+  background: var(--ok-soft); border-color: rgba(5, 150, 105, 0.30);
+}
+.utd-icon {
+  width: 42px; height: 42px; border-radius: 50%; background: rgba(5, 150, 105, 0.14);
+  color: var(--ok); display: grid; place-items: center; flex-shrink: 0;
+}
+.utd-icon svg.ico { width: 22px; height: 22px; }
+.job-details { margin-top: 7px; }
+.job-details summary {
+  font-size: 11px; font-weight: 700; color: var(--subtle); cursor: pointer;
+  user-select: none; list-style: none; display: inline-flex; align-items: center; gap: 4px;
+}
+.job-details summary:hover { color: var(--primary); }
+.job-details summary::before { content: "▸"; font-size: 10px; }
+.job-details[open] summary::before { content: "▾"; }
+.job-card.done .bar > div { background: var(--ok); }
+.job-card.error .bar > div { background: var(--err); }
+
 @media (prefers-reduced-motion: reduce) {
   * { transition: none !important; animation: none !important; }
 }
