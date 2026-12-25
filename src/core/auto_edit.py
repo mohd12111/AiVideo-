@@ -59,7 +59,13 @@ def main() -> None:
     ap.add_argument("--preset", default="general_clean")
     ap.add_argument("--aspect", default="auto", choices=["auto", "9:16", "16:9", "1:1", "4:5"])
     ap.add_argument("--clarity", type=float, default=0.14, help="Gentle CAS clarity strength 0.0..0.6 (default: 0.14)")
+    ap.add_argument("--caption-style", default="auto", help="Caption style or 'auto' (reads edit_plan.json / editorial_frameless)")
     ap.add_argument("--music", default="", help="Optional background music track (MP3/WAV)")
+    ap.add_argument("--voice-preset", default="auto", help="natural|broadcast_warm|phone_rescue|loud_clear|auto")
+    ap.add_argument("--duck-preset", default="auto", help="balanced|voice_first|subtle|off|auto")
+    ap.add_argument("--music-gap-db", type=float, default=18.0, help="Target dB music sits below actor voice")
+    ap.add_argument("--voice-gain-db", type=float, default=0.0, help="Manual actor voice gain adjustment (dB)")
+    ap.add_argument("--auto-plan", action="store_true", help="Run built-in understand + script-plan first")
     ap.add_argument("--keywords", default="", help="Comma-separated power words for kinetic captions")
     ap.add_argument("--allow-upscale", action="store_true", help="Allow enlarging sub-target source clips")
     ap.add_argument("--from-step", default="merge", choices=STEPS)
@@ -88,22 +94,41 @@ def main() -> None:
     lut_rel = preset.get("look_and_motion", {}).get("lut_file", "assets/luts/neutral_film_balance.cube")
     lut_abs = ROOT / lut_rel
 
+    # Resolve built-in intelligence recommendations (edit_plan.json / content_intel.json)
+    plan_rec: dict = {}
+    for cand in (analysis_dir / "edit_plan.json", analysis_dir / "content_intel.json"):
+        if cand.exists():
+            try:
+                plan_rec = json.loads(cand.read_text(encoding="utf-8")).get("recommended_plan", {})
+                break
+            except Exception:
+                pass
+
+    cap_style = plan_rec.get("caption_style", "editorial_frameless") if args.caption_style == "auto" else args.caption_style
+    voice_preset = plan_rec.get("voice_preset", "natural") if args.voice_preset == "auto" else args.voice_preset
+    duck_preset = plan_rec.get("duck_preset", "balanced") if args.duck_preset == "auto" else args.duck_preset
+    cap_res = "4k" if args.aspect in ("auto", "9:16", "16:9", "1:1") else "1080p"
+    cap_aspect = "9:16" if args.aspect in ("auto", "4:5") else args.aspect
+
+    if args.auto_plan and not args.dry_run:
+        run_step("understand", [py, str(SRC / "core" / "content_intel.py"), str(proj.raw_dir), "--client", proj.client], False)
+
     merge_cmd = [py, str(SRC / "media" / "video_pipeline.py"), str(proj.raw_dir), "--client", proj.client, "--preset", args.preset, "--aspect", args.aspect]
     if args.allow_upscale:
         merge_cmd.append("--allow-upscale")
 
     plan = [
         ("merge", merge_cmd),
-        ("transcribe", [py, str(SRC / "audio" / "local_transcribe.py"), str(merged), "--out-dir", str(analysis_dir), "--model", "small"] + (["--vertical"] if args.aspect == "9:16" else [])),
+        ("transcribe", [py, str(SRC / "audio" / "local_transcribe.py"), str(merged), "--out-dir", str(analysis_dir), "--model", "small"] + (["--vertical"] if cap_aspect == "9:16" else [])),
         ("face_safe", [py, str(SRC / "graphics" / "face_safe_zones.py"), "--video", str(merged), "--out", str(safe_json)]),
         ("beat_sync", [py, str(SRC / "audio" / "beat_sync.py"), "--audio", args.music, "--out", str(beats_json)] if args.music else None),
-        ("captions", [py, str(SRC / "graphics" / "captions_builder.py"), "--transcript", str(transcript), "--out", str(cap_html)] + (["--keywords", args.keywords] if args.keywords else [])),
-        ("audio_mix", [py, str(SRC / "audio" / "sfx_mixer.py"), "--voice", str(merged), "--music", args.music, "--duration", "60", "--out", str(audio_out)] if args.music else None),
+        ("captions", [py, str(SRC / "graphics" / "captions_builder.py"), "--transcript", str(transcript), "--out", str(cap_html), "--ass-out", str(cap_ass), "--style", cap_style, "--res", cap_res, "--aspect", cap_aspect, "--safe-zones", str(safe_json)] + (["--keywords", args.keywords] if args.keywords else [])),
+        ("audio_mix", [py, str(SRC / "audio" / "cinema_audio.py"), "--voice", str(merged), "--music", args.music, "--voice-preset", voice_preset, "--duck-preset", duck_preset, "--music-gap-db", str(args.music_gap_db), "--voice-gain-db", str(args.voice_gain_db), "--out", str(audio_out)] if args.music else None),
         ("polish", [py, str(SRC / "media" / "local_polish.py"), str(merged), str(polished_out), "--lut", str(lut_abs), "--clarity", str(args.clarity)] + (["--ass", str(cap_ass)] if cap_ass.exists() else [])),
         ("export_edl", [py, str(SRC / "media" / "export_otio.py"), str(analysis_dir / "analysis_report.json")]),
     ]
 
-    print(f"Open Video Studio — Orchestrator | client={proj.client} | project={proj.project} | preset={args.preset} | lut={lut_rel} | clarity={args.clarity}")
+    print(f"Open Video Studio — Orchestrator | client={proj.client} | project={proj.project} | cap={cap_style} | voice={voice_preset} | duck={duck_preset} | clarity={args.clarity}")
     for idx, (step_name, cmd) in enumerate(plan):
         if idx < start_idx:
             print(f"SKIP ({step_name} — before --from-step={args.from_step})")

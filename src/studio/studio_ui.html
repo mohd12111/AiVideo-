@@ -69,10 +69,17 @@
         <div><label>Frame Rate</label><select id="fps"><option value="24">24p (Cinema)</option><option value="30" selected>30p (Standard)</option><option value="60">60p (Ultra-Smooth)</option></select></div>
         <div><label>Quality Profile</label><select id="qprof"><option value="auto" selected>Auto (Best HW Encoder)</option><option value="master_hevc10">Master HEVC 10-bit</option><option value="social_h264">Social H.264 (CRF 14)</option><option value="av1_compact">AV1 10-bit Compact</option><option value="cinema_prores">Cinema ProRes 422 HQ</option><option value="draft_qsv">Draft Fast (QSV)</option></select></div>
         <div><label>35mm Halation Strength</label><input id="halation" type="number" step="0.05" min="0" max="0.4" value="0.00" /></div>
+        <div><label>Caption Style</label><select id="captionStyle"><option value="auto" selected>Auto (from Video Brain)</option><option value="editorial_frameless">Editorial Frameless</option><option value="cinema_subtitle">Cinema Subtitle</option><option value="bold_creator">Bold Creator</option><option value="karaoke_highlight">Karaoke Highlight</option><option value="minimal_mono">Minimal Mono</option><option value="split_accent">Split Accent</option><option value="typewriter_doc">Typewriter Doc</option><option value="stacked_punch">Stacked Punch</option></select></div>
+        <div><label>Voice Clarity Preset</label><select id="voicePreset"><option value="auto" selected>Auto (from Video Brain)</option><option value="natural">Natural</option><option value="broadcast_warm">Broadcast Warm</option><option value="phone_rescue">Phone Rescue (RNNoise)</option><option value="loud_clear">Loud &amp; Clear (Ads)</option></select></div>
+        <div><label>Music Ducking Preset</label><select id="duckPreset"><option value="auto" selected>Auto (from Video Brain)</option><option value="balanced">Balanced (-18 dB)</option><option value="voice_first">Voice First (-21 dB)</option><option value="subtle">Subtle Bed (-14 dB)</option><option value="off">Off</option></select></div>
+        <div><label>Music Below Voice (dB gap)</label><input id="musicGapDb" type="number" min="10" max="26" step="1" value="18" /></div>
+        <div><label>Actor Voice Gain (dB)</label><input id="voiceGainDb" type="number" min="-6" max="9" step="1" value="0" /></div>
       </div>
-      <label style="margin-top:12px;"><input id="filmLook" type="checkbox" style="width:auto;margin-right:8px;" /> Apply Optional 35mm Film Look (LUT + Halation)</label>
+      <label style="margin-top:12px;"><input id="autoPlan" type="checkbox" checked style="width:auto;margin-right:8px;" /> Auto-Understand Video &amp; Content Type First (free built-in brain)</label>
+      <label style="margin-top:8px;"><input id="filmLook" type="checkbox" style="width:auto;margin-right:8px;" /> Apply Optional 35mm Film Look (LUT + Halation)</label>
       <label style="margin-top:8px;"><input id="actorRestore" type="checkbox" style="width:auto;margin-right:8px;" /> Restore Soft Actor (Face-Masked, Zoom-Safe CPU Enhancer)</label>
       <div class="btn-row">
+        <button class="btn secondary" onclick="runUnderstand()">Auto-Understand Video</button>
         <button class="btn" onclick="runFilm()">Run 4K Cinema Pipeline</button>
       </div>
     </div>
@@ -168,6 +175,21 @@
       document.getElementById('logs').textContent = '[COPY PREVIEW]\n' + JSON.stringify(d.copy, null, 2);
       showBanner(d.copy.used_placeholders ? 'Preview contains DRAFT PLACEHOLDERS — do not publish.' : 'Copy verified — zero fabricated claims.', d.copy.used_placeholders);
     }
+    async function runUnderstand() {
+      showBanner('');
+      const cli = client.value.trim() || 'default_client';
+      const f = folder.value.trim() || 'project_01';
+      document.getElementById('logs').textContent = '[ANALYZING] Running built-in Video & Content Brain...';
+      const r = await fetch('/api/understand', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({ client: cli, folder: f }) });
+      const d = await r.json().catch(() => ({}));
+      if (!r.ok) { showBanner(d.error || `Error ${r.status}`); return; }
+      const it = d.intel || {};
+      document.getElementById('logs').textContent =
+        `[AUTO-UNDERSTAND COMPLETE]\nVideo Type: ${it.video_type} (${it.video_type_confidence}%)\n` +
+        `Content Type: ${it.content_type} (${it.content_type_confidence}%)\nMood: ${it.lighting_mood}\n` +
+        `Recommended Plan:\n` + JSON.stringify(it.recommended_plan || {}, null, 2);
+      showBanner(`Detected: ${it.video_type} · ${it.content_type}`, false);
+    }
     async function runFilm() {
       showBanner('');
       const cli = client.value.trim() || 'default_client';
@@ -175,7 +197,9 @@
       const r = await fetch('/api/run-film', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({
         client: cli, folder: f, preset: preset.value, aspect: aspect.value, lut: lut.value,
         clarity: +clarity.value, halation: +halation.value, film_look: filmLook.checked,
-        actor_restore: actorRestore.checked,
+        actor_restore: actorRestore.checked, auto_plan: autoPlan.checked,
+        caption_style: captionStyle.value, voice_preset: voicePreset.value,
+        duck_preset: duckPreset.value, music_gap_db: +musicGapDb.value, voice_gain_db: +voiceGainDb.value,
         resolution: resolution.value, fps: +fps.value, quality_profile: qprof.value
       })});
       const d = await r.json().catch(() => ({}));

@@ -1,0 +1,12 @@
+{
+  "id": "editorial_doc",
+  "name": "Editorial Documentary",
+  "description": "Measured journalistic cuts, natural drift, clean frameless lower thirds and subtle dissolves.",
+  "curve": "cubic-bezier(0.25, 0.9, 0.35, 1)",
+  "default_camera_fx": "micro_drift",
+  "default_transition": "dissolve",
+  "transition_duration_sec": 0.40,
+  "default_caption_style": "editorial_frameless",
+  "zoom_max": 1.08,
+  "allow_whip_cuts": false
+}

@@ -1,0 +1,12 @@
+{
+  "id": "calm_luxury",
+  "name": "Calm Luxury",
+  "description": "Unhurried cinema pacing, long dissolves, delicate slow push-ins, restrained typography.",
+  "curve": "cubic-bezier(0.22, 1, 0.36, 1)",
+  "default_camera_fx": "slow_push",
+  "default_transition": "luma_fade",
+  "transition_duration_sec": 0.65,
+  "default_caption_style": "cinema_subtitle",
+  "zoom_max": 1.06,
+  "allow_whip_cuts": false
+}

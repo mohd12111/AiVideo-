@@ -1,36 +1,120 @@
+#!/usr/bin/env python3
 """
-Universal 2026 kinetic per-word HyperFrames caption generator (zero AI tokens).
-Reads any faster-whisper transcript.json and outputs a ready-to-mount
-compositions/captions-kinetic.html with:
-  - Punchy 2–4 word bursts
-  - Dual-weight oversized power words with animated accent underline sweeps
-  - Automatic face-safe placement via optional --safe-y
-  - Clean GSAP timeline registration compatible with HyperFrames render contract
+Modern 4K Multi-Style Caption & Subtitle Builder v2 (zero AI tokens, 100% local).
+Supports 8 editorial/creator styles scaling crisply across 9:16, 16:9 & 1:1 in 1080p & 4K,
+outputs BOTH HyperFrames animated HTML AND direct FFmpeg burn-in styled .ass subtitles!
+
+Styles:
+  editorial_frameless (default) | cinema_subtitle | bold_creator | karaoke_highlight
+  minimal_mono | split_accent | typewriter_doc | stacked_punch
 
 Usage:
-  python scripts/captions_builder.py --transcript transcript.json --out captions-kinetic.html \
-      --accent "#f5c96a" --accent2 "#ff6b6b" --keywords "bearing,energy,smooth,quality,free"
+  python ovs.py captions --transcript transcript.json --out captions.html --style editorial_frameless --res 4k --aspect 9:16
+  python ovs.py captions --transcript transcript.json --out captions.html --ass-out captions.ass --safe-zones safe_zones.json
 """
+from __future__ import annotations
+
 import argparse
 import html
 import json
 import os
 import re
+import sys
+from pathlib import Path
+
+STYLES = [
+    "editorial_frameless",
+    "cinema_subtitle",
+    "bold_creator",
+    "karaoke_highlight",
+    "minimal_mono",
+    "split_accent",
+    "typewriter_doc",
+    "stacked_punch",
+]
+
+RES_MAP = {
+    ("1080p", "9:16"): (1080, 1920),
+    ("1080p", "16:9"): (1920, 1080),
+    ("1080p", "1:1"):  (1080, 1080),
+    ("4k", "9:16"):    (2160, 3840),
+    ("4k", "16:9"):    (3840, 2160),
+    ("4k", "1:1"):     (2160, 2160),
+}
 
 STOP_WORDS = {
-    "a","an","the","to","of","in","on","at","for","with","and","or","but","is","are","was",
-    "were","be","by","as","it","its","this","that","these","those","if","so","we","you","your",
-    "i","my","our","from","into","do","did","does","would","could","should","will","can","have","has",
+    "a", "an", "the", "to", "of", "in", "on", "at", "for", "with", "and", "or", "but", "is", "are", "was",
+    "were", "be", "by", "as", "it", "its", "this", "that", "these", "those", "if", "so", "we", "you", "your",
+    "i", "my", "our", "from", "into", "do", "did", "does", "would", "could", "should", "will", "can", "have", "has",
+}
+
+STYLE_CSS = {
+    "editorial_frameless": {
+        "max_words": 4, "font_mul": 1.00, "upper": False, "bg": "transparent",
+        "text_col": "rgba(250,250,252,0.97)", "shadow": "0 4px 18px rgba(0,0,0,0.82), 0 1px 4px rgba(0,0,0,0.95)",
+        "weight": 700, "key_weight": 900, "tracking": "-0.025em", "underline": True,
+    },
+    "cinema_subtitle": {
+        "max_words": 7, "font_mul": 0.78, "upper": False, "bg": "transparent",
+        "text_col": "#f5f2ea", "shadow": "0 3px 14px rgba(0,0,0,0.92), 0 0 2px rgba(0,0,0,0.95)",
+        "weight": 500, "key_weight": 600, "tracking": "0.015em", "underline": False,
+    },
+    "bold_creator": {
+        "max_words": 3, "font_mul": 1.24, "upper": True, "bg": "transparent",
+        "text_col": "#ffffff", "shadow": "0 6px 0 rgba(0,0,0,0.85), 0 10px 28px rgba(0,0,0,0.72)",
+        "weight": 900, "key_weight": 900, "tracking": "-0.035em", "underline": False,
+    },
+    "karaoke_highlight": {
+        "max_words": 5, "font_mul": 0.96, "upper": False, "bg": "rgba(10,13,18,0.42)",
+        "text_col": "rgba(241,245,249,0.58)", "shadow": "0 3px 12px rgba(0,0,0,0.75)",
+        "weight": 700, "key_weight": 800, "tracking": "-0.02em", "underline": False,
+    },
+    "minimal_mono": {
+        "max_words": 5, "font_mul": 0.72, "upper": False, "bg": "rgba(8,10,14,0.34)",
+        "text_col": "#e2e8f0", "shadow": "0 2px 10px rgba(0,0,0,0.7)",
+        "weight": 500, "key_weight": 700, "tracking": "0.04em", "underline": True,
+    },
+    "split_accent": {
+        "max_words": 4, "font_mul": 1.04, "upper": False, "bg": "transparent",
+        "text_col": "rgba(248,250,252,0.94)", "shadow": "0 4px 16px rgba(0,0,0,0.82)",
+        "weight": 400, "key_weight": 900, "tracking": "-0.02em", "underline": True,
+    },
+    "typewriter_doc": {
+        "max_words": 6, "font_mul": 0.84, "upper": False, "bg": "rgba(9,12,17,0.30)",
+        "text_col": "#f1f5f9", "shadow": "0 2px 10px rgba(0,0,0,0.8)",
+        "weight": 500, "key_weight": 700, "tracking": "0.01em", "underline": False,
+    },
+    "stacked_punch": {
+        "max_words": 3, "font_mul": 1.18, "upper": True, "bg": "transparent",
+        "text_col": "rgba(248,250,252,0.92)", "shadow": "0 6px 22px rgba(0,0,0,0.88)",
+        "weight": 700, "key_weight": 900, "tracking": "-0.03em", "underline": True,
+    },
 }
 
 
-def clean_word(w):
+def clean_word(w: str) -> str:
     return re.sub(r"[^\w'-]", "", w).lower()
 
 
-def chunk_words(words, max_words=4, gap_split=0.28):
-    groups = []
-    cur = []
+def hex_to_ass_bgr(hx: str, alpha: str = "00") -> str:
+    h = hx.strip().lstrip("#")
+    if len(h) != 6:
+        return f"&H{alpha}FFFFFF"
+    r, g, b = h[0:2], h[2:4], h[4:6]
+    return f"&H{alpha}{b.upper()}{g.upper()}{r.upper()}"
+
+
+def fmt_ass_time(sec: float) -> str:
+    cs = max(0, int(round(sec * 100)))
+    h, cs = divmod(cs, 360_000)
+    m, cs = divmod(cs, 6_000)
+    s, cs = divmod(cs, 100)
+    return f"{h:d}:{m:02d}:{s:02d}.{cs:02d}"
+
+
+def chunk_words(words: list[dict], max_words: int = 4, gap_split: float = 0.28) -> list[list[dict]]:
+    groups: list[list[dict]] = []
+    cur: list[dict] = []
     for w in words:
         txt = (w.get("word") or "").strip()
         if not txt:
@@ -47,10 +131,92 @@ def chunk_words(words, max_words=4, gap_split=0.28):
     return groups
 
 
-def build_html(transcript_path, out_html, comp_id="captions-kinetic", accent="#f5c96a", accent2="#ff6b6b", keywords=None, safe_y=1380):
-    with open(transcript_path, "r", encoding="utf-8") as f:
-        data = json.load(f)
+def _resolve_safe_y(height: int, aspect: str, safe_zones_path: Path | None) -> int:
+    default_ratio = 0.72 if aspect == "9:16" else (0.82 if aspect == "16:9" else 0.78)
+    if safe_zones_path and safe_zones_path.exists():
+        try:
+            sz = json.loads(safe_zones_path.read_text(encoding="utf-8"))
+            y_val = sz.get("recommended_caption_y")
+            ref_h = sz.get("height") or 1920
+            if y_val:
+                scaled = int(round(float(y_val) * (height / float(ref_h))))
+                return max(int(height * 0.58), min(int(height * 0.88), scaled))
+        except Exception:
+            pass
+    return int(round(height * default_ratio))
 
+
+def write_styled_ass(groups: list[list[dict]], out_ass: Path, style: str, w: int, h: int, accent: str, safe_y: int) -> None:
+    cfg = STYLE_CSS[style]
+    scale = min(w, h) / 1080.0
+    fs = int(round(56 * cfg["font_mul"] * scale))
+    outline = round(2.6 * scale, 1) if style in ("bold_creator", "stacked_punch") else round(1.8 * scale, 1)
+    shadow = round(2.4 * scale, 1)
+    border_style = 3 if style in ("minimal_mono",) else 1
+    margin_v = max(int(40 * scale), h - safe_y - fs)
+    font_name = "Consolas" if style == "minimal_mono" else ("Georgia" if style == "cinema_subtitle" else "Arial")
+    prim = "&H00EAF2F5" if style == "cinema_subtitle" else "&H00FFFFFF"
+    bold = -1 if cfg["weight"] >= 700 else 0
+    header = f"""[Script Info]
+Title: Open Video Studio ({style})
+ScriptType: v4.00+
+PlayResX: {w}
+PlayResY: {h}
+WrapStyle: 0
+ScaledBorderAndShadow: yes
+
+[V4+ Styles]
+Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding
+Style: Default,{font_name},{fs},{prim},{hex_to_ass_bgr(accent)},&H00090C11,&H80090C11,{bold},0,0,0,100,100,0,0,{border_style},{outline},{shadow},2,{int(70*scale)},{int(70*scale)},{margin_v},1
+
+[Events]
+Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
+"""
+    lines = [header.rstrip()]
+    acc_tag = hex_to_ass_bgr(accent)
+    for grp in groups:
+        s, e = grp[0]["start"], max(grp[0]["start"] + 0.35, grp[-1]["end"] + 0.1)
+        if style == "karaoke_highlight":
+            parts = []
+            for wd in grp:
+                cs = max(8, int(round((wd["end"] - wd["start"]) * 100)))
+                parts.append(f"{{\\k{cs}}}{wd['text']}")
+            txt = " ".join(parts)
+        elif style in ("bold_creator", "stacked_punch"):
+            txt = " ".join(wd["text"].upper() for wd in grp)
+            if len(grp) >= 2:
+                parts = [f"{{\\c{acc_tag}}}{wd['text'].upper()}{{\\c}}" if i == len(grp) - 1 else wd["text"].upper() for i, wd in enumerate(grp)]
+                txt = ("\\N" if style == "stacked_punch" else " ").join(parts)
+        else:
+            txt = " ".join(wd["text"] for wd in grp)
+        txt = txt.replace("{", "{").replace("\n", " ")
+        lines.append(f"Dialogue: 0,{fmt_ass_time(s)},{fmt_ass_time(e)},Default,,0,0,0,,{txt}")
+    out_ass.parent.mkdir(parents=True, exist_ok=True)
+    out_ass.write_text("\n".join(lines) + "\n", encoding="utf-8")
+
+
+def build_html(
+    transcript_path: str | Path,
+    out_html: str | Path,
+    comp_id: str = "captions-kinetic",
+    accent: str = "#f5c96a",
+    accent2: str = "#ff6b6b",
+    keywords: list[str] | None = None,
+    safe_y: int | None = None,
+    style: str = "editorial_frameless",
+    res: str = "4k",
+    aspect: str = "9:16",
+    safe_zones_path: Path | None = None,
+    ass_out: Path | None = None,
+) -> dict:
+    if style not in STYLE_CSS:
+        raise ValueError(f"Unknown caption style '{style}'. Choices: {', '.join(STYLES)}")
+    cfg = STYLE_CSS[style]
+    w, h = RES_MAP.get((res.lower(), aspect), (2160, 3840))
+    scale = min(w, h) / 1080.0
+    sy = safe_y if safe_y is not None else _resolve_safe_y(h, aspect, safe_zones_path)
+
+    data = json.loads(Path(transcript_path).read_text(encoding="utf-8-sig"))
     words = []
     for seg in data.get("segments", []):
         words.extend(seg.get("words", []))
@@ -58,69 +224,94 @@ def build_html(transcript_path, out_html, comp_id="captions-kinetic", accent="#f
         raise ValueError("transcript.json contains no word-level timestamps")
 
     kw_set = {k.strip().lower() for k in (keywords or []) if k.strip()}
-    groups = chunk_words(words, max_words=4)
+    groups = chunk_words(words, max_words=int(cfg["max_words"]))
+
+    # CPS readability check
+    cps_warnings = []
+    for gi, grp in enumerate(groups, 1):
+        dur = max(0.25, grp[-1]["end"] - grp[0]["start"])
+        chars = len(" ".join(wd["text"] for wd in grp))
+        if chars / dur > 21.0:
+            cps_warnings.append(f"Group {gi}: {chars/dur:.1f} CPS")
+
+    fs_base = int(round(46 * cfg["font_mul"] * scale))
+    fs_key = int(round(56 * cfg["font_mul"] * scale))
+    pad_y, pad_x = (int(10 * scale), int(22 * scale)) if cfg["bg"] != "transparent" else (0, 0)
+    font_family = (
+        '"IBM Plex Mono", "Consolas", monospace' if style == "minimal_mono"
+        else ('"Georgia", "Noto Serif", "Noto Sans Devanagari", serif' if style == "cinema_subtitle"
+              else '"Inter", "Noto Sans", "Noto Sans Devanagari", "Noto Sans Arabic", sans-serif')
+    )
+    txt_transform = "uppercase" if cfg["upper"] else "none"
+    flex_dir = "column" if style == "stacked_punch" else "row"
 
     divs = []
     seq_js = []
     for gi, grp in enumerate(groups, 1):
-        gs = max(0.08, grp[0]["start"])
+        gs = max(0.06, grp[0]["start"])
         ge = max(gs + 0.35, grp[-1]["end"] + 0.14)
         spans = []
         w_meta = []
-        for wi, w in enumerate(grp):
-            wid = f"kw_{gi}_{wi}"
-            bid = f"kb_{gi}_{wi}"
-            cw = clean_word(w["text"])
-            is_key = (cw in kw_set) or (len(cw) >= 7 and cw not in STOP_WORDS and wi == len(grp) - 1)
-            safe_txt = html.escape(w["text"])
-            if is_key:
+        for wi, wd in enumerate(grp):
+            wid, bid = f"kw_{gi}_{wi}", f"kb_{gi}_{wi}"
+            cw = clean_word(wd["text"])
+            is_key = (cw in kw_set) or (style in ("split_accent", "stacked_punch", "bold_creator") and wi == len(grp) - 1) or (len(cw) >= 7 and cw not in STOP_WORDS and wi == len(grp) - 1)
+            safe_txt = html.escape(wd["text"])
+            if is_key and style != "cinema_subtitle":
                 cls = "w key" if (gi % 3 != 0) else "w key-alt"
-                spans.append(f'<span id="{wid}" class="{cls}">{safe_txt}<span id="{bid}" class="w-bar"></span></span>')
-                w_meta.append([f"#{wid}", round(max(gs, w["start"]), 3), f"#{bid}"])
+                bar_html = f'<span id="{bid}" class="w-bar"></span>' if cfg["underline"] else ""
+                spans.append(f'<span id="{wid}" class="{cls}">{safe_txt}{bar_html}</span>')
+                w_meta.append([f"#{wid}", round(max(gs, wd["start"]), 3), f"#{bid}" if cfg["underline"] else ""])
             else:
                 spans.append(f'<span id="{wid}" class="w">{safe_txt}</span>')
-                w_meta.append([f"#{wid}", round(max(gs, w["start"]), 3)])
-        divs.append(f'    <div id="kg_{gi}" class="cap-group">{"".join(spans)}</div>')
+                w_meta.append([f"#{wid}", round(max(gs, wd["start"]), 3), ""])
+        cursor = '<span class="tw-cursor"></span>' if style == "typewriter_doc" else ""
+        divs.append(f'    <div id="kg_{gi}" class="cap-group">{"".join(spans)}{cursor}</div>')
         seq_js.append([f"#kg_{gi}", round(gs, 3), round(ge, 3), w_meta])
 
     doc = f"""<template>
   <style>
     #root {{ position: absolute; inset: 0; pointer-events: none; overflow: visible; }}
     .cap-group {{
-      position: absolute; left: 0; right: 0; top: {int(safe_y)}px; margin: 0 auto;
-      width: fit-content; max-width: 920px; padding: 12px 26px 15px;
-      display: flex; flex-wrap: wrap; justify-content: center; align-items: baseline;
-      gap: 6px 14px; text-align: center; border-radius: 14px;
-      background: rgba(14, 18, 24, 0.70);
-      opacity: 0; visibility: hidden; overflow: visible;
+      position: absolute; left: 0; right: 0; top: {sy}px; margin: 0 auto;
+      width: fit-content; max-width: {int(w * 0.88)}px; padding: {pad_y}px {pad_x}px;
+      display: flex; flex-direction: {flex_dir}; flex-wrap: wrap; justify-content: center; align-items: baseline;
+      gap: {int(6*scale)}px {int(14*scale)}px; text-align: center; border-radius: {int(10*scale)}px;
+      background: {cfg["bg"]}; opacity: 0; visibility: hidden; overflow: visible;
     }}
     .w {{
       position: relative; display: inline-block;
-      font-family: "Inter", sans-serif; font-weight: 600; font-size: 44px;
-      line-height: 1.08; letter-spacing: -0.025em; color: rgba(248, 250, 252, 0.90);
+      font-family: {font_family}; font-weight: {cfg["weight"]}; font-size: {fs_base}px;
+      line-height: 1.08; letter-spacing: {cfg["tracking"]}; text-transform: {txt_transform};
+      color: {cfg["text_col"]}; text-shadow: {cfg["shadow"]};
     }}
-    .w.key {{ font-weight: 900; font-size: 54px; letter-spacing: -0.03em; text-transform: uppercase; color: {accent}; }}
-    .w.key-alt {{ font-weight: 900; font-size: 54px; letter-spacing: -0.03em; text-transform: uppercase; color: {accent2}; }}
+    .w.key {{ font-weight: {cfg["key_weight"]}; font-size: {fs_key}px; color: {accent}; }}
+    .w.key-alt {{ font-weight: {cfg["key_weight"]}; font-size: {fs_key}px; color: {accent2}; }}
     .w-bar {{
-      position: absolute; left: 0; right: 0; bottom: -5px; height: 4px;
+      position: absolute; left: 0; right: 0; bottom: -{int(5*scale)}px; height: {max(3, int(4*scale))}px;
       border-radius: 2px; background: {accent}; transform-origin: left center;
     }}
     .key-alt .w-bar {{ background: {accent2}; }}
+    .tw-cursor {{ display: inline-block; width: {max(2, int(3*scale))}px; height: {int(fs_base*0.92)}px; background: {accent}; margin-left: {int(6*scale)}px; vertical-align: -4px; }}
   </style>
-  <div id="root" data-composition-id="{comp_id}" data-width="1080" data-height="1920">
+  <div id="root" data-composition-id="{comp_id}" data-width="{w}" data-height="{h}" data-style="{style}">
 {chr(10).join(divs)}
   </div>
   <script>
     const tl = gsap.timeline({{ paused: true }});
     const seq = {json.dumps(seq_js)};
+    const activeStyle = "{style}";
     for (const [grp, s, e, words] of seq) {{
-      tl.set(grp, {{ visibility: "visible", opacity: 0, y: 12 }}, s);
-      tl.to(grp, {{ opacity: 1, y: 0, duration: 0.16, ease: "power4.out" }}, s);
+      tl.set(grp, {{ visibility: "visible", opacity: 0, y: {int(10*scale)} }}, s);
+      tl.to(grp, {{ opacity: 1, y: 0, duration: activeStyle === "cinema_subtitle" ? 0.24 : 0.14, ease: "power3.out" }}, s);
       for (const [ws, wt, bar] of words) {{
-        tl.fromTo(ws, {{ opacity: 0.48, y: 12, scale: 0.94 }}, {{ opacity: 1, y: 0, scale: 1, duration: 0.18, ease: "power4.out" }}, wt);
-        if (bar) tl.fromTo(bar, {{ scaleX: 0 }}, {{ scaleX: 1, duration: 0.26, ease: "power3.out" }}, wt + 0.04);
+        const pop = activeStyle === "bold_creator" ? 1.08 : (activeStyle === "karaoke_highlight" ? 1.03 : 1.0);
+        const startOp = activeStyle === "typewriter_doc" ? 0.0 : (activeStyle === "karaoke_highlight" ? 0.45 : 0.72);
+        tl.fromTo(ws, {{ opacity: startOp, scale: pop === 1.0 ? 0.97 : 0.92 }}, {{ opacity: 1, scale: pop, duration: 0.16, ease: "power3.out" }}, wt);
+        if (pop > 1.0) tl.to(ws, {{ scale: 1.0, duration: 0.14, ease: "power2.out" }}, wt + 0.16);
+        if (bar) tl.fromTo(bar, {{ scaleX: 0 }}, {{ scaleX: 1, duration: 0.24, ease: "power3.out" }}, wt + 0.04);
       }}
-      tl.to(grp, {{ opacity: 0, y: -8, duration: 0.13, ease: "power2.in" }}, Math.max(s + 0.18, e - 0.13));
+      tl.to(grp, {{ opacity: 0, y: -{int(6*scale)}, duration: 0.14, ease: "power2.in" }}, Math.max(s + 0.20, e - 0.14));
       tl.set(grp, {{ opacity: 0, visibility: "hidden" }}, e);
     }}
     window.__timelines = window.__timelines || {{}};
@@ -128,24 +319,37 @@ def build_html(transcript_path, out_html, comp_id="captions-kinetic", accent="#f
   </script>
 </template>
 """
-    os.makedirs(os.path.dirname(out_html) or ".", exist_ok=True)
-    with open(out_html, "w", encoding="utf-8") as f:
-        f.write(doc)
-    print(f"CAPTIONS_HTML_OK: {len(groups)} kinetic groups -> {out_html}")
+    out_p = Path(out_html)
+    out_p.parent.mkdir(parents=True, exist_ok=True)
+    out_p.write_text(doc, encoding="utf-8")
+    if ass_out:
+        write_styled_ass(groups, ass_out, style, w, h, accent, sy)
+    print(f"CAPTIONS_OK: style={style} res={w}x{h} groups={len(groups)} cps_warns={len(cps_warnings)} -> {out_p}")
+    return {"style": style, "resolution": f"{w}x{h}", "groups": len(groups), "cps_warnings": cps_warnings, "html": str(out_p), "ass": str(ass_out) if ass_out else ""}
 
 
-def main():
-    ap = argparse.ArgumentParser()
+def main() -> None:
+    ap = argparse.ArgumentParser(description="Modern 4K multi-style captions & styled .ass builder.")
     ap.add_argument("--transcript", required=True)
     ap.add_argument("--out", required=True)
+    ap.add_argument("--ass-out", default="", help="Optional styled .ass subtitle output for direct FFmpeg burn-in")
+    ap.add_argument("--style", default="editorial_frameless", choices=STYLES)
+    ap.add_argument("--res", default="4k", choices=["1080p", "4k"])
+    ap.add_argument("--aspect", default="9:16", choices=["9:16", "16:9", "1:1"])
     ap.add_argument("--comp-id", default="captions-kinetic")
     ap.add_argument("--accent", default="#f5c96a")
     ap.add_argument("--accent2", default="#ff6b6b")
     ap.add_argument("--keywords", default="")
-    ap.add_argument("--safe-y", type=int, default=1380)
+    ap.add_argument("--safe-y", type=int, default=None)
+    ap.add_argument("--safe-zones", default="", help="Optional YuNet safe_zones.json")
     args = ap.parse_args()
     kws = [k for k in args.keywords.split(",") if k.strip()]
-    build_html(args.transcript, args.out, args.comp_id, args.accent, args.accent2, kws, args.safe_y)
+    build_html(
+        args.transcript, args.out, args.comp_id, args.accent, args.accent2, kws,
+        args.safe_y, args.style, args.res, args.aspect,
+        Path(args.safe_zones) if args.safe_zones else None,
+        Path(args.ass_out) if args.ass_out else None,
+    )
 
 
 if __name__ == "__main__":

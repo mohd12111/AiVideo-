@@ -22,6 +22,11 @@ Film & Movie Pipeline:
   python ovs.py audit-source input.mp4 [--target-res 4k --target-fps 60]
   python ovs.py trace-quality --raw raw.mp4 --merged merged.mp4 --final final.mp4 [--compare check.png]
   python ovs.py actor-restore --input in.mp4 --out restored.mp4 [--target-res 4k] [--compare face.png]
+  python ovs.py understand <project> [--client <slug>]
+  python ovs.py script-plan <project> [--client <slug>] [--script script.txt]
+  python ovs.py element --type chapter_pill --title "INTRO" --out el.html
+  python ovs.py animate --input in.mp4 --out moved.mp4 --fx slow_push
+  python ovs.py preview-styles --video clip.mp4 --client <slug> --out STYLE_GALLERY.png
   python ovs.py qa --video final.mp4 --out-dir qa [--ref source.mp4]
 
 Universal Business Ads Engine:
@@ -58,6 +63,8 @@ COMMANDS: dict[str, Path] = {
     "qa":               SRC / "core" / "qa_report.py",
     "audit-source":     SRC / "core" / "source_audit.py",
     "trace-quality":    SRC / "core" / "quality_trace.py",
+    "understand":       SRC / "core" / "content_intel.py",
+    "script-plan":      SRC / "core" / "script_intel.py",
     "vmaf":             SRC / "core" / "quality_score.py",
     "studio":        SRC / "studio" / "studio_app.py",
     "test":          ROOT / "tests" / "smoke_test.py",
@@ -70,6 +77,7 @@ COMMANDS: dict[str, Path] = {
     "film-look":   SRC / "media" / "film_emulation.py",
     "scopes":      SRC / "media" / "scopes_qc.py",
     "speed-ramp":  SRC / "media" / "speed_ramp.py",
+    "animate":     SRC / "media" / "motion_fx.py",
     "transition":  SRC / "media" / "cinema_transitions.py",
     "polish":      SRC / "media" / "local_polish.py",
     "cutout":      SRC / "media" / "local_cutout.py",
@@ -81,6 +89,8 @@ COMMANDS: dict[str, Path] = {
     "cinema-mix":  SRC / "audio" / "cinema_audio.py",
     # Graphics & Depth
     "captions":    SRC / "graphics" / "captions_builder.py",
+    "element":     SRC / "graphics" / "element_builder.py",
+    "preview-styles": SRC / "graphics" / "style_gallery.py",
     "face-safe":   SRC / "graphics" / "face_safe_zones.py",
     "parallax":    SRC / "graphics" / "parallax_depth.py",
     # Universal Converting Ads Engine

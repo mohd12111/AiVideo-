@@ -1,0 +1,12 @@
+{
+  "id": "corporate_clean",
+  "name": "Corporate & Tech Clean",
+  "description": "Crisp geometry, hairline callouts, minimal slide motion, zero flashy gimmicks.",
+  "curve": "cubic-bezier(0.3, 0.85, 0.35, 1)",
+  "default_camera_fx": "slow_push",
+  "default_transition": "dissolve",
+  "transition_duration_sec": 0.35,
+  "default_caption_style": "minimal_mono",
+  "zoom_max": 1.05,
+  "allow_whip_cuts": false
+}

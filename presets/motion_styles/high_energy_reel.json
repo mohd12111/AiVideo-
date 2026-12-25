@@ -1,0 +1,12 @@
+{
+  "id": "high_energy_reel",
+  "name": "High-Energy Reel / Ad",
+  "description": "Snappy beat-synced punches, whip transitions, bold hook bursts for high retention.",
+  "curve": "cubic-bezier(0.16, 1, 0.3, 1)",
+  "default_camera_fx": "beat_punch",
+  "default_transition": "whip_left",
+  "transition_duration_sec": 0.28,
+  "default_caption_style": "bold_creator",
+  "zoom_max": 1.12,
+  "allow_whip_cuts": true
+}

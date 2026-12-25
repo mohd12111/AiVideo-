@@ -80,6 +80,7 @@ def list_meta() -> dict[str, Any]:
         "presets": _list_json_dir(PRESETS_DIR),
         "blueprints": _list_json_dir(BLUEPRINTS_DIR),
         "story_arcs": _list_json_dir(ARCS_DIR),
+        "motion_styles": _list_json_dir(PRESETS_DIR / "motion_styles"),
         "luts": luts,
         "max_upload_mb": MAX_UPLOAD_MB,
     }
@@ -118,11 +119,19 @@ def run_film_job(client: str, folder: str, opts: dict[str, Any]) -> None:
         preset = opts.get("preset", "general_clean")
         aspect = opts.get("aspect", "auto")
         clarity = float(opts.get("clarity", 0.14))
-        ok = _run_subprocess(jkey, [
+        cmd = [
             py, str(SRC / "core" / "auto_edit.py"),
             proj.project, "--client", proj.client,
             "--preset", preset, "--aspect", aspect, "--clarity", f"{clarity:.2f}",
-        ])
+            "--caption-style", str(opts.get("caption_style", "auto")),
+            "--voice-preset", str(opts.get("voice_preset", "auto")),
+            "--duck-preset", str(opts.get("duck_preset", "auto")),
+            "--music-gap-db", str(float(opts.get("music_gap_db", 18.0))),
+            "--voice-gain-db", str(float(opts.get("voice_gain_db", 0.0))),
+        ]
+        if opts.get("auto_plan"):
+            cmd.append("--auto-plan")
+        ok = _run_subprocess(jkey, cmd)
         polished = proj.polished_video
         if ok and polished.exists():
             stage_video = polished
@@ -318,6 +327,20 @@ class StudioHandler(BaseHTTPRequestHandler):
 
         client = safe_slug(data.get("client", "default_client"))
         folder = safe_slug(data.get("folder", "project_01"), "project_01")
+
+        if parsed.path == "/api/understand":
+            proj = resolve_project(folder, client=client, must_exist=False)
+            if not proj.raw_dir.exists():
+                self._send_json({"ok": False, "error": f"Project folder not found: {proj.raw_dir}"}, 404)
+                return
+            sys.path.insert(0, str(SRC / "core"))
+            from content_intel import understand_project
+            try:
+                res = understand_project(str(proj.raw_dir), client=proj.client)
+                self._send_json({"ok": True, "intel": res})
+            except Exception as exc:
+                self._send_json({"ok": False, "error": str(exc)}, 500)
+            return
 
         if parsed.path == "/api/preview-ad-copy":
             sys.path.insert(0, str(SRC / "ads"))
