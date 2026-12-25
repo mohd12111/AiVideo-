@@ -141,8 +141,7 @@ async function loadMeta() {
     if (!ACTIVE_PROJECT || !eps.some((e) => e.name === ACTIVE_PROJECT)) ACTIVE_PROJECT = eps[0]?.name || "";
 
     fillSelect("libClientFilter", ["__all__"].concat(META.clients || []), (x) => x === "__all__" ? "All Clients" : x, (x) => x, ACTIVE_CLIENT || "__all__");
-    fillSelect("quClient", META.clients || [], (x) => x, (x) => x, ACTIVE_CLIENT);
-    syncQuEpisodes();
+    _populateUploadSelectors();
 
     const cards = META.client_cards || [];
     document.getElementById("navClientsCount").textContent = String(cards.length);
@@ -228,17 +227,86 @@ function backToEpisodeFolders() {
 function openAddVideoModal(slug, ep, bucket = "raw") {
   if (!LIVE) { toast("Double-click Open Video Studio on Desktop to start backend first."); return; }
   if (slug) onSelectClient(slug);
-  fillSelect("quClient", META.clients || [], (x) => x, (x) => x, slug || ACTIVE_CLIENT);
-  syncQuEpisodes();
-  document.getElementById("quEpisode").value = ep || ACTIVE_PROJECT || "episode_01";
-  const bSel = document.getElementById("quBucket");
-  if (bSel) bSel.value = bucket || "raw";
+  _populateUploadSelectors(slug || ACTIVE_CLIENT, ep || ACTIVE_PROJECT || "episode_01", bucket || "raw");
   openModal("modalQuickUpload");
 }
-function syncQuEpisodes() {
-  const c = val("quClient") || ACTIVE_CLIENT;
-  const eps = (META.client_projects || {})[c] || [];
-  document.getElementById("quEpList").innerHTML = eps.map((e) => `<option value="${esc(e.name)}"></option>`).join("");
+function _slugify(s) {
+  return String(s || "").trim().toLowerCase().replace(/[^a-z0-9_\-]+/g, "_").replace(/^_+|_+$/g, "");
+}
+function _bucketSubPath(bucket, ep) {
+  if (bucket === "cuts") return `02_auto_workspace/merged_rough_cuts/${ep}/`;
+  if (bucket === "preview") return `02_auto_workspace/previews/${ep}/`;
+  if (bucket === "final") return `03_final_deliveries/${ep}/`;
+  return `01_raw_uploads/${ep}/`;
+}
+function _populateUploadSelectors(cli = ACTIVE_CLIENT, ep = ACTIVE_PROJECT, bucket = "raw") {
+  const clientOpts = (META.clients || []).concat(["__new__"]);
+  const lbl = (x) => x === "__new__" ? "+ Create New Client..." : x;
+  fillSelect("quClient", clientOpts, lbl, (x) => x, cli || (META.clients || [])[0] || "__new__");
+  fillSelect("upClientSel", clientOpts, lbl, (x) => x, cli || (META.clients || [])[0] || "__new__");
+  if (document.getElementById("quEpisode")) document.getElementById("quEpisode").value = ep || "episode_01";
+  if (document.getElementById("upEpisode")) document.getElementById("upEpisode").value = ep || "episode_01";
+  if (document.getElementById("quBucket")) document.getElementById("quBucket").value = bucket || "raw";
+  if (document.getElementById("upBucket")) document.getElementById("upBucket").value = bucket || "raw";
+  onUploadClientChange("qu", true);
+  onUploadClientChange("up", true);
+}
+function onUploadClientChange(prefix, keepEp = false) {
+  const selId = prefix === "qu" ? "quClient" : "upClientSel";
+  const newId = prefix === "qu" ? "quNewClient" : "upNewClient";
+  const epId = prefix === "qu" ? "quEpisode" : "upEpisode";
+  const listId = prefix === "qu" ? "quEpList" : "upEpList";
+  const cVal = val(selId);
+  const isNew = cVal === "__new__";
+  const newEl = document.getElementById(newId);
+  if (newEl) newEl.classList.toggle("hide", !isNew);
+  const eps = isNew ? [] : ((META.client_projects || {})[cVal] || []);
+  const dl = document.getElementById(listId);
+  if (dl) dl.innerHTML = eps.map((e) => `<option value="${esc(e.name)}"></option>`).join("");
+  if (!keepEp) {
+    const epEl = document.getElementById(epId);
+    if (epEl) epEl.value = eps[0]?.name || "episode_01";
+  }
+  updateUploadHints();
+}
+function syncQuEpisodes() { onUploadClientChange("qu"); }
+function updateUploadHints() {
+  const resolveTxt = (selId, newId, epId, bId) => {
+    const rawC = val(selId) === "__new__" ? (_slugify(val(newId)) || "<new_client>") : (val(selId) || "<client>");
+    const ep = _slugify(val(epId)) || "episode_01";
+    const b = val(bId) || "raw";
+    return `Saves straight into clients/${rawC}/${_bucketSubPath(b, ep)}`;
+  };
+  const d1 = document.getElementById("dropHint");
+  if (d1) d1.textContent = resolveTxt("upClientSel", "upNewClient", "upEpisode", "upBucket");
+  const d2 = document.getElementById("quDropHint");
+  if (d2) d2.textContent = resolveTxt("quClient", "quNewClient", "quEpisode", "quBucket");
+}
+async function _ensureUploadTarget(prefix) {
+  const selId = prefix === "qu" ? "quClient" : "upClientSel";
+  const newId = prefix === "qu" ? "quNewClient" : "upNewClient";
+  const epId = prefix === "qu" ? "quEpisode" : "upEpisode";
+  const bId = prefix === "qu" ? "quBucket" : "upBucket";
+  let cli = val(selId);
+  if (cli === "__new__") {
+    const name = val(newId);
+    const slug = _slugify(name);
+    if (!slug) { throw new Error("Enter a new client name first."); }
+    await apiFetch("/api/client/init", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ client: slug, name: name || slug, preset: "general_clean", accent: "#2563eb" }),
+    });
+    cli = slug;
+  }
+  const ep = _slugify(val(epId)) || "episode_01";
+  const bucket = val(bId) || "raw";
+  await apiFetch("/api/project/init", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ client: cli, folder: ep }),
+  });
+  return { cli, ep, bucket };
 }
 
 /* All-in-One Client Hub (stay inside this client tab for Videos, Edit, Ads, Creative, Audio & Thumbs!) */
@@ -720,7 +788,7 @@ async function folderDropUpload(e, cli, ep, bucket = "raw") {
   let ok = 0;
   toast(`Uploading ${files.length} file(s) to ${ep}/${bucket}...`);
   for (const f of files) {
-    try { await uploadOne(f, cli, ep, bucket); ok++; }
+    try { await uploadOne(f, cli, ep, bucket, "up"); ok++; }
     catch (err) { toast(`${f.name}: ${err.message}`, 4500); }
   }
   if (ok) { toast(`Added ${ok} file(s) to ${ep}/${bucket}`); await loadMeta(); openClientEpisodes(cli, ep, bucket); }
@@ -819,15 +887,17 @@ const fi = document.getElementById("fileInput");
 dz.addEventListener("drop", (e) => uploadFiles(e.dataTransfer.files));
 fi.addEventListener("change", (e) => uploadFiles(e.target.files));
 
-function uploadOne(file, cli, ep, bucket = "raw") {
+function uploadOne(file, cli, ep, bucket = "raw", prefix = "up") {
+  const barId = prefix === "qu" ? "quBar" : "uploadBar";
+  const pctId = prefix === "qu" ? "quPct" : "uploadPct";
   return new Promise((resolve, reject) => {
     const xhr = new XMLHttpRequest();
     xhr.open("POST", `${API}/api/upload?client=${encodeURIComponent(cli)}&folder=${encodeURIComponent(ep)}&bucket=${encodeURIComponent(bucket)}&file=${encodeURIComponent(file.name)}`);
     xhr.upload.onprogress = (ev) => {
       if (ev.lengthComputable) {
         const pct = Math.round((ev.loaded / ev.total) * 100);
-        document.getElementById("uploadPct").textContent = `${pct}%`;
-        document.getElementById("uploadBar").style.width = `${pct}%`;
+        const pEl = document.getElementById(pctId); if (pEl) pEl.textContent = `${pct}%`;
+        const bEl = document.getElementById(barId); if (bEl) bEl.style.width = `${pct}%`;
       }
     };
     xhr.onload = () => {
@@ -845,18 +915,26 @@ function uploadOne(file, cli, ep, bucket = "raw") {
 
 async function uploadFiles(files) {
   if (!LIVE) { toast("Start backend first (Start_Video_Studio.bat)"); return; }
-  const cli = ACTIVE_CLIENT || "default_client";
-  const ep = ACTIVE_PROJECT || "episode_01";
+  if (!files?.length) return;
+  let target;
+  try { target = await _ensureUploadTarget("up"); }
+  catch (err) { toast(err.message, 4500); return; }
+  const { cli, ep, bucket } = target;
   const wrap = document.getElementById("uploadProgWrap");
   wrap.classList.remove("hide");
   let ok = 0;
   for (const f of files) {
     document.getElementById("uploadLabel").textContent = `Uploading ${f.name}...`;
-    try { await uploadOne(f, cli, ep); ok++; }
+    try { await uploadOne(f, cli, ep, bucket, "up"); ok++; }
     catch (err) { toast(`${f.name}: ${err.message}`, 4500); }
   }
   setTimeout(() => wrap.classList.add("hide"), 800);
-  if (ok) { toast(`Uploaded ${ok} file(s) to ${cli}/${ep}`); loadMeta(); }
+  if (ok) {
+    ACTIVE_CLIENT = cli; ACTIVE_PROJECT = ep;
+    toast(`Uploaded ${ok} file(s) to ${cli}/${ep}/${bucket}`);
+    await loadMeta();
+    openClientEpisodes(cli, ep, bucket);
+  }
 }
 
 async function submitNewClient() {
@@ -1290,33 +1368,25 @@ function renderPalette() {
 }
 document.getElementById("quFileInput").addEventListener("change", async (e) => {
   if (!LIVE) { toast("Backend offline"); return; }
-  const cli = val("quClient") || ACTIVE_CLIENT;
-  const ep = val("quEpisode") || "episode_01";
-  const bucket = val("quBucket") || "raw";
+  let target;
+  try { target = await _ensureUploadTarget("qu"); }
+  catch (err) { toast(err.message, 4500); e.target.value = ""; return; }
+  const { cli, ep, bucket } = target;
   const wrap = document.getElementById("quProgWrap"); wrap.classList.remove("hide");
   let ok = 0;
   for (const f of e.target.files) {
     document.getElementById("quLabel").textContent = `Uploading ${f.name}...`;
-    try {
-      await new Promise((resolve, reject) => {
-        const xhr = new XMLHttpRequest();
-        xhr.open("POST", `${API}/api/upload?client=${encodeURIComponent(cli)}&folder=${encodeURIComponent(ep)}&bucket=${encodeURIComponent(bucket)}&file=${encodeURIComponent(f.name)}`);
-        xhr.upload.onprogress = (ev) => {
-          if (ev.lengthComputable) {
-            const pct = Math.round((ev.loaded / ev.total) * 100);
-            document.getElementById("quPct").textContent = `${pct}%`;
-            document.getElementById("quBar").style.width = `${pct}%`;
-          }
-        };
-        xhr.onload = () => xhr.status < 300 ? resolve() : reject(new Error(`HTTP ${xhr.status}`));
-        xhr.onerror = () => reject(new Error("Network error"));
-        xhr.send(f);
-      });
-      ok++;
-    } catch (err) { toast(`${f.name}: ${err.message}`, 4500); }
+    try { await uploadOne(f, cli, ep, bucket, "qu"); ok++; }
+    catch (err) { toast(`${f.name}: ${err.message}`, 4500); }
   }
   wrap.classList.add("hide"); e.target.value = "";
-  if (ok) { closeModal("modalQuickUpload"); ACTIVE_CLIENT = cli; ACTIVE_PROJECT = ep; toast(`Uploaded ${ok} file(s) to ${ep}/${bucket}`); await loadMeta(); openClientEpisodes(cli, ep, bucket); }
+  if (ok) {
+    closeModal("modalQuickUpload");
+    ACTIVE_CLIENT = cli; ACTIVE_PROJECT = ep;
+    toast(`Uploaded ${ok} file(s) to ${cli}/${ep}/${bucket}`);
+    await loadMeta();
+    openClientEpisodes(cli, ep, bucket);
+  }
 });
 
 document.addEventListener("keydown", (e) => {

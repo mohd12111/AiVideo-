@@ -137,9 +137,31 @@
       <!-- 3. UPLOAD & INSPECT -->
       <section class="view hide" id="view-media">
         <div class="page-head">
-          <div><h2>Upload &amp; Inspect</h2><p>Drag-and-drop streaming uploads (up to 2 GB/file) into the active client episode</p></div>
+          <div><h2>Upload &amp; Inspect</h2><p>Choose an existing client &amp; episode folder — or create new ones right before uploading</p></div>
         </div>
         <div class="card">
+          <div class="card-title">Where should these files be saved?</div>
+          <div class="grid3" style="margin-bottom:10px">
+            <div>
+              <label class="fl">Client</label>
+              <select id="upClientSel" onchange="onUploadClientChange('up')"></select>
+              <input id="upNewClient" class="hide" style="margin-top:6px" placeholder="New client name (e.g. Acme Cafe)" oninput="updateUploadHints()" />
+            </div>
+            <div>
+              <label class="fl">Episode / Folder</label>
+              <input id="upEpisode" list="upEpList" placeholder="Pick or type new folder" oninput="updateUploadHints()" />
+              <datalist id="upEpList"></datalist>
+            </div>
+            <div>
+              <label class="fl">Subfolder</label>
+              <select id="upBucket" onchange="updateUploadHints()">
+                <option value="raw">Raw Files</option>
+                <option value="cuts">Cuts</option>
+                <option value="preview">Preview (Watermark)</option>
+                <option value="final">Final Export</option>
+              </select>
+            </div>
+          </div>
           <div class="drop" id="dropZone" onclick="document.getElementById('fileInput').click()">
             <strong>Drop videos, photos, audio or brief files here</strong> — or click to browse<br/>
             <span style="font-size:12px" id="dropHint">Saves straight into clients/&lt;client&gt;/01_raw_uploads/&lt;episode&gt;/</span>
@@ -321,15 +343,31 @@
 <!-- Modal: Quick Upload Video to Client -->
 <div id="modalQuickUpload" class="modal-bg hide" onclick="if(event.target===this) closeModal('modalQuickUpload')">
   <div class="modal">
-    <div class="modal-head"><h3>Upload Files to Episode</h3><button class="btn ghost sm" onclick="closeModal('modalQuickUpload')">Close</button></div>
-    <div class="grid3" style="margin-bottom:12px">
-      <div><label class="fl">Client</label><select id="quClient" onchange="syncQuEpisodes()"></select></div>
-      <div><label class="fl">Episode</label><input id="quEpisode" list="quEpList" placeholder="episode_01" /><datalist id="quEpList"></datalist></div>
-      <div><label class="fl">Folder</label><select id="quBucket"><option value="raw">Raw Files</option><option value="cuts">Cuts</option><option value="preview">Preview (Watermark)</option><option value="final">Final Export</option></select></div>
+    <div class="modal-head"><h3>Upload Files (Pick or Create Client &amp; Folder)</h3><button class="btn ghost sm" onclick="closeModal('modalQuickUpload')">Close</button></div>
+    <div class="grid3" style="margin-bottom:10px">
+      <div>
+        <label class="fl">Client</label>
+        <select id="quClient" onchange="onUploadClientChange('qu')"></select>
+        <input id="quNewClient" class="hide" style="margin-top:6px" placeholder="New client name (e.g. Acme Cafe)" oninput="updateUploadHints()" />
+      </div>
+      <div>
+        <label class="fl">Episode / Folder</label>
+        <input id="quEpisode" list="quEpList" placeholder="Pick or type new folder" oninput="updateUploadHints()" />
+        <datalist id="quEpList"></datalist>
+      </div>
+      <div>
+        <label class="fl">Subfolder</label>
+        <select id="quBucket" onchange="updateUploadHints()">
+          <option value="raw">Raw Files</option>
+          <option value="cuts">Cuts</option>
+          <option value="preview">Preview (Watermark)</option>
+          <option value="final">Final Export</option>
+        </select>
+      </div>
     </div>
     <div class="drop" onclick="document.getElementById('quFileInput').click()">
       <strong>Click to select videos, photos or audio</strong><br/>
-      <span style="font-size:12px">Streams safely up to 2 GB/file straight into the client folder</span>
+      <span style="font-size:12px" id="quDropHint">Streams safely up to 2 GB/file straight into the chosen folder</span>
       <input id="quFileInput" type="file" multiple class="hide" accept=".mp4,.mov,.mkv,.avi,.webm,.m4v,.jpg,.jpeg,.png,.webp,.wav,.mp3,.m4a,.json,.txt" />
     </div>
     <div id="quProgWrap" class="hide" style="margin-top:12px">
