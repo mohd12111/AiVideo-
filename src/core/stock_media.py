@@ -20,6 +20,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
 import re
 import time
 import urllib.error
@@ -155,13 +156,20 @@ def load_config() -> dict[str, Any]:
     return cfg
 
 
-def _is_active(pid: str, ent: dict[str, Any]) -> bool:
+def _get_provider_key(pid: str, cfg: dict[str, Any]) -> str:
+    env_map = {"coverr": "COVERR_API_KEY", "unsplash": "UNSPLASH_ACCESS_KEY"}
+    env_name = env_map.get(pid, "")
+    if env_name and os.environ.get(env_name, "").strip():
+        return os.environ[env_name].strip()
+    return str(cfg["entries"].get(pid, {}).get("api_key") or "").strip()
+
+
+def _is_active(pid: str, ent: dict[str, Any], cfg: dict[str, Any] | None = None) -> bool:
     meta = PROVIDERS[pid]
-    if not ent.get("enabled"):
-        return False
-    if meta["requires_key"]:
-        return bool(str(ent.get("api_key") or "").strip())
-    return True
+    if not meta["requires_key"]:
+        return bool(ent.get("enabled", True))
+    key = _get_provider_key(pid, cfg) if cfg else str(ent.get("api_key") or "").strip()
+    return bool(key) and (bool(ent.get("enabled", True)) or bool(os.environ.get({"coverr": "COVERR_API_KEY", "unsplash": "UNSPLASH_ACCESS_KEY"}.get(pid, ""), "").strip()))
 
 
 def get_public_config() -> dict[str, Any]:
@@ -425,18 +433,21 @@ def fetch_script_broll(
     dest_dir.mkdir(parents=True, exist_ok=True)
 
     # Reuse cached media file if already downloaded for this topic!
-    for ext in (".mp4", ".jpg", ".png"):
+    exts = (".mp4", ".webm", ".jpg", ".png") if prefer_video else (".jpg", ".png", ".mp4", ".webm")
+    for ext in exts:
         for hit in sorted(dest_dir.glob(f"stock_{slug}_*{ext}")):
             if hit.is_file() and hit.stat().st_size > 2000:
                 return hit, f"cached stock ({hit.stem.split('_')[-1]})"
 
     cfg = load_config()
-    # Priority: Coverr video -> NASA video (if topic matches & prefer_video) -> Unsplash -> zero-key Wikimedia/Openverse
+    # Priority: Coverr video -> NASA video (if topic matches & prefer_video) -> Wikimedia video/photo -> Unsplash -> Openverse
     if prefer_video and _query_matches_nasa(clean_q):
-        order = ["coverr", "nasa", "unsplash", "wikimedia", "openverse"]
+        order = ["coverr", "nasa", "wikimedia", "unsplash", "openverse"]
+    elif prefer_video:
+        order = ["coverr", "wikimedia", "unsplash", "openverse", "nasa"]
     else:
-        order = ["coverr", "unsplash", "wikimedia", "openverse", "nasa"]
-    active = [p for p in order if _is_active(p, cfg["entries"].get(p, {}))]
+        order = ["unsplash", "wikimedia", "openverse", "coverr", "nasa"]
+    active = [p for p in order if _is_active(p, cfg["entries"].get(p, {}), cfg)]
     if not active:
         return None, ""
 
@@ -445,7 +456,7 @@ def fetch_script_broll(
             continue
         if pid == "nasa" and not _query_matches_nasa(clean_q):
             continue
-        key = str(cfg["entries"].get(pid, {}).get("api_key") or "").strip()
+        key = _get_provider_key(pid, cfg)
         try:
             # 1. Coverr (official free HD/4K video API — urls=true is required to receive 1080p mp4 links!)
             if pid == "coverr" and prefer_video:
@@ -484,8 +495,42 @@ def fetch_script_broll(
                             })
                             return out, f"Unsplash photo: '{clean_q}'"
 
-            # 5. Wikimedia Commons (built-in, ZERO key, commercial CC / Public Domain)
+            # 5. Wikimedia Commons (built-in, ZERO key — tries VIDEO first when prefer_video=True, then high-res PHOTO!)
             elif pid == "wikimedia":
+                if prefer_video:
+                    for attempt in range(2):
+                        wmv_q = urllib.parse.urlencode({
+                            "action": "query", "format": "json", "generator": "search",
+                            "gsrsearch": f"{clean_q} filetype:video", "gsrnamespace": "6", "gsrlimit": "6",
+                            "prop": "imageinfo", "iiprop": "url|size|mime|extmetadata",
+                        })
+                        data_v = _http_get_json(f"https://commons.wikimedia.org/w/api.php?{wmv_q}", cache_pid=pid, use_cache=(attempt == 0))
+                        if "error" in data_v:
+                            time.sleep(0.8)
+                            continue
+                        pages_v = list(((data_v.get("query") or {}).get("pages") or {}).values())
+                        for pg in pages_v:
+                            ii = (pg.get("imageinfo") or [{}])[0]
+                            mime = str(ii.get("mime") or "")
+                            sz = int(ii.get("size") or 0)
+                            if mime not in ("video/webm", "video/mp4") or sz > 45_000_000 or sz < 50_000:
+                                continue
+                            link = str(ii.get("url") or "")
+                            if not link:
+                                continue
+                            ext_meta = ii.get("extmetadata") or {}
+                            lic = re.sub(r"<[^>]+>", "", str((ext_meta.get("LicenseShortName") or {}).get("value") or "CC")).strip()
+                            author = re.sub(r"<[^>]+>", "", str((ext_meta.get("Artist") or {}).get("value") or "Wikimedia contributor")).strip()[:80]
+                            vext = ".mp4" if mime == "video/mp4" else ".webm"
+                            out = dest_dir / f"stock_{slug}_wikimedia{vext}"
+                            if _download_file(link, out, timeout=45):
+                                _record_license(dest_dir, out.name, {
+                                    "provider": "wikimedia_video", "query": clean_q,
+                                    "url": ii.get("descriptionurl") or link,
+                                    "author": author, "license": lic,
+                                })
+                                return out, f"Wikimedia video: '{clean_q}'"
+                        break
                 wm_q = urllib.parse.urlencode({
                     "action": "query", "format": "json", "generator": "search",
                     "gsrsearch": f"{clean_q} filetype:bitmap", "gsrnamespace": "6", "gsrlimit": "6",
@@ -603,3 +648,39 @@ def fetch_stock_music(query: str, dest_dir: Path) -> tuple[Path | None, str]:
     except Exception:
         pass
     return None, ""
+
+
+def main() -> None:
+    import argparse
+    ap = argparse.ArgumentParser(description="Search & fetch commercial-safe stock videos/photos/music.")
+    sub = ap.add_subparsers(dest="cmd", required=True)
+
+    sub.add_parser("status", help="Show active stock providers (env vars or local config)")
+
+    p_set = sub.add_parser("set-key", help="Save Coverr or Unsplash key to gitignored clients/.ovs_stock_config.json")
+    p_set.add_argument("--provider", choices=["coverr", "unsplash"], required=True)
+    p_set.add_argument("--key", required=True)
+
+    p_fetch = sub.add_parser("fetch", help="Search & download a commercial-safe video/photo clip")
+    p_fetch.add_argument("--query", required=True)
+    p_fetch.add_argument("--out-dir", required=True)
+    p_fetch.add_argument("--photo-only", action="store_true")
+    p_fetch.add_argument("--orientation", choices=["landscape", "portrait"], default="landscape")
+
+    args = ap.parse_args()
+    if args.cmd == "status":
+        cfg = get_public_config()
+        print(json.dumps(cfg, indent=2))
+    elif args.cmd == "set-key":
+        cfg = save_config({"entries": {args.provider: {"enabled": True, "api_key": args.key}}})
+        print(f"SAVED {args.provider} | active={cfg['active_providers']}")
+    elif args.cmd == "fetch":
+        out, reason = fetch_script_broll(args.query, Path(args.out_dir), prefer_video=not args.photo_only, orientation=args.orientation)
+        if out:
+            print(f"STOCK_OK: {out} | {reason} | {round(out.stat().st_size / (1024 * 1024), 2)} MB")
+        else:
+            print(f"STOCK_MISS: no matching clip found for '{args.query}'")
+
+
+if __name__ == "__main__":
+    main()

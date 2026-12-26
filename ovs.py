@@ -14,6 +14,7 @@ Core & QA:
   python ovs.py download        # Auto-fetch CC0 models & 2K studio HDRIs
   python ovs.py style-learn <client_slug>   # Extract color, pacing, captions, camera, LUFS & BPM
   python ovs.py presets         # Print all 15 captions, 12 placements, 7 cameras & 18 transitions
+  python ovs.py stock status|set-key|fetch  # Commercial-safe stock videos/photos (Coverr, Wikimedia, NASA, Openverse, Unsplash)
   python ovs.py toolchain       # Probe all 20 installed local CLI/Python tools & models
   python ovs.py audit-source input.mp4 [--target-res 4k --target-fps 60]
   python ovs.py trace-quality --raw raw.mp4 --merged merged.mp4 --final final.mp4
@@ -49,6 +50,7 @@ COMMANDS: dict[str, Path] = {
     "download":         SRC / "core" / "download_assets.py",
     "edit":             SRC / "core" / "auto_edit.py",
     "style-learn":      SRC / "core" / "style_learner.py",
+    "stock":            SRC / "core" / "stock_media.py",
     "qa":               SRC / "core" / "qa_report.py",
     "audit-source":     SRC / "core" / "source_audit.py",
     "trace-quality":    SRC / "core" / "quality_trace.py",
