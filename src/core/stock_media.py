@@ -94,7 +94,7 @@ PROVIDERS: dict[str, dict[str, Any]] = {
             "Create a new app inside the developer dashboard to generate your free API key.",
             "Copy the key, paste it here, and click Save & Connect. (Free tier asks for a 'Videos by Coverr' credit.)",
         ],
-        "free_limit": "50 req/hr (free tier)",
+        "free_limit": "50 req/hr · free tier",
     },
     "unsplash": {
         "name": "Unsplash (Free High-Res Photos)",
@@ -108,7 +108,7 @@ PROVIDERS: dict[str, dict[str, Any]] = {
             "Click 'Your Apps' -> 'New Application', accept terms, and enter a short name.",
             "Copy the 'Access Key', paste it here, and click Save & Connect.",
         ],
-        "free_limit": "50 req/hr (demo tier)",
+        "free_limit": "50 req/hr · demo tier",
     },
     "pixabay": {
         "name": "Pixabay (Photos + Videos · Cached)",
@@ -118,11 +118,11 @@ PROVIDERS: dict[str, dict[str, Any]] = {
         "group": "Legacy / Existing Key",
         "key_url": "https://pixabay.com/api/docs/",
         "key_steps": [
-            "Open pixabay.com/api/docs and sign in to a free Pixabay account.",
-            "Scroll to the 'Parameters' section — your personal API key is shown next to 'key'.",
-            "Note: Pixabay caps usage at 100 req/min and may rate-limit shared IPs. Studio caches queries for 24h to avoid HTTP 429.",
+            "Note: Pixabay's website (pixabay.com/api/docs) currently returns HTTP 429 via Cloudflare on some networks/regions.",
+            "If you already copied a Pixabay key, paste it here — Studio calls api directly with a 24h cache.",
+            "Otherwise, skip Pixabay! You already have Coverr (1080p/4K videos), Unsplash, Openverse, Wikimedia & NASA.",
         ],
-        "free_limit": "100 req/min (24h cached)",
+        "free_limit": "100 req/min · 24h cached",
     },
     "pexels": {
         "name": "Pexels (Paused for New Keys)",
@@ -495,13 +495,16 @@ def fetch_script_broll(
             continue
         key = str(cfg["entries"].get(pid, {}).get("api_key") or "").strip()
         try:
-            # 1. Coverr (official free HD/4K video API)
+            # 1. Coverr (official free HD/4K video API — urls=true is required to receive 1080p mp4 links!)
             if pid == "coverr" and prefer_video:
-                u = f"https://api.coverr.co/videos?{urllib.parse.urlencode({'query': clean_q, 'page_size': 3})}"
+                u = f"https://api.coverr.co/videos?{urllib.parse.urlencode({'query': clean_q, 'page_size': 5, 'urls': 'true'})}"
                 data = _http_get_json(u, headers={"Authorization": key}, cache_pid=pid)
-                for v in (data.get("hits") or data.get("videos") or []):
+                hits = data.get("hits") or data.get("videos") or []
+                want_vert = orientation == "portrait"
+                hits = sorted(hits, key=lambda item: (0 if bool(item.get("is_vertical")) == want_vert else 1))
+                for v in hits:
                     urls = v.get("urls") or {}
-                    link = urls.get("mp4_download") or urls.get("mp4") or urls.get("mp4_preview") or v.get("video_url")
+                    link = urls.get("mp4") or urls.get("mp4_download") or urls.get("mp4_preview") or v.get("video_url")
                     if link:
                         out = dest_dir / f"stock_{slug}_coverr.mp4"
                         if _download_file(link, out):
