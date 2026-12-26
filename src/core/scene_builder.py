@@ -1198,7 +1198,7 @@ def build_multi_scene_edit(
             broll_slot_map[slot] = (bp, "attached directly to prompt")
             used_broll_files.add(bp)
 
-    # Auto-fetch free commercial-safe B-roll (Coverr / Unsplash / Pixabay / Pexels + built-in No-Key Openverse, Wikimedia & NASA)
+    # Auto-fetch free commercial-safe B-roll (Coverr / Unsplash + built-in No-Key Openverse, Wikimedia & NASA)
     if use_broll and client_dir and len(ranges) >= 2:
         try:
             import stock_media

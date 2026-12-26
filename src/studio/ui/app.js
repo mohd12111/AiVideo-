@@ -1564,7 +1564,7 @@ function _applyStockConfigToUi(cfg) {
   }).join("") + `<div class="ai-add-tile" onclick="openAddStockModal()">
       <div style="font-size:22px;font-weight:700;color:var(--primary);line-height:1">+</div>
       <div style="font-size:13px;font-weight:800;color:var(--text);margin-top:4px">Add Stock API</div>
-      <div class="sys-sub" style="margin-top:2px">Coverr (4K Video), Unsplash &amp; Existing Keys</div>
+      <div class="sys-sub" style="margin-top:2px">Coverr (HD/4K Video) &amp; Unsplash (Free Photos)</div>
     </div>`;
 }
 
@@ -1606,7 +1606,6 @@ function renderAddStockForm(pid) {
   const btn = document.getElementById("addStockSubmitBtn");
   if (!box || !ent) return;
   if (btn) btn.textContent = ent.requires_key ? "Save & Connect" : "Test Built-In Source";
-  const pausedWarn = ent.paused ? `<div class="sys-status err" style="margin-bottom:10px">Pexels has currently paused new API key signups. Only paste an older existing key here — or pick <strong>Coverr</strong> (free HD/4K video) or built-in <strong>Openverse / Wikimedia / NASA</strong> (no key).</div>` : "";
   if (!ent.requires_key) {
     box.innerHTML = `
       <div class="sys-status ok" style="margin-bottom:10px">No API key required — <strong>${esc(ent.name)}</strong> is built in and enabled by default.</div>
@@ -1620,7 +1619,7 @@ function renderAddStockForm(pid) {
       </details>`;
     return;
   }
-  box.innerHTML = `${pausedWarn}
+  box.innerHTML = `
     <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:4px">
       <label class="fl" style="margin:0">Paste API Key (${esc(ent.free_limit)})</label>
       <a class="btn ghost sm" style="border:1px solid var(--border);text-decoration:none" href="${esc(ent.key_url)}" target="_blank" rel="noopener">Get Free Key ↗</a>
@@ -1655,9 +1654,7 @@ async function submitAddStock() {
   }
   const api_key = (document.getElementById("addStockApiKey")?.value || "").trim();
   if (!api_key) {
-    st.textContent = ent.paused
-      ? "Pexels paused new API keys. Paste an existing key, or switch to Coverr / Openverse / Wikimedia / NASA."
-      : "Please paste your API key first.";
+    st.textContent = "Please paste your API key first.";
     st.className = "sys-status err";
     return;
   }

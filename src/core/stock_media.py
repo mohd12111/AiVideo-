@@ -9,9 +9,7 @@ Built-in ZERO-KEY providers (enabled by default — NO signup, NO API key needed
 
 Optional API-KEY providers:
   - Coverr     (Official free stock HD/4K VIDEO REST API — 50 req/hr demo tier)
-  - Unsplash   (Free high-res photos — 50 req/hr demo tier)
-  - Pixabay    (Free photos + videos — existing key, 24h cache + 429 backoff)
-  - Pexels     (Paused for new API keys — existing keys still work)
+  - Unsplash   (Free high-res photos — 50 req/hr demo tier, NO verification needed)
 
 All keys stay strictly local inside gitignored `clients/.ovs_stock_config.json`.
 API responses are cached locally for 24h inside gitignored `clients/.ovs_stock_cache/`
@@ -106,37 +104,9 @@ PROVIDERS: dict[str, dict[str, Any]] = {
         "key_steps": [
             "Open unsplash.com/developers and sign in with a free Unsplash account.",
             "Click 'Your Apps' -> 'New Application', accept terms, and enter a short name.",
-            "Copy the 'Access Key', paste it here, and click Save & Connect.",
+            "Copy the 'Access Key' right away — skip 'Apply for production' (the 50 req/hr Demo tier works immediately with zero verification).",
         ],
-        "free_limit": "50 req/hr · demo tier",
-    },
-    "pixabay": {
-        "name": "Pixabay (Photos + Videos · Cached)",
-        "media_types": "photos_and_videos",
-        "requires_key": True,
-        "paused": False,
-        "group": "Legacy / Existing Key",
-        "key_url": "https://pixabay.com/api/docs/",
-        "key_steps": [
-            "Note: Pixabay's website (pixabay.com/api/docs) currently returns HTTP 429 via Cloudflare on some networks/regions.",
-            "If you already copied a Pixabay key, paste it here — Studio calls api directly with a 24h cache.",
-            "Otherwise, skip Pixabay! You already have Coverr (1080p/4K videos), Unsplash, Openverse, Wikimedia & NASA.",
-        ],
-        "free_limit": "100 req/min · 24h cached",
-    },
-    "pexels": {
-        "name": "Pexels (Paused for New Keys)",
-        "media_types": "photos_and_videos",
-        "requires_key": True,
-        "paused": True,
-        "group": "Legacy / Existing Key",
-        "key_url": "https://www.pexels.com/api/",
-        "key_steps": [
-            "Pexels has currently PAUSED issuing new API keys ('New API key issuance is currently paused').",
-            "If you already have an older Pexels API key, paste it here — existing keys still work (200 req/hr).",
-            "Otherwise, use built-in Openverse / Wikimedia / NASA (no key) or Coverr (free video API).",
-        ],
-        "free_limit": "New keys paused · 200 req/hr existing",
+        "free_limit": "50 req/hr · no verification needed",
     },
 }
 
@@ -328,8 +298,6 @@ def _format_http_err(pid: str, exc: urllib.error.HTTPError) -> str:
         )
     if exc.code == 401:
         return f"HTTP 401: Invalid API key for {pid.title()}. Check your key or use a built-in No-Key provider."
-    if exc.code == 403 and pid == "pixabay":
-        return "HTTP 403: Blocked by Pixabay/Cloudflare rate protection. Studio will fall back to No-Key providers."
     return f"HTTP {exc.code}: {msg or exc.reason}"
 
 
@@ -341,12 +309,6 @@ def test_provider(pid: str) -> dict[str, Any]:
     ent = cfg["entries"].get(pid, {})
     key = str(ent.get("api_key") or "").strip()
     if meta["requires_key"] and not key:
-        if pid == "pexels":
-            return {
-                "ok": False,
-                "provider": pid,
-                "error": "Pexels paused new API key signups. Use built-in Openverse / Wikimedia / NASA (no key) or Coverr instead.",
-            }
         return {"ok": False, "provider": pid, "error": "Missing API key — paste your key and click Save & Connect."}
     try:
         if pid == "openverse":
@@ -382,16 +344,6 @@ def test_provider(pid: str) -> dict[str, Any]:
                 headers={"Authorization": f"Client-ID {key}"}, cache_pid=pid, use_cache=False,
             )
             ok = isinstance(data.get("results"), list)
-        elif pid == "pixabay":
-            q = urllib.parse.urlencode({"key": key, "q": "nature", "per_page": 3})
-            data = _http_get_json(f"https://pixabay.com/api/?{q}", cache_pid=pid, use_cache=False)
-            ok = isinstance(data.get("hits"), list)
-        elif pid == "pexels":
-            data = _http_get_json(
-                "https://api.pexels.com/v1/search?query=nature&per_page=1",
-                headers={"Authorization": key}, cache_pid=pid, use_cache=False,
-            )
-            ok = isinstance(data.get("photos"), list)
         else:
             return {"ok": False, "provider": pid, "error": "Unknown stock provider."}
         _COOLDOWNS.pop(pid, None)
@@ -479,11 +431,11 @@ def fetch_script_broll(
                 return hit, f"cached stock ({hit.stem.split('_')[-1]})"
 
     cfg = load_config()
-    # Priority: API-key video providers -> NASA video (if topic matches & prefer_video) -> API-key photo -> zero-key photos
+    # Priority: Coverr video -> NASA video (if topic matches & prefer_video) -> Unsplash -> zero-key Wikimedia/Openverse
     if prefer_video and _query_matches_nasa(clean_q):
-        order = ["coverr", "pexels", "pixabay", "nasa", "unsplash", "wikimedia", "openverse"]
+        order = ["coverr", "nasa", "unsplash", "wikimedia", "openverse"]
     else:
-        order = ["coverr", "pexels", "pixabay", "unsplash", "wikimedia", "openverse", "nasa"]
+        order = ["coverr", "unsplash", "wikimedia", "openverse", "nasa"]
     active = [p for p in order if _is_active(p, cfg["entries"].get(p, {}))]
     if not active:
         return None, ""
@@ -515,69 +467,7 @@ def fetch_script_broll(
                             })
                             return out, f"Coverr video: '{clean_q}'"
 
-            # 2. Pexels (existing keys only — new signups paused)
-            elif pid == "pexels":
-                if prefer_video:
-                    u = f"https://api.pexels.com/videos/search?{urllib.parse.urlencode({'query': clean_q, 'per_page': 3, 'orientation': orientation})}"
-                    data = _http_get_json(u, headers={"Authorization": key}, cache_pid=pid)
-                    for v in (data.get("videos") or []):
-                        files = [f for f in (v.get("video_files") or []) if f.get("file_type") == "video/mp4" and int(f.get("width") or 0) >= 640]
-                        files.sort(key=lambda f: abs(int(f.get("width") or 0) - 1280))
-                        if files and files[0].get("link"):
-                            out = dest_dir / f"stock_{slug}_pexels.mp4"
-                            if _download_file(files[0]["link"], out):
-                                _record_license(dest_dir, out.name, {
-                                    "provider": "pexels", "query": clean_q,
-                                    "url": v.get("url", ""), "author": (v.get("user") or {}).get("name", ""),
-                                    "license": "Pexels Free License",
-                                })
-                                return out, f"Pexels video: '{clean_q}'"
-                u = f"https://api.pexels.com/v1/search?{urllib.parse.urlencode({'query': clean_q, 'per_page': 2, 'orientation': orientation})}"
-                data = _http_get_json(u, headers={"Authorization": key}, cache_pid=pid)
-                for p in (data.get("photos") or []):
-                    link = (p.get("src") or {}).get("large2x") or (p.get("src") or {}).get("large")
-                    if link:
-                        out = dest_dir / f"stock_{slug}_pexels.jpg"
-                        if _download_file(link, out):
-                            _record_license(dest_dir, out.name, {
-                                "provider": "pexels", "query": clean_q,
-                                "url": p.get("url", ""), "author": p.get("photographer", ""),
-                                "license": "Pexels Free License",
-                            })
-                            return out, f"Pexels photo: '{clean_q}'"
-
-            # 3. Pixabay (24h cached + 429 cooldown)
-            elif pid == "pixabay":
-                if prefer_video:
-                    u = f"https://pixabay.com/api/videos/?{urllib.parse.urlencode({'key': key, 'q': clean_q, 'per_page': 3, 'safesearch': 'true'})}"
-                    data = _http_get_json(u, cache_pid=pid)
-                    for v in (data.get("hits") or []):
-                        vs = v.get("videos") or {}
-                        link = (vs.get("medium") or vs.get("small") or {}).get("url")
-                        if link:
-                            out = dest_dir / f"stock_{slug}_pixabay.mp4"
-                            if _download_file(link, out):
-                                _record_license(dest_dir, out.name, {
-                                    "provider": "pixabay", "query": clean_q,
-                                    "url": v.get("pageURL", ""), "author": v.get("user", ""),
-                                    "license": "Pixabay Content License",
-                                })
-                                return out, f"Pixabay video: '{clean_q}'"
-                u = f"https://pixabay.com/api/?{urllib.parse.urlencode({'key': key, 'q': clean_q, 'image_type': 'photo', 'per_page': 3, 'safesearch': 'true'})}"
-                data = _http_get_json(u, cache_pid=pid)
-                for p in (data.get("hits") or []):
-                    link = p.get("largeImageURL") or p.get("webformatURL")
-                    if link:
-                        out = dest_dir / f"stock_{slug}_pixabay.jpg"
-                        if _download_file(link, out):
-                            _record_license(dest_dir, out.name, {
-                                "provider": "pixabay", "query": clean_q,
-                                "url": p.get("pageURL", ""), "author": p.get("user", ""),
-                                "license": "Pixabay Content License",
-                            })
-                            return out, f"Pixabay photo: '{clean_q}'"
-
-            # 4. Unsplash (high-res photos)
+            # 2. Unsplash (high-res photos — 50 req/hr Demo tier needs zero verification)
             elif pid == "unsplash":
                 u = f"https://api.unsplash.com/search/photos?{urllib.parse.urlencode({'query': clean_q, 'per_page': 2, 'orientation': orientation})}"
                 data = _http_get_json(u, headers={"Authorization": f"Client-ID {key}"}, cache_pid=pid)
