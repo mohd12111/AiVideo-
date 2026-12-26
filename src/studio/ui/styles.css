@@ -890,8 +890,8 @@ input:focus, select:focus, textarea:focus { outline: none; border-color: var(--p
 .ai-fields-2 {
   display: grid; grid-template-columns: 1fr 1fr; gap: 8px;
 }
-.ai-fields-2 input {
-  width: 100%; font-size: 12px; padding: 7px 9px;
+.ai-fields-2 input, .ai-fields-2 select {
+  width: 100%; font-size: 12px; padding: 7px 9px; min-width: 0;
 }
 .ai-card-foot {
   display: flex; align-items: center; gap: 6px; flex-wrap: wrap;

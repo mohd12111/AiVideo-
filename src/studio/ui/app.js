@@ -2118,14 +2118,18 @@ function _applyAiConfigToUi(ai) {
     const detailsHtml = extrasMeta.length
       ? `<details class="ai-steps"><summary>${ent.key_steps?.length ? 'How to get key' : 'Failover models'}${chain.length > 1 ? ` · ${chain.length} models` : ''}</summary>${extrasMeta.join("")}</details>`
       : "";
+    const curModel = ent.model || "";
+    const allModels = Array.from(new Set([curModel, ...chain].filter(Boolean)));
+    const modelOpts = allModels.map((m) => `<option value="${esc(m)}"${m === curModel ? " selected" : ""}>${esc(m)}</option>`).join("") + `<option value="__custom__">Custom model ID...</option>`;
     const fields = ent.always_on ? `<div class="sys-sub" style="margin-top:6px">OpenCV YuNet, RNNoise, Story/Director Brain — always active offline as final fallback.</div>` : `
       <div class="ai-fields-2">
         <div>
-          <label class="fl">Model</label>
+          <label class="fl">Model (${allModels.length} available)</label>
           <div style="display:flex;gap:5px">
-            <input id="aim_mod_${pid}" value="${esc(ent.model||'')}" list="${dlId}" />
+            <select id="aim_mod_${pid}" onchange="handleAiModelSelect('${pid}', this.value)">${modelOpts}</select>
             ${ent.refreshable ? `<button class="btn sec sm" style="flex-shrink:0" onclick="refreshLatestAiModels('${pid}')" title="Fetch latest free models">Latest</button>` : ''}
           </div>
+          <input id="aim_mod_custom_${pid}" class="hide" style="margin-top:5px" placeholder="Enter custom model ID" />
         </div>
         <div>
           <label class="fl">${ent.needs_key ? 'API Key' : 'Optional Key'}</label>
@@ -2133,7 +2137,6 @@ function _applyAiConfigToUi(ai) {
         </div>
         ${ent.needs_url ? `<div style="grid-column:1/-1"><label class="fl">Base URL</label><input id="aim_url_${pid}" value="${esc(ent.base_url||'')}" /></div>` : ""}
       </div>
-      <datalist id="${dlId}">${chain.map((m) => `<option value="${esc(m)}"></option>`).join("")}</datalist>
       <div class="ai-card-foot">
         <button class="btn sm" onclick="saveSingleAi('${pid}')">Save Key</button>
         <button class="btn sec sm" onclick="testSingleAi('${pid}')">Test</button>
@@ -2161,16 +2164,32 @@ function _setAiStatus(msg, ok = true) {
   box.className = "sys-status " + (ok ? "ok" : "err");
 }
 
+function handleAiModelSelect(pid, val) {
+  const customEl = document.getElementById(`aim_mod_custom_${pid}`);
+  if (!customEl) return;
+  if (val === "__custom__") {
+    customEl.classList.remove("hide");
+    customEl.focus();
+  } else {
+    customEl.classList.add("hide");
+  }
+}
+
 function _collectAiEntry(pid) {
   const cb = document.getElementById(`aim_en_${pid}`);
   const modEl = document.getElementById(`aim_mod_${pid}`);
+  const modCustomEl = document.getElementById(`aim_mod_custom_${pid}`);
   const urlEl = document.getElementById(`aim_url_${pid}`);
   const keyEl = document.getElementById(`aim_key_${pid}`);
   const typedKey = keyEl ? keyEl.value.trim() : "";
   // Auto-enable provider whenever user pastes a new API key!
   const enabled = pid === "local_builtin" ? true : (typedKey ? true : Boolean(cb?.checked));
   const e = { enabled };
-  if (modEl) e.model = modEl.value.trim();
+  if (modEl) {
+    const picked = modEl.value.trim();
+    const effModel = picked === "__custom__" ? (modCustomEl?.value || "").trim() : picked;
+    if (effModel) e.model = effModel;
+  }
   if (urlEl) e.base_url = urlEl.value.trim();
   if (typedKey) e.api_key = typedKey;
   return e;
