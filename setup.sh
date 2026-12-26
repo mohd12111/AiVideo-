@@ -93,6 +93,6 @@ fi
 
 echo "[7/7] Summary:"
 "$PY" "$REPO_ROOT/install/setup_preflight.py" || true
-if [[ "$CHECK_ONLY" -eq 0 && "$NO_LAUNCH" -eq 0 ]]; then
-  exec bash "$REPO_ROOT/start_studio.sh"
+if [[ "$CHECK_ONLY" -eq 0 ]]; then
+  echo "=== Setup complete! Open this folder in Antigravity or run: python ovs.py produce --help ==="
 fi

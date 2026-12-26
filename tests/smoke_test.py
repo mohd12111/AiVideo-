@@ -52,13 +52,15 @@ def test_catalogs() -> None:
     print(f"PASS catalogs (presets={len(presets)}, luts={len(luts)}, arcs={len(arcs)}, blueprints={len(bps)}, templates={len(tmpls)})")
 
 
-def test_studio_meta() -> None:
-    sys.path.insert(0, str(ROOT / "src" / "studio"))
-    import studio_app  # type: ignore
-    m = studio_app.list_meta()
-    assert len(m["presets"]) >= 6 and len(m["luts"]) >= 8 and len(m["blueprints"]) >= 5 and len(m["story_arcs"]) >= 4
-    assert studio_app.UI_HTML.exists()
-    print("PASS studio_v2_meta")
+def test_agent_first_core() -> None:
+    sys.path.insert(0, str(ROOT / "src" / "core"))
+    import creative_presets  # type: ignore
+    import versioning  # type: ignore
+    cp = creative_presets.get_public_presets()
+    assert len(cp["caption_styles"]) >= 15 and len(cp["caption_placements"]) >= 12
+    assert len(cp["camera_styles"]) >= 7 and len(cp["transition_styles"]) >= 18
+    assert versioning.clean_base_stem("clip_EDIT_v2_PREVIEW_WM.mp4") == "clip"
+    print("PASS agent_first_core (presets + versioning)")
 
 
 def test_cinema_and_ads_pipeline() -> None:
@@ -119,9 +121,9 @@ def test_cinema_and_ads_pipeline() -> None:
 def main() -> None:
     test_compile_all()
     test_catalogs()
-    test_studio_meta()
+    test_agent_first_core()
     test_cinema_and_ads_pipeline()
-    print("\nSMOKE_TEST_V2_ALL_PASSED")
+    print("\nSMOKE_TEST_V8_ALL_PASSED")
 
 
 if __name__ == "__main__":

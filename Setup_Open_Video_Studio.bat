@@ -111,13 +111,12 @@ if "%CHECK_ONLY%"=="1" (
 )
 echo.
 
-echo [6/7] Creating Desktop shortcut ^& running System Doctor...
+echo [6/7] Running System Doctor...
 if "%CHECK_ONLY%"=="1" (
-  echo   [CHECK] Would create Desktop icon "Open Video Studio" and run ovs.py doctor.
+  echo   [CHECK] Would run ovs.py doctor.
 ) else (
-  powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0install\create_desktop_icon.ps1" >> "%LOG_FILE%" 2>&1
   "%PY%" "%~dp0ovs.py" doctor --no-write-profile >> "%LOG_FILE%" 2>&1
-  echo   [OK] Desktop icon created and doctor check logged.
+  echo   [OK] Doctor check saved to clients\.ovs_setup.log.
 )
 echo.
 
@@ -129,10 +128,5 @@ if "%CHECK_ONLY%"=="1" (
   echo === Check complete. Run Setup_Open_Video_Studio.bat without --check to install. ===
   exit /b 0
 )
-if "%NO_LAUNCH%"=="1" (
-  echo === Setup complete! Launch anytime via "Open Video Studio" Desktop icon or Start_Video_Studio.bat ===
-  exit /b 0
-)
-echo === Launching Open Video Studio ===
-call "%~dp0Start_Video_Studio.bat"
+echo === Setup complete! Open this folder in Antigravity or run: python ovs.py produce --help ===
 exit /b 0
