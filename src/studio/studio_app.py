@@ -1735,7 +1735,8 @@ class StudioHandler(BaseHTTPRequestHandler):
             )
             scenes_dir = proj.scenes_dir / f"{base_stem}_v{version_num}_scenes"
             side_out = prev_out.with_suffix(".meta.json")
-            agentic_mode = bool(data.get("agentic_mode", True))
+            # Agentic Mode (7-Agent Crew + Vision QA + Self-Healing) is ALWAYS ON
+            agentic_mode = True
             lut_name = str(l_prefs.get("lut") or (plan.get("color_grading") or {}).get("lut") or "")
             lut_path = LUTS_DIR / lut_name if lut_name else None
             clarity_val = float(data.get("clarity") or l_prefs.get("clarity") or 0.14)

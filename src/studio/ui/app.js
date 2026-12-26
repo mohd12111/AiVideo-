@@ -2074,7 +2074,7 @@ async function submitStartEdit() {
     const d = await apiFetch("/api/start-edit", { method: "POST", headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
         path: SE_CTX.rel, client: SE_CTX.cli, folder: SE_CTX.ep, prompt,
-        agentic_mode: document.getElementById("seAgenticMode") ? document.getElementById("seAgenticMode").checked : true,
+        agentic_mode: true,
         apply_learned_style: document.getElementById("seApplyStyle").checked,
         attachments: SE_ATTACHMENTS,
         split_scenes: true,
