@@ -1010,8 +1010,32 @@ def build_multi_scene_edit(
     ov_dir.mkdir(parents=True, exist_ok=True)
     clean_out.parent.mkdir(parents=True, exist_ok=True)
 
+    # Real Installed-Tools Orchestrator (RNNoise, librosa, auto-editor, ImageMagick, Inkscape, rembg, etc.)
+    sys.path.insert(0, str(SRC / "core"))
+    import toolchain_runner
+    tools_used: list[str] = ["FFmpeg", "OpenCV", "Pillow"]
+    tools_skipped: list[str] = []
+
+    # Optional auto-editor dead-silence pass when user asks for tight / silence-free pacing
+    active_src = src
+    ae_out = ov_dir / "tight_auto_editor.mp4"
+    ae_ok, ae_note = toolchain_runner.maybe_run_auto_editor(src, ae_out, prompt)
+    if ae_ok and ae_out.exists():
+        active_src = ae_out
+        info = _probe_video(active_src)
+        dur = info["duration"]
+        tools_used.append("auto-editor")
+    else:
+        tools_skipped.append(f"auto-editor: {ae_note}")
+
     # STEP 1 (FIRST!): Load or transcribe the actual video script BEFORE picking ANY scene, B-roll, or element!
-    script_segs, cached_tr_json = _load_or_transcribe_script(src, analysis_dir, ov_dir, progress_cb=progress_cb) if has_audio else ([], None)
+    script_segs, cached_tr_json = _load_or_transcribe_script(active_src, analysis_dir, ov_dir, progress_cb=progress_cb) if has_audio else ([], None)
+    if script_segs:
+        tools_used.append("faster-whisper")
+    if YUNET_MODEL.exists():
+        tools_used.append("YuNet")
+    if method == "visual_cuts":
+        tools_used.append("PySceneDetect")
 
     # Discover ALL available real client images/B-roll (explicit prompt attachments go FIRST!)
     discovered_pool = _discover_client_broll(client_dir, ep_raw_dir, src, set(directives["keywords"]), limit=16) if use_broll else []
@@ -1091,7 +1115,7 @@ def build_multi_scene_edit(
                 parts.append(str(sg.get("text") or "").strip())
         return " ".join(parts).strip()
 
-    # Pick music (attached audio track takes #1 priority!)
+    # Pick music (attached audio track takes #1 priority!) + detect real BPM with librosa!
     if priority_music_path and priority_music_path.exists():
         music_path = priority_music_path
     else:
@@ -1100,6 +1124,11 @@ def build_multi_scene_edit(
         if eff_music_mode == "auto" and ai_music_hint in ("none", "curiosity", "warm"):
             eff_music_mode = ai_music_hint
         music_path = _pick_music_track(eff_music_mode, prompt + " " + ai_music_hint, client_dir) if use_music else None
+    music_bpm: float | None = None
+    if music_path:
+        music_bpm = toolchain_runner.detect_music_bpm(music_path)
+        if music_bpm:
+            tools_used.append(f"librosa ({music_bpm:.0f} BPM)")
 
     # Pre-build crisp visual PNG elements (Hook Title from AI / Episode Title / Script!)
     elements_added: list[str] = []
@@ -1282,7 +1311,21 @@ def build_multi_scene_edit(
             if b_end - b_start >= 0.9:
                 nice_lbl = re.sub(r"[_\-]+", " ", re.sub(r"\d{3,}", "", broll_asset.stem)).replace("real ", "").strip().title()[:26]
                 if broll_asset.suffix.lower() in IMAGE_EXTS:
-                    card_png = _render_framed_image_card(broll_asset, ov_dir / f"broll_{num:02d}.png", card_w, card_h, nice_lbl, accent_hex)
+                    img_for_card = broll_asset
+                    # Optional ImageMagick crisp photo polish before framing
+                    mk_img = ov_dir / f"mk_{num:02d}.png"
+                    if toolchain_runner.polish_image_with_magick(broll_asset, mk_img):
+                        img_for_card = mk_img
+                        if "ImageMagick" not in tools_used:
+                            tools_used.append("ImageMagick")
+                    # Optional rembg cutout ONLY when user prompt asks for cutout / transparent / remove background
+                    if any(k in (prompt or "").lower() for k in ("cutout", "remove bg", "remove background", "transparent")):
+                        rb_img = ov_dir / f"rb_{num:02d}.png"
+                        if toolchain_runner.cutout_image_with_rembg(img_for_card, rb_img):
+                            img_for_card = rb_img
+                            if "rembg" not in tools_used:
+                                tools_used.append("rembg")
+                    card_png = _render_framed_image_card(img_for_card, ov_dir / f"broll_{num:02d}.png", card_w, card_h, nice_lbl, accent_hex)
                     inputs += ["-loop", "1", "-t", f"{s_dur:.3f}", "-i", str(card_png)]
                     fc.append(
                         f"[{in_idx}:v]format=rgba,"
@@ -1469,17 +1512,21 @@ def build_multi_scene_edit(
         else:
             ass_path, cap_groups = _maybe_build_captions_ass(assembled_mp4, analysis_dir, ov_dir, even_w, even_h, accent_hex, "editorial_frameless")
 
-    # Step 5: Mix real background music + transition foley SFX with sidechain voice ducking!
+    # Step 5: Real RNNoise neural voice repair FIRST + music & transition foley SFX with sidechain ducking!
     audio_master: Path | None = None
     sfx_count = 0
-    if has_audio and (music_path or use_sfx):
+    if has_audio:
         if progress_cb:
-            progress_cb(78, "[4/5] Mixing music & transition SFX (voice-ducked)...")
-        voice_wav = ov_dir / "voice_raw.wav"
-        subprocess.run([
-            "ffmpeg", "-y", "-hide_banner", "-loglevel", "error",
-            "-i", str(assembled_mp4), "-vn", "-c:a", "pcm_s16le", "-ar", "48000", "-ac", "2", str(voice_wav),
-        ], capture_output=True, timeout=60, creationflags=_NO_WIN)
+            progress_cb(78, "[4/5] Repairing voice (RNNoise) & mixing music + SFX...")
+        voice_wav = ov_dir / "voice_repaired.wav"
+        rep_ok, rep_eng = toolchain_runner.repair_voice_with_rnnoise(assembled_mp4, voice_wav)
+        if rep_ok:
+            tools_used.append(rep_eng)
+        else:
+            subprocess.run([
+                "ffmpeg", "-y", "-hide_banner", "-loglevel", "error",
+                "-i", str(assembled_mp4), "-vn", "-c:a", "pcm_s16le", "-ar", "48000", "-ac", "2", str(voice_wav),
+            ], capture_output=True, timeout=60, creationflags=_NO_WIN)
         cues: list[dict[str, Any]] = []
         if use_sfx:
             hook_sfx = _pick_sfx("none", is_hook=True)
@@ -1507,8 +1554,11 @@ def build_multi_scene_edit(
                 )
                 if mixed_wav.exists() and mixed_wav.stat().st_size > 1000:
                     audio_master = mixed_wav
+                    tools_used.append("sfx_mixer")
             except Exception:
-                audio_master = None
+                audio_master = voice_wav if rep_ok else None
+        elif rep_ok:
+            audio_master = voice_wav
 
     # Final single clean pass: burn progress bar + animated .ass captions + mux mastered ducked audio!
     if progress_cb:
@@ -1552,8 +1602,20 @@ def build_multi_scene_edit(
     avg_sec = round(sum(s["duration_sec"] for s in scenes_meta) / max(1, len(scenes_meta)), 1)
     txs_used = sorted({t for t in tx_list[1:] if t and t != "none"})
 
+    if ass_path and cap_groups > 0:
+        tools_used.append("captions_builder")
+    if plan_engine.startswith("ai:"):
+        tools_used.insert(0, plan_engine.replace("ai:", "AI "))
+    if shutil.which("blender") and "3d" not in (prompt or "").lower():
+        tools_skipped.append("Blender 5.3 (only on '3D' prompts)")
+    if shutil.which("hyperframes") and "hyperframes" not in (prompt or "").lower():
+        tools_skipped.append("HyperFrames (only on 'motion graphics' prompts)")
+
     creative_applied = {
         "plan_engine": plan_engine,
+        "tools_used": tools_used,
+        "tools_skipped": tools_skipped,
+        "music_bpm": music_bpm,
         "script_segments": len(script_segs),
         "music_track": music_path.name if (music_path and audio_master) else "",
         "sfx_count": sfx_count if audio_master else 0,

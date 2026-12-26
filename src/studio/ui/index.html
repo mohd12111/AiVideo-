@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Open Video Studio v6.8 — Clients &amp; 4K Studio</title>
+  <title>Open Video Studio v6.9 — Clients &amp; 4K Studio</title>
   <link rel="stylesheet" href="styles.css" />
 </head>
 <body>
@@ -12,7 +12,7 @@
   <header class="topbar">
     <div class="brand">
       <div class="brand-mark"><svg class="ico" viewBox="0 0 24 24"><polygon points="6 4 20 12 6 20 6 4" fill="currentColor" stroke="none"/></svg></div>
-      Open Video Studio <span class="ver">v6.8</span>
+      Open Video Studio <span class="ver">v6.9</span>
     </div>
     <button class="btn sec sm" onclick="openModal('modalNewClient')">+ New Client</button>
     <button class="btn sm" onclick="openAddVideoModal()">+ Add Video</button>
@@ -387,7 +387,8 @@
                 <div style="font-size:15px;font-weight:800;color:var(--text)">AI Models &amp; Auto-Failover</div>
                 <div class="sys-sub" style="margin-top:2px">Connect multiple free providers — if one hits quota (429), Studio switches automatically.</div>
               </div>
-              <div style="display:flex;align-items:center;gap:8px;margin-left:auto">
+              <div style="display:flex;align-items:center;gap:8px;margin-left:auto;flex-wrap:wrap">
+                <span id="aiTodayUsageBadge" class="badge">Today: 0 calls</span>
                 <span id="aiLastUsedBadge" class="badge">Last used: —</span>
                 <span id="aiSavedBadge" class="badge ok">1 Active</span>
               </div>
@@ -404,7 +405,9 @@
               <div class="btn-row" style="margin-left:auto">
                 <button class="btn sm" onclick="saveAllAiModels()">Save All</button>
                 <button class="btn sec sm" onclick="refreshLatestAiModels()">Fetch Latest</button>
+                <button class="btn sec sm" onclick="refreshAiUsageQuota()">Refresh Quota</button>
                 <button class="btn sec sm" onclick="testAllAiModels()">Test Active</button>
+                <button class="btn ghost sm" style="border:1px solid var(--border)" onclick="resetAiUsageStats()" title="Reset local usage counters">Reset Stats</button>
               </div>
             </div>
 
@@ -426,6 +429,14 @@
               <button class="btn sec" onclick="runAction('doctor')">Run System Doctor</button>
               <button class="btn sec" onclick="runAction('hygiene')">Run Git Hygiene Scan</button>
             </div>
+          </div>
+          <div class="card" style="margin-top:14px">
+            <div class="card-title">
+              <span>Installed Video Tools &amp; Repos (Used by Start Edit)</span>
+              <span id="tcCountBadge" class="badge">Checking...</span>
+            </div>
+            <p class="sys-sub" style="margin-bottom:10px">Start Edit automatically selects every installed tool available for your video and logs exact <code>Tools Used</code> proof in the Scenes modal.</p>
+            <div id="toolchainGrid" class="tc-grid"><span class="sys-sub">Loading installed tools...</span></div>
           </div>
         </div>
       </section>

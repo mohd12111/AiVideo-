@@ -38,8 +38,10 @@ import ai_router  # noqa: E402
 import style_learner  # noqa: E402
 import brand_kit  # noqa: E402
 import scene_builder  # noqa: E402
+import ai_usage  # noqa: E402
+import toolchain_runner  # noqa: E402
 
-STUDIO_VERSION = "6.8.0"
+STUDIO_VERSION = "6.9.0"
 INSTALL_STAMP = CLIENTS_DIR / ".ovs_installed.ok"
 SCORES_FILE = CLIENTS_DIR / ".ovs_scores.json"
 HISTORY_FILE = CLIENTS_DIR / ".ovs_history.json"
@@ -910,6 +912,10 @@ class StudioHandler(BaseHTTPRequestHandler):
             self._send_json({"ok": True, "client": cli, "folder": ep, "cover_rel": cover_rel, "items": items})
         elif path == "/api/ai/config":
             self._send_json(ai_router.get_public_config())
+        elif path == "/api/ai/usage":
+            self._send_json(ai_usage.get_summary())
+        elif path == "/api/toolchain/status":
+            self._send_json(toolchain_runner.probe_toolchain())
         elif path == "/api/system/status":
             hf_exe = shutil.which("hyperframes") or shutil.which("hyperframes.cmd")
             def _ver(cmd: list[str]) -> str:
@@ -1527,6 +1533,17 @@ class StudioHandler(BaseHTTPRequestHandler):
             self._send_json(res, 200 if res.get("ok") else 400)
             return
 
+        if parsed.path == "/api/ai/usage/refresh":
+            pid = str(data.get("provider") or "").strip() or None
+            self._send_json(ai_router.fetch_provider_quota(pid))
+            return
+
+        if parsed.path == "/api/ai/usage/reset":
+            pid = str(data.get("provider") or "").strip() or None
+            summary = ai_usage.reset_stats(pid)
+            self._send_json({"ok": True, "usage_summary": summary, "config": ai_router.get_public_config()})
+            return
+
         if parsed.path == "/api/style/learn":
             rel_opt = str(data.get("path") or "").strip()
             custom_notes = data.get("custom_notes")
@@ -1737,7 +1754,8 @@ class StudioHandler(BaseHTTPRequestHandler):
                     JM.update(
                         jid_,
                         log=(
-                            f"PLAN_ENGINE: {scene_manifest.get('creative_applied', {}).get('plan_engine', 'local_script_matcher')}\n"
+                            f"PLAN_ENGINE: {ca.get('plan_engine', 'local_script_matcher')}\n"
+                            f"TOOLS_USED: {', '.join(ca.get('tools_used') or [])}\n"
                             f"CREATIVE_BUILT: {scene_manifest.get('scene_count', 1)} scenes | "
                             f"music={ca.get('music_track') or 'none'} sfx={ca.get('sfx_count', 0)} "
                             f"broll={len(ca.get('broll_used') or [])} elements={len(ca.get('elements_added') or [])} "

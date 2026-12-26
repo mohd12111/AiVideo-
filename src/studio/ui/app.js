@@ -1514,6 +1514,31 @@ function setSystemTab(tab) {
   });
   // Load AI providers instantly (~10ms) instead of waiting 5s for slow tool version checks!
   if (tab === "ai") loadAiConfigFast();
+  if (tab === "maint") loadToolchainStatus();
+}
+
+async function loadToolchainStatus() {
+  if (!LIVE) return;
+  const grid = document.getElementById("toolchainGrid");
+  const badge = document.getElementById("tcCountBadge");
+  if (!grid) return;
+  try {
+    const d = await apiFetch("/api/toolchain/status");
+    if (badge) {
+      badge.className = "badge ok";
+      badge.textContent = `${d.installed_count} / ${d.total_count} Installed`;
+    }
+    grid.innerHTML = (d.items || []).map((t) => `
+      <div class="tc-row${t.installed ? ' ok' : ''}">
+        <div>
+          <strong>${esc(t.name)}</strong> <span class="tc-kind">${esc(t.kind)}</span>
+          <div class="sys-sub">${esc(t.role)}</div>
+        </div>
+        <span class="badge ${t.installed ? 'ok' : 'miss'}">${t.installed ? 'Ready' : (t.tier === 'optional' ? 'Optional' : 'Missing')}</span>
+      </div>`).join("");
+  } catch (e) {
+    grid.innerHTML = `<div class="sys-status err">${esc(e.message)}</div>`;
+  }
 }
 
 function setAiFilter(flt, btn) {
@@ -1892,6 +1917,7 @@ async function openScenesModal(rel, name) {
     if (ca.captions_groups) pills.push(`Captions: ${ca.captions_groups} groups`);
     if (ca.progress_bar) pills.push(`Progress Bar: ON`);
     if (ca.lut) pills.push(`LUT: ${ca.lut}`);
+    if (ca.tools_used?.length) pills.push(`Tools Used: ${ca.tools_used.join(" · ")}`);
     if (pills.length) {
       cStrip.innerHTML = pills.map((p) => `<span class="creative-pill">${esc(p)}</span>`).join("");
       cStrip.classList.remove("hide");
@@ -2063,6 +2089,59 @@ document.getElementById("thCustomInput")?.addEventListener("change", async (e) =
   e.target.value = "";
 });
 
+function _fmtTok(n) {
+  const x = Number(n || 0);
+  return x >= 1000 ? `${(x / 1000).toFixed(1)}k` : `${x}`;
+}
+
+function _renderUsageHtml(ent) {
+  const u = ent.usage;
+  if (!u || (!ent.has_key && ent.kind !== "local")) return "";
+  const q = u.quota || {};
+  const calls = Number(u.today_requests || 0);
+  const toks = Number(u.today_tokens_total || 0);
+  const estMark = u.tokens_estimated ? "~" : "";
+  const latTxt = u.last_latency_ms ? ` · ${(u.last_latency_ms / 1000).toFixed(1)}s` : "";
+  const stBadge = u.last_status === "429 LIMIT"
+    ? `<span class="ai-u-tag err">429 Limit</span>`
+    : (u.last_status === "OK" ? `<span class="ai-u-tag ok">OK</span>` : "");
+
+  // Case 1: OpenRouter exact credit balance API
+  if (q.source === "exact_api" && q.credits_limit !== null && q.credits_limit !== undefined) {
+    const used = Number(q.credits_used || 0);
+    const lim = Math.max(0.0001, Number(q.credits_limit || 0));
+    const left = Math.max(0, Number(q.credits_remaining ?? (lim - used)));
+    const pct = Math.min(100, Math.round((used / lim) * 100));
+    const cls = pct >= 85 ? "err" : (pct >= 60 ? "warn" : "ok");
+    return `<div class="ai-usage-box">
+      <div class="ai-usage-top"><span>Used: <b>$${used.toFixed(4)}</b> / $${lim.toFixed(2)} · Left: <b>$${left.toFixed(4)}</b></span><span class="ai-u-tag ok">Exact</span></div>
+      <div class="ai-u-bar"><div class="ai-u-fill ${cls}" style="width:${pct}%"></div></div>
+    </div>`;
+  }
+  // Case 2: Exact rate-limit headers from provider (Groq / Cerebras / Mistral / SambaNova / etc.)
+  if (q.source === "exact_header" && q.limit_req && q.remaining_req !== null && q.remaining_req !== undefined) {
+    const lim = Number(q.limit_req);
+    const rem = Math.max(0, Number(q.remaining_req));
+    const used = Math.max(0, lim - rem);
+    const pct = Math.min(100, Math.round((used / Math.max(1, lim)) * 100));
+    const cls = pct >= 85 ? "err" : (pct >= 60 ? "warn" : "ok");
+    const rst = q.reset_req ? ` · resets ${esc(q.reset_req)}` : "";
+    return `<div class="ai-usage-box">
+      <div class="ai-usage-top"><span>Used: <b>${used}</b> / ${lim} req · Left: <b>${rem}</b>${rst}</span><span class="ai-u-tag ok">Exact</span></div>
+      <div class="ai-u-bar"><div class="ai-u-fill ${cls}" style="width:${pct}%"></div></div>
+    </div>`;
+  }
+  // Case 3: Local tracking (Gemini / NVIDIA don't return remaining daily quota headers)
+  const cooledKeys = Object.keys(ent.cooldowns || {});
+  const leftNote = cooledKeys.length ? `Cooldown (${cooledKeys.length} model)` : "Provider-managed";
+  return `<div class="ai-usage-box">
+    <div class="ai-usage-top">
+      <span>Today: <b>${calls}</b> call${calls === 1 ? "" : "s"} · <b>${estMark}${_fmtTok(toks)}</b> tok${latTxt} · Left: <b>${esc(leftNote)}</b></span>
+      <span>${stBadge} <span class="ai-u-tag">Local</span></span>
+    </div>
+  </div>`;
+}
+
 function _applyAiConfigToUi(ai) {
   AI_LAST_CONFIG = ai;
   const entries = ai.entries || {};
@@ -2077,6 +2156,11 @@ function _applyAiConfigToUi(ai) {
     luBadge.textContent = ai.last_used?.provider
       ? `Last: ${ai.last_used.provider} · ${ai.last_used.model}`
       : "Last: local_builtin";
+  }
+  const todayBadge = document.getElementById("aiTodayUsageBadge");
+  if (todayBadge && ai.usage_summary) {
+    const us = ai.usage_summary;
+    todayBadge.textContent = `Today: ${us.total_calls_today || 0} calls · ${_fmtTok(us.total_tokens_today || 0)} tok`;
   }
 
   const grid = document.getElementById("aiModelsGrid");
@@ -2144,6 +2228,7 @@ function _applyAiConfigToUi(ai) {
         ${ent.has_key ? `<button class="btn danger sm" onclick="clearSingleAiKey('${pid}')">Clear</button>` : ""}
         <span id="aist_${pid}" class="ai-inline-st"></span>
       </div>
+      ${_renderUsageHtml(ent)}
       ${detailsHtml}`;
     return `<div class="ai-card${ent.enabled ? ' active' : ''}${isRec ? ' rec' : ''}" id="airow_${pid}">
       <div class="ai-card-head">
@@ -2287,6 +2372,30 @@ async function testAllAiModels() {
     _setAiStatus(d.message || "All active models ready!", true);
     toast(d.message || "All active models ready!");
   } catch (e) { _setAiStatus(e.message, false); toast(e.message, 5000); }
+}
+
+async function refreshAiUsageQuota() {
+  if (!LIVE) return;
+  _setAiStatus("Refreshing live provider quota...", true);
+  try {
+    const d = await apiFetch("/api/ai/usage/refresh", { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" });
+    if (d.config) _applyAiConfigToUi(d.config);
+    const msg = d.refreshed?.length
+      ? `Live quota updated for: ${d.refreshed.join(", ")}`
+      : "Local usage counters up to date (Gemini/NVIDIA track usage locally).";
+    _setAiStatus(msg, true);
+    toast(msg);
+  } catch (e) { _setAiStatus(e.message, false); }
+}
+
+async function resetAiUsageStats() {
+  if (!LIVE) return;
+  try {
+    const d = await apiFetch("/api/ai/usage/reset", { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" });
+    if (d.config) _applyAiConfigToUi(d.config);
+    _setAiStatus("Local AI usage counters reset to 0.", true);
+    toast("Usage counters reset!");
+  } catch (e) { _setAiStatus(e.message, false); }
 }
 
 async function refreshLatestAiModels(pid = "") {

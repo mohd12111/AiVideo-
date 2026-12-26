@@ -30,6 +30,8 @@ from typing import Any
 ROOT = Path(__file__).resolve().parents[2]
 CONFIG_PATH = ROOT / "clients" / ".ovs_ai_config.json"
 
+import ai_usage  # noqa: E402
+
 _COOLDOWN: dict[tuple[str, str], float] = {}
 _LAST_USED: dict[str, Any] = {"provider": "", "model": "", "at": ""}
 
@@ -367,6 +369,7 @@ def get_public_config() -> dict[str, Any]:
             "model": ent.get("model") or meta["default_model"],
             "fallback_models": chain,
             "cooldowns": cooled,
+            "usage": ai_usage.get_provider_usage(pid) if pid != "local_builtin" else None,
             "has_key": bool(raw_key),
             "api_key_masked": _mask_key(raw_key),
             "name": meta["name"],
@@ -384,6 +387,7 @@ def get_public_config() -> dict[str, Any]:
         "active_providers": active,
         "active_count": len(active),
         "last_used": dict(_LAST_USED),
+        "usage_summary": ai_usage.get_summary(),
         "entries": pub_entries,
         "providers": PROVIDERS,
         "storage": "clients/.ovs_ai_config.json (local only, gitignored)",
@@ -444,22 +448,59 @@ def list_ollama_models(base_url: str = "http://127.0.0.1:11434") -> dict[str, An
         return {"ok": False, "models": [], "error": f"Ollama not reachable at {base_url} ({exc})"}
 
 
-def _http_json(url: str, payload: dict[str, Any] | None = None, headers: dict[str, str] | None = None, timeout: int = 12) -> dict[str, Any]:
-    hdrs = {"Content-Type": "application/json", "User-Agent": "open-video-studio/6.8"}
+def _http_json_ex(url: str, payload: dict[str, Any] | None = None, headers: dict[str, str] | None = None, timeout: int = 12) -> tuple[dict[str, Any], dict[str, str], int]:
+    hdrs = {"Content-Type": "application/json", "User-Agent": "open-video-studio/6.9"}
     if headers:
         hdrs.update(headers)
     body = json.dumps(payload).encode("utf-8") if payload is not None else None
     req = urllib.request.Request(url, data=body, headers=hdrs, method="POST" if body is not None else "GET")
     with urllib.request.urlopen(req, timeout=timeout) as resp:
         raw = resp.read().decode("utf-8", errors="ignore").strip()
-        ct = str(resp.headers.get("Content-Type") or "")
+        resp_hdrs = {k.lower(): v for k, v in resp.headers.items()}
+        ct = resp_hdrs.get("content-type", "")
         if not raw:
             raise ValueError(f"Empty response from endpoint (HTTP {resp.status}).")
         try:
-            return json.loads(raw)
+            return json.loads(raw), resp_hdrs, int(resp.status)
         except json.JSONDecodeError as exc:
             snippet = raw[:120].replace("\n", " ").replace("\r", " ")
             raise ValueError(f"Endpoint returned non-JSON ({ct or 'unknown'}): '{snippet}' — check Base URL or if provider retired.") from exc
+
+
+def _http_json(url: str, payload: dict[str, Any] | None = None, headers: dict[str, str] | None = None, timeout: int = 12) -> dict[str, Any]:
+    data, _, _ = _http_json_ex(url, payload, headers, timeout)
+    return data
+
+
+def fetch_provider_quota(provider_id: str | None = None) -> dict[str, Any]:
+    """Refresh live remaining quota / credit info where providers expose an API endpoint (e.g. OpenRouter)."""
+    cfg = load_config()
+    targets = [provider_id] if (provider_id and provider_id in PROVIDERS) else [
+        p for p, e in cfg["entries"].items() if e.get("api_key") and p != "local_builtin"
+    ]
+    refreshed: list[str] = []
+    errors: dict[str, str] = {}
+    for pid in targets:
+        key = str(cfg["entries"].get(pid, {}).get("api_key") or "").strip()
+        if not key:
+            continue
+        if pid == "openrouter_free":
+            try:
+                data, _, _ = _http_json_ex(
+                    "https://openrouter.ai/api/v1/key",
+                    headers={"Authorization": f"Bearer {key}"},
+                    timeout=8,
+                )
+                d = data.get("data") or {}
+                ai_usage.update_quota_snapshot(pid, {
+                    "credits_used": d.get("usage"),
+                    "credits_limit": d.get("limit"),
+                    "credits_remaining": d.get("limit_remaining"),
+                }, source="exact_api")
+                refreshed.append(pid)
+            except Exception as exc:
+                errors[pid] = str(exc)[:120]
+    return {"ok": True, "refreshed": refreshed, "errors": errors, "usage_summary": ai_usage.get_summary(), "config": get_public_config()}
 
 
 def _gemini_version_key(name: str) -> tuple[float, int, str]:
@@ -576,16 +617,22 @@ def call_provider(
     key = str(ent.get("api_key") or "")
     if meta["needs_key"] and not key:
         return {"ok": False, "provider": pid, "model": model, "error": "Missing API key — paste your key and click Save Key."}
+    t0 = time.time()
+    est_in = max(1, (len(system) + len(prompt)) // 4)
     try:
         if pid == "ollama":
-            data = _http_json(f"{base}/api/generate", {"model": model, "prompt": f"{system}\n\n{prompt}", "stream": False}, timeout=timeout)
-            return {"ok": True, "provider": pid, "model": model, "text": str(data.get("response") or "").strip()}
+            data, resp_hdrs, st_code = _http_json_ex(f"{base}/api/generate", {"model": model, "prompt": f"{system}\n\n{prompt}", "stream": False}, timeout=timeout)
+            txt = str(data.get("response") or "").strip()
+            tin = int(data.get("prompt_eval_count") or est_in)
+            tout = int(data.get("eval_count") or max(1, len(txt) // 4))
+            ai_usage.record_call(pid, model, ok=True, status_code=st_code, latency_ms=int((time.time()-t0)*1000), tokens_in=tin, tokens_out=tout, estimated=not bool(data.get("eval_count")), headers=resp_hdrs)
+            return {"ok": True, "provider": pid, "model": model, "text": txt}
         if pid == "gemini_free":
             url = f"{base}/models/{model}:generateContent?key={key}"
             gen_cfg: dict[str, Any] = {"maxOutputTokens": max_tokens, "temperature": 0.25}
             if json_mode:
                 gen_cfg["responseMimeType"] = "application/json"
-            data = _http_json(
+            data, resp_hdrs, st_code = _http_json_ex(
                 url,
                 {
                     "contents": [{"parts": [{"text": f"{system}\n\n{prompt}"}]}],
@@ -595,9 +642,12 @@ def call_provider(
             )
             cands = data.get("candidates") or []
             parts = ((cands[0].get("content") or {}).get("parts") or []) if cands else []
-            # Skip any thought parts if present on thinking models
-            txt = "".join(str(p.get("text") or "") for p in parts if not p.get("thought"))
-            return {"ok": True, "provider": pid, "model": model, "text": txt.strip()}
+            txt = "".join(str(p.get("text") or "") for p in parts if not p.get("thought")).strip()
+            um = data.get("usageMetadata") or {}
+            tin = int(um.get("promptTokenCount") or est_in)
+            tout = int(um.get("candidatesTokenCount") or max(1, len(txt) // 4))
+            ai_usage.record_call(pid, model, ok=True, status_code=st_code, latency_ms=int((time.time()-t0)*1000), tokens_in=tin, tokens_out=tout, estimated=not bool(um), headers=resp_hdrs)
+            return {"ok": True, "provider": pid, "model": model, "text": txt}
         hdrs = {"Authorization": f"Bearer {key}"} if key else {}
         body: dict[str, Any] = {
             "model": model,
@@ -605,17 +655,24 @@ def call_provider(
             "max_tokens": max_tokens,
             "temperature": 0.25,
         }
-        data = _http_json(f"{base}/chat/completions", body, headers=hdrs, timeout=timeout)
+        data, resp_hdrs, st_code = _http_json_ex(f"{base}/chat/completions", body, headers=hdrs, timeout=timeout)
         choices = data.get("choices") or []
-        txt = choices[0]["message"]["content"] if choices else ""
-        return {"ok": True, "provider": pid, "model": model, "text": str(txt).strip()}
+        txt = str(choices[0]["message"]["content"] if choices else "").strip()
+        um = data.get("usage") or {}
+        tin = int(um.get("prompt_tokens") or est_in)
+        tout = int(um.get("completion_tokens") or max(1, len(txt) // 4))
+        ai_usage.record_call(pid, model, ok=True, status_code=st_code, latency_ms=int((time.time()-t0)*1000), tokens_in=tin, tokens_out=tout, estimated=not bool(um), headers=resp_hdrs)
+        return {"ok": True, "provider": pid, "model": model, "text": txt}
     except urllib.error.HTTPError as exc:
         msg = exc.read().decode("utf-8", errors="ignore")[:200]
         err = f"HTTP {exc.code}: {msg}"
+        ehdrs = {k.lower(): v for k, v in exc.headers.items()} if exc.headers else {}
+        ai_usage.record_call(pid, model, ok=False, status_code=int(exc.code), latency_ms=int((time.time()-t0)*1000), headers=ehdrs, error=err)
         _mark_cooldown(pid, model, err)
         return {"ok": False, "provider": pid, "model": model, "error": err}
     except Exception as exc:
         err = str(exc)[:180]
+        ai_usage.record_call(pid, model, ok=False, status_code=0, latency_ms=int((time.time()-t0)*1000), error=err)
         _mark_cooldown(pid, model, err)
         return {"ok": False, "provider": pid, "model": model, "error": err}
 
