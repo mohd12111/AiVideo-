@@ -395,11 +395,13 @@ def refresh_latest_models(provider_id: str | None = None, *, auto_select: bool =
                 items = []
                 for m in (data.get("data") or []):
                     nm = str(m.get("id") or "").strip()
-                    pricing = m.get("pricing") or {}
-                    is_free = nm.endswith(":free") or (str(pricing.get("prompt", "1")) == "0" and str(pricing.get("completion", "1")) == "0")
-                    if is_free and nm and not any(x in nm.lower() for x in ("vision-only", "embed", "tts")):
-                        created = int(m.get("created") or 0)
-                        items.append((created, nm))
+                    low = nm.lower()
+                    if not nm or nm.startswith("~") or not nm.endswith(":free"):
+                        continue
+                    if any(x in low for x in ("vision-only", "embed", "tts", "lyria", "audio", "image", "flux", "whisper", "toolcall", "veo", "imagen", "sora")):
+                        continue
+                    created = int(m.get("created") or 0)
+                    items.append((created, nm))
                 items.sort(key=lambda x: (-x[0], x[1]))
                 found = [nm for _, nm in items[:8]]
             elif pid == "ollama":
