@@ -18,6 +18,7 @@ Integrated tools:
 """
 from __future__ import annotations
 
+import hashlib
 import os
 import shutil
 import subprocess
@@ -39,24 +40,54 @@ def _has_mod(mod: str) -> bool:
         return False
 
 
+def _find_exe(exe: str, extra_globs: tuple[str, ...] = ()) -> str:
+    """Locate CLI/GUI tools on PATH or in standard Windows install directories."""
+    hit = shutil.which(exe) or (shutil.which(exe + ".cmd") if os.name == "nt" else None)
+    if hit:
+        return hit
+    if os.name == "nt" and extra_globs:
+        roots = [
+            Path(os.environ.get("ProgramFiles", r"C:\Program Files")),
+            Path(os.environ.get("ProgramFiles(x86)", r"C:\Program Files (x86)")),
+            Path(os.environ.get("LOCALAPPDATA", "")) / "Programs",
+        ]
+        for root in roots:
+            if not root.exists():
+                continue
+            for pat in extra_globs:
+                matches = sorted(root.glob(pat), reverse=True)
+                for m in matches:
+                    if m.is_file():
+                        return str(m)
+    return ""
+
+
 def probe_toolchain() -> dict[str, Any]:
     """Return accurate live installed status of all CLI tools, Python repos & local models."""
     cli_specs = [
-        ("ffmpeg", "FFmpeg", "required", "Core 4K video/audio engine, LUTs, xfade & clarity"),
-        ("ffprobe", "FFprobe", "required", "Media resolution, FPS & codec probing"),
-        ("auto-editor", "auto-editor", "recommended", "Auto-cuts dead pauses & silent gaps"),
-        ("magick", "ImageMagick", "recommended", "Crisp image trim, sharpen & card prep"),
-        ("inkscape", "Inkscape", "optional", "Vector SVG logo to crisp 4K PNG"),
-        ("blender", "Blender", "optional", "Real 3D hero product/badge renders (on '3D' prompts)"),
-        ("hyperframes", "HyperFrames", "optional", "HTML/GSAP kinetic motion graphics"),
-        ("yt-dlp", "yt-dlp", "optional", "Reference clip / audio downloader"),
-        ("audacity", "Audacity", "optional", "GUI audio editor (headless repair uses RNNoise + FFmpeg)"),
-        ("ollama", "Ollama", "optional", "Offline local LLM runtime"),
+        ("ffmpeg", "FFmpeg", "required", "Core 4K video/audio engine, LUTs, xfade & clarity", ()),
+        ("ffprobe", "FFprobe", "required", "Media resolution, FPS & codec probing", ()),
+        ("auto-editor", "auto-editor", "recommended", "Auto-cuts dead pauses & silent gaps", ()),
+        ("magick", "ImageMagick", "recommended", "Crisp image trim, sharpen & card prep", ("ImageMagick*/magick.exe",)),
+        ("inkscape", "Inkscape", "optional", "Vector SVG logo to crisp 4K PNG", ("Inkscape/bin/inkscape.exe",)),
+        ("blender", "Blender", "optional", "Real 3D hero product/badge renders (on '3D' prompts)", ("Blender Foundation/Blender*/blender.exe",)),
+        ("hyperframes", "HyperFrames", "optional", "HTML/GSAP kinetic motion graphics", ()),
+        ("yt-dlp", "yt-dlp", "optional", "Reference clip / audio downloader", ()),
+        ("audacity", "Audacity", "optional", "GUI audio editor (headless repair uses RNNoise + FFmpeg)", (
+            "Audacity*/bin/Audacity*.exe",
+            "Audacity*/Audacity*.exe",
+            "Audacity*/audacity.exe",
+        )),
+        ("kdenlive", "Kdenlive", "optional", "External desktop timeline editor (OTIO/EDL export)", (
+            "Kdenlive/bin/kdenlive.exe",
+            "kdenlive*/bin/kdenlive.exe",
+        )),
+        ("ollama", "Ollama", "optional", "Offline local LLM runtime", ("Ollama/ollama.exe",)),
     ]
     items: list[dict[str, Any]] = []
-    for exe, label, tier, role in cli_specs:
-        found = shutil.which(exe) or (shutil.which(exe + ".cmd") if os.name == "nt" else None)
-        items.append({"id": exe, "name": label, "kind": "cli", "tier": tier, "role": role, "installed": bool(found), "path": found or ""})
+    for exe, label, tier, role, globs in cli_specs:
+        found = _find_exe(exe, globs)
+        items.append({"id": exe, "name": label, "kind": "cli", "tier": tier, "role": role, "installed": bool(found), "path": found})
 
     py_specs = [
         ("cv2", "OpenCV", "required", "Face tracking, framing, histogram scene cuts & exposure"),

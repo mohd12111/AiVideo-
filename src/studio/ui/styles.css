@@ -990,6 +990,40 @@ input:focus, select:focus, textarea:focus { outline: none; border-color: var(--p
 .cdd-badge.warn { background: #fef3c7; color: #b45309; }
 #modalAddAiModel .modal { overflow: visible; }
 #modalAddAiModel .cdd-menu, #modalAddStock .cdd-menu { z-index: 120; }
+
+/* 4-Stage Pipeline Workflow Guide (Clear Raw -> Cuts -> Preview -> Final flow) */
+.wf-strip {
+  display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px;
+  margin-bottom: 14px;
+}
+.wf-step {
+  position: relative; display: flex; flex-direction: column; gap: 3px;
+  padding: 10px 12px; border-radius: 10px;
+  border: 1px solid var(--border); background: var(--surface);
+  cursor: pointer; text-align: left;
+  transition: border-color 140ms ease, background 140ms ease, box-shadow 140ms ease;
+}
+.wf-step:hover { border-color: #93c5fd; background: var(--surface-2); }
+.wf-step.active {
+  border-color: var(--primary); background: #eff6ff;
+  box-shadow: 0 0 0 2px rgba(37, 99, 235, 0.14);
+}
+.wf-step-head { display: flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 800; color: var(--text); }
+.wf-num {
+  width: 19px; height: 19px; border-radius: 99px; flex-shrink: 0;
+  display: grid; place-items: center; font-size: 10.5px; font-weight: 800;
+  background: var(--surface-2); color: var(--muted); border: 1px solid var(--border);
+}
+.wf-step.active .wf-num { background: var(--primary); color: #fff; border-color: var(--primary); }
+.wf-step-desc { font-size: 11px; color: var(--muted); line-height: 1.35; }
+.wf-step-cnt { margin-left: auto; font-size: 10.5px; font-weight: 700; color: var(--subtle); }
+.wf-guide-banner {
+  display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
+  padding: 9px 12px; margin-bottom: 10px; border-radius: 10px;
+  border: 1px solid #bfdbfe; background: #eff6ff; color: #1e3a8a; font-size: 12.2px;
+}
+.wf-guide-banner strong { color: #1d4ed8; }
+@media (max-width: 860px) { .wf-strip { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 .hist-dot.scenes { background: #0ea5e9; }
 .se-layer-grid {
   display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px 12px;

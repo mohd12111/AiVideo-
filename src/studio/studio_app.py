@@ -1154,10 +1154,12 @@ class StudioHandler(BaseHTTPRequestHandler):
                 self._send_json({"error": "Invalid video file to score."}, 403)
                 return
             proj = resolve_project(folder, client=client, must_exist=False).ensure()
-            safe_stem = re.sub(r"[^a-zA-Z0-9_\-]", "_", target.stem)[:40] or "video"
-            out_dir = proj.analysis_dir / "cine_scores" / safe_stem
+            safe_stem = re.sub(r"[^a-zA-Z0-9_\-]", "_", target.stem)[:32] or "video"
+            rel_hash = hashlib.sha1(rel.encode("utf-8")).hexdigest()[:8]
+            score_dir_name = f"{safe_stem}_{rel_hash}"
+            out_dir = proj.analysis_dir / "cine_scores" / score_dir_name
             out_dir.mkdir(parents=True, exist_ok=True)
-            skey = f"{client}/score_{safe_stem}"
+            skey = f"{client}/score_{score_dir_name}"
             if JM.has_active(skey):
                 self._send_json({"error": "Already scoring this video."}, 409)
                 return

@@ -436,12 +436,12 @@ function renderClientVideosExplorer(card, eps) {
       </div>`;
 
     const defs = [
-      { key: "raw",     items: b.raw,     desc: "All raw videos, photos, audio & briefs" },
-      { key: "cuts",    items: b.cuts,    desc: "Rough cuts & merged 1→2→3 sequences" },
-      { key: "preview", items: b.preview, desc: "Approval drafts with watermark + timecode" },
-      { key: "final",   items: b.final,   desc: "Clean unwatermarked final exports" },
+      { key: "raw",     items: b.raw,     desc: "Upload unedited camera clips, photos, audio & briefs. Then Score, Merge, or Start Edit." },
+      { key: "cuts",    items: b.cuts,    desc: "Auto rough cuts, scene splits, noise cleanup, B-roll & merged 1→2→3 sequences." },
+      { key: "preview", items: b.preview, desc: "Draft review copy with watermark. Watch it, then click Final It or Changes." },
+      { key: "final",   items: b.final,   desc: "Clean unwatermarked 4K/native export + thumbnail, score, style & full log." },
     ];
-    bodyEl.innerHTML = `<div class="folder-section-title"><span>Folders inside ${esc(ep.name)}</span><span>Raw Files · Cuts · Preview (Watermark) · Final Export</span></div>
+    bodyEl.innerHTML = `${_wfStripHtml(b, "")}<div class="folder-section-title"><span>Folders inside ${esc(ep.name)}</span><span>Follow steps 1 → 4</span></div>
       <div class="folders-grid">${defs.map((d) => {
         const m = FOLDER_META[d.key];
         const firstVisual = d.items.find((x) => x.kind === "video" || x.kind === "image");
@@ -513,12 +513,13 @@ function renderClientVideosExplorer(card, eps) {
     ${items.length ? `<button class="btn sec sm" onclick="toggleSelectAllVisible()">${selList.length === items.length && items.length ? 'Clear' : 'Select All'}</button>` : ""}
   </div>`;
 
+  const wfHint = _wfGuideBannerHtml(CH_FOLDER);
   if (!items.length) {
-    bodyEl.innerHTML = `${dropStrip}${FILE_SEARCH ? toolbar : ""}<div class="empty"><h3>${esc(m.label)} folder is empty</h3><p>Drop files above or click <b>+ Upload to ${esc(m.badge)}</b> to add files to <b>${esc(m.sub(ep.name))}</b>.</p></div>`;
+    bodyEl.innerHTML = `${_wfStripHtml(b, CH_FOLDER)}${wfHint}${dropStrip}${FILE_SEARCH ? toolbar : ""}<div class="empty"><h3>${esc(m.label)} folder is empty</h3><p>Drop files above or click <b>+ Upload to ${esc(m.badge)}</b> to add files to <b>${esc(m.sub(ep.name))}</b>.</p></div>`;
     return;
   }
 
-  bodyEl.innerHTML = `${dropStrip}${toolbar}
+  bodyEl.innerHTML = `${_wfStripHtml(b, CH_FOLDER)}${wfHint}${dropStrip}${toolbar}
     <div class="folder-section-title"><span>${esc(m.label)} · ${items.length} file${items.length===1?'':'s'} · ${fmtSize(_sumBytes(items))}</span><span class="mono">${esc(m.sub(ep.name))}</span></div>
     <div class="media-grid">${items.map((f) => _mediaCardHtml(f, m.cls, m.badge, ACTIVE_CLIENT, ep.name, true)).join("")}</div>`;
 }
@@ -642,7 +643,7 @@ function _mediaCardHtml(item, badgeCls, badgeTxt, epClient, epName, withActions 
   }
   const actionsHtml = withActions ? `
     <div class="media-actions" style="flex-wrap:wrap;row-gap:4px">
-      ${item.kind === "video" ? `<button class="act-btn" onclick="scoreOrOpenVideo('${esc(item.rel)}','${esc(item.name)}','${esc(epClient)}','${esc(epName)}')" title="Score video quality (0-100)">${item.score ? `${item.score.score_100}` : 'Score'}</button>` : ""}
+      ${item.kind === "video" ? `<button class="act-btn" ${SCORING_RELS.has(item.rel) ? 'disabled' : ''} onclick="scoreOrOpenVideo('${esc(item.rel)}','${esc(item.name)}','${esc(epClient)}','${esc(epName)}')" title="Score video quality (0-100)">${SCORING_RELS.has(item.rel) ? 'Scoring…' : (item.score ? `${item.score.score_100}` : 'Score')}</button>` : ""}
       <button class="act-btn" onclick="openHistoryModal('${esc(item.rel)}','${esc(item.name)}')" title="View all changes made">${item.history_count ? `Log(${item.history_count})` : 'Log'}</button>
       <button class="act-btn" onclick="openRenameModal('${esc(item.rel)}','${esc(item.name)}')" title="Rename">Rename</button>
       <button class="act-btn" onclick="openMoveModal('${esc(item.rel)}','${esc(epClient)}','${esc(epName)}','${esc(CH_FOLDER||'raw')}')" title="Move">Move</button>
@@ -1138,7 +1139,7 @@ function renderDashboard() {
         <div style="font-weight:700;font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis" title="${esc(v.name)}">${esc(v.name)}</div>
         <div style="font-size:10.5px;color:var(--subtle)">${esc(v._client)} · ${esc(v.meta?.res_label || v._bucket)}</div>
       </div>
-      <button class="btn sec sm" onclick="runScoreVideo('${esc(v.rel)}','${esc(v._client)}','${esc(v._ep)}')">Score</button>
+      <button class="btn sec sm" ${SCORING_RELS.has(v.rel) ? 'disabled' : ''} onclick="runScoreVideo('${esc(v.rel)}','${esc(v._client)}','${esc(v._ep)}')">${SCORING_RELS.has(v.rel) ? 'Scoring…' : 'Score'}</button>
     </div>`).join("");
   }
 
@@ -1152,6 +1153,33 @@ function renderDashboard() {
   }
 }
 
+let SCORING_RELS = new Set();
+let PENDING_SCORE_JOBS = new Map(); // job_id -> rel
+
+function _wfStripHtml(b, activeKey) {
+  const steps = [
+    { key: "raw",     num: 1, title: "Raw Files",    desc: "Upload clips, photos, audio", cnt: (b.raw || []).length },
+    { key: "cuts",    num: 2, title: "Cuts",         desc: "Auto scenes, audio & B-roll", cnt: (b.cuts || []).length },
+    { key: "preview", num: 3, title: "Preview (WM)", desc: "Check draft · Final or Change", cnt: (b.preview || []).length },
+    { key: "final",   num: 4, title: "Final Export", desc: "Clean 4K + thumb & score", cnt: (b.final || []).length },
+  ];
+  return `<div class="wf-strip">${steps.map((s) => `
+    <button type="button" class="wf-step${activeKey === s.key ? ' active' : ''}" onclick="openSubFolder('${s.key}')">
+      <div class="wf-step-head"><span class="wf-num">${s.num}</span><span>${esc(s.title)}</span><span class="wf-step-cnt">${s.cnt}</span></div>
+      <div class="wf-step-desc">${esc(s.desc)}</div>
+    </button>`).join("")}</div>`;
+}
+
+function _wfGuideBannerHtml(folderKey) {
+  const guides = {
+    raw: "<strong>Step 1 — Raw Files:</strong> Upload unedited footage, photos, music, or brief JSON here. Click <b>Score</b> to grade camera quality (0–100), select 2+ clips to <b>Merge → Cuts</b>, or click <b>Start Edit</b> to automatically build scenes, repair voice, add B-roll/titles, and create a Preview.",
+    cuts: "<strong>Step 2 — Cuts:</strong> Stores rough cuts, merged sequences, and cleaned edits before final approval. Click <b>Start Edit</b> to refine further with a prompt, or check <b>Preview (WM)</b> to review the watermarked draft.",
+    preview: "<strong>Step 3 — Preview (Watermark):</strong> Draft copy with approval watermark. Play the video, check <b>Scenes</b> &amp; <b>Log</b>, then click <b>Final It</b> for a clean unwatermarked export — or <b>Changes</b> to tell the Prompt Director what to fix.",
+    final: "<strong>Step 4 — Final Export:</strong> Clean unwatermarked delivery ready to publish. Generate or change the <b>Thumbnail</b>, check the <b>Score</b> &amp; <b>Log</b>, click <b>Style</b> so future videos copy this look, or <b>Reopen</b> back to Cuts/Preview anytime.",
+  };
+  return guides[folderKey] ? `<div class="wf-guide-banner">${guides[folderKey]}</div>` : "";
+}
+
 async function scoreOrOpenVideo(rel, name, cli, ep) {
   const existing = (META.dashboard?.scores || []).find((s) => s.rel === rel);
   if (existing) { openScoreModal(rel); return; }
@@ -1159,12 +1187,21 @@ async function scoreOrOpenVideo(rel, name, cli, ep) {
 }
 async function runScoreVideo(rel, cli, ep) {
   if (!LIVE) { toast("Backend offline"); return; }
+  if (SCORING_RELS.has(rel)) { toast("Already scoring this video — check Jobs."); return; }
+  SCORING_RELS.add(rel);
+  renderClientHub();
+  if (document.getElementById("view-dashboard") && !document.getElementById("view-dashboard").classList.contains("hide")) renderDashboard();
   try {
     const d = await apiFetch("/api/video/score", { method: "POST", headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ path: rel, client: cli, folder: ep }) });
-    toast(`Scoring video in background (${d.job_id})`);
+    if (d.job_id) PENDING_SCORE_JOBS.set(d.job_id, rel);
+    toast("Scoring video (9 camera dimensions) — breakdown opens when ready!");
     refreshJobs();
-  } catch (e) { toast(e.message, 4500); }
+  } catch (e) {
+    SCORING_RELS.delete(rel);
+    renderClientHub();
+    toast(e.message, 4500);
+  }
 }
 function openScoreModal(rel) {
   const sc = (META.dashboard?.scores || []).find((s) => s.rel === rel);
@@ -1462,6 +1499,22 @@ async function refreshJobs() {
         ${logHtml}
       </div>`;
     }).join("");
+    for (const j of jobs) {
+      if (PENDING_SCORE_JOBS.has(j.id) && (j.status === "done" || j.status === "error")) {
+        const srel = PENDING_SCORE_JOBS.get(j.id);
+        PENDING_SCORE_JOBS.delete(j.id);
+        SCORING_RELS.delete(srel);
+        if (j.status === "done") {
+          LAST_DONE.add(j.id);
+          await loadMeta();
+          toast(`Scored: ${j.stage}`);
+          openScoreModal(srel);
+        } else {
+          toast(`Score failed: ${j.stage || "check Jobs log"}`, 5000);
+          renderClientHub();
+        }
+      }
+    }
     const doneAny = jobs.find((j) => (j.client === "system" || j.label.startsWith("Start Edit") || j.label.startsWith("Final Export") || j.label.startsWith("Generate Thumbnails") || j.label.startsWith("Merge ") || j.label.startsWith("Learn Style") || j.label.startsWith("Score Video")) && j.status === "done" && !LAST_DONE.has(j.id));
     if (doneAny) {
       LAST_DONE.add(doneAny.id);
