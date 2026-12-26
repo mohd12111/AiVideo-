@@ -382,32 +382,37 @@
         <!-- Tab 2: Multi-AI Models Ensemble -->
         <div id="st-ai" class="hide">
           <div class="card">
-            <div class="card-title">
-              <span>AI Models Ensemble (Built-in + Optional Free &amp; Local)</span>
-              <span id="aiSavedBadge" class="badge ok">1 Active (Built-in)</span>
+            <div class="card-title" style="align-items:center;gap:10px;flex-wrap:wrap">
+              <div>
+                <div style="font-size:15px;font-weight:800;color:var(--text)">AI Models &amp; Auto-Failover</div>
+                <div class="sys-sub" style="margin-top:2px">Connect multiple free providers — if one hits quota (429), Studio switches automatically.</div>
+              </div>
+              <div style="display:flex;align-items:center;gap:8px;margin-left:auto">
+                <span id="aiLastUsedBadge" class="badge">Last used: —</span>
+                <span id="aiSavedBadge" class="badge ok">1 Active</span>
+              </div>
             </div>
-            <p class="sys-sub" style="margin-bottom:10px">Add <strong>multiple latest free models</strong> — if one hits its free quota or limit, Studio <strong>automatically switches to the next newest model</strong> seamlessly.</p>
-            <div class="rec-ai-banner">
-              <strong>Recommended Free Combo:</strong>
-              <span>1. <b>Gemini Free</b> (best script planner)</span>
-              <span>2. <b>Groq Free</b> (fastest Llama / Qwen)</span>
-              <span>3. <b>NVIDIA NIM</b> (free Nemotron / DeepSeek)</span>
-              <span>4. <b>OpenRouter Free</b> (live :free models)</span>
-              <span id="aiLastUsedBadge" class="badge" style="margin-left:auto">Last used: —</span>
+
+            <div class="ai-toolbar">
+              <div class="chips" id="aiFilterChips">
+                <button type="button" class="chip sm-chip active" data-aif="all" onclick="setAiFilter('all', this)">All</button>
+                <button type="button" class="chip sm-chip" data-aif="recommended" onclick="setAiFilter('recommended', this)">Recommended</button>
+                <button type="button" class="chip sm-chip" data-aif="active" onclick="setAiFilter('active', this)">Active</button>
+                <button type="button" class="chip sm-chip" data-aif="free_api" onclick="setAiFilter('free_api', this)">Cloud Free</button>
+                <button type="button" class="chip sm-chip" data-aif="local" onclick="setAiFilter('local', this)">Local</button>
+              </div>
+              <div class="btn-row" style="margin-left:auto">
+                <button class="btn sm" onclick="saveAllAiModels()">Save All</button>
+                <button class="btn sec sm" onclick="refreshLatestAiModels()">Fetch Latest</button>
+                <button class="btn sec sm" onclick="testAllAiModels()">Test Active</button>
+              </div>
             </div>
-            <div class="btn-row" style="margin-bottom:10px">
-              <button class="btn" onclick="saveAllAiModels()">Save All AI Models</button>
-              <button class="btn sec" onclick="refreshLatestAiModels()">Fetch Latest Free Models</button>
-              <button class="btn sec" onclick="testAllAiModels()">Test All Active</button>
+
+            <div id="aiStatusBox" class="sys-status hide" style="margin-bottom:12px"></div>
+            <div id="aiModelsGrid" class="ai-grid-2">
+              <div class="sys-sub" style="padding:18px;text-align:center;grid-column:1/-1">Loading AI providers...</div>
             </div>
-            <div id="aiStatusBox" class="sys-status hide" style="margin-bottom:10px"></div>
-            <div id="aiModelsGrid" class="ai-grid"></div>
-            <div class="btn-row" style="margin-top:14px">
-              <button class="btn" onclick="saveAllAiModels()">Save All AI Models</button>
-              <button class="btn sec" onclick="refreshLatestAiModels()">Fetch Latest Free Models</button>
-              <button class="btn sec" onclick="testAllAiModels()">Test All Active</button>
-            </div>
-            <p class="sys-note">Keys are saved <strong>strictly on this PC</strong> inside gitignored <code>clients/.ovs_ai_config.json</code> and never committed or uploaded.</p>
+            <p class="sys-note" style="margin-top:12px">Keys stay <strong>100% local on this PC</strong> inside gitignored <code>clients/.ovs_ai_config.json</code> and are never uploaded or committed.</p>
           </div>
         </div>
 

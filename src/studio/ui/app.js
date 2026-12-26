@@ -1502,12 +1502,35 @@ let AI_PROVIDERS = {};
 
 /* System & Background Updates + Tabs + Already-Updated State */
 let SYS_SHOW_DETAILS = false;
+let AI_LAST_CONFIG = null;
+let AI_FILTER = "all";
+const AI_RECOMMENDED = new Set(["local_builtin", "gemini_free", "groq_free", "nvidia_free", "openrouter_free"]);
+
 function setSystemTab(tab) {
   document.querySelectorAll("[data-st]").forEach((b) => b.classList.toggle("active", b.dataset.st === tab));
   ["updates", "ai", "maint"].forEach((t) => {
     const el = document.getElementById(`st-${t}`);
     if (el) el.classList.toggle("hide", t !== tab);
   });
+  // Load AI providers instantly (~10ms) instead of waiting 5s for slow tool version checks!
+  if (tab === "ai") loadAiConfigFast();
+}
+
+function setAiFilter(flt, btn) {
+  AI_FILTER = flt;
+  document.querySelectorAll("#aiFilterChips .chip").forEach((c) => c.classList.toggle("active", c === btn));
+  if (AI_LAST_CONFIG) _applyAiConfigToUi(AI_LAST_CONFIG);
+}
+
+async function loadAiConfigFast() {
+  if (!LIVE) return;
+  try {
+    const cfg = await apiFetch("/api/ai/config");
+    _applyAiConfigToUi(cfg);
+  } catch (e) {
+    const grid = document.getElementById("aiModelsGrid");
+    if (grid) grid.innerHTML = `<div class="sys-status err" style="grid-column:1/-1">Failed to load AI providers: ${esc(e.message)}</div>`;
+  }
 }
 function toggleUpdateDetails() {
   SYS_SHOW_DETAILS = !SYS_SHOW_DETAILS;
@@ -2041,58 +2064,91 @@ document.getElementById("thCustomInput")?.addEventListener("change", async (e) =
 });
 
 function _applyAiConfigToUi(ai) {
+  AI_LAST_CONFIG = ai;
   const entries = ai.entries || {};
   const activeCount = (ai.active_providers || ["local_builtin"]).length;
   const badge = document.getElementById("aiSavedBadge");
-  badge.className = "badge ok";
-  badge.textContent = `${activeCount} Active (Built-in + ${Math.max(0, activeCount - 1)})`;
-
+  if (badge) {
+    badge.className = "badge ok";
+    badge.textContent = `${activeCount} Active`;
+  }
   const luBadge = document.getElementById("aiLastUsedBadge");
   if (luBadge) {
     luBadge.textContent = ai.last_used?.provider
-      ? `Last used: ${ai.last_used.provider} · ${ai.last_used.model}`
-      : "Last used: local_builtin";
+      ? `Last: ${ai.last_used.provider} · ${ai.last_used.model}`
+      : "Last: local_builtin";
   }
 
   const grid = document.getElementById("aiModelsGrid");
   if (!grid) return;
-  grid.innerHTML = Object.entries(entries).map(([pid, ent]) => {
+  const rows = Object.entries(entries).filter(([pid, ent]) => {
+    if (AI_FILTER === "recommended") return AI_RECOMMENDED.has(pid);
+    if (AI_FILTER === "active") return Boolean(ent.enabled);
+    if (AI_FILTER === "free_api") return ent.kind === "free_api";
+    if (AI_FILTER === "local") return ent.kind === "local";
+    return true;
+  });
+  if (!rows.length) {
+    grid.innerHTML = `<div class="sys-sub" style="padding:20px;text-align:center;grid-column:1/-1">No providers match this filter.</div>`;
+    return;
+  }
+  grid.innerHTML = rows.map(([pid, ent]) => {
     const dis = ent.always_on ? "checked disabled" : (ent.enabled ? "checked" : "");
+    const isRec = AI_RECOMMENDED.has(pid) && !ent.always_on;
     const statusTag = ent.always_on
-      ? `<span class="badge ok">ALWAYS ON · PRIMARY</span>`
-      : (ent.has_key ? `<span class="badge ok">Key: ${esc(ent.api_key_masked)}</span>` : (ent.kind === "local" ? `<span class="badge">Local</span>` : `<span class="badge miss">No Key</span>`));
+      ? `<span class="badge ok">ALWAYS ON</span>`
+      : (ent.has_key ? `<span class="badge ok">Ready · ${esc(ent.api_key_masked)}</span>` : (ent.kind === "local" ? `<span class="badge">Offline</span>` : `<span class="badge miss">No Key</span>`));
+    const tierTag = isRec ? `<span class="ai-tier-pill">Recommended</span>` : (ent.kind === "byok" ? `<span class="ai-tier-pill byok">BYO</span>` : "");
     const chain = (ent.fallback_models || []).filter(Boolean);
     const cooled = ent.cooldowns || {};
     const dlId = `aiModelList_${pid}`;
     const cooledTxt = Object.keys(cooled).length
-      ? ` <span class="badge miss">Cooldown: ${Object.entries(cooled).map(([m, s]) => `${esc(m)} (${Math.ceil(s/60)}m)`).join(", ")}</span>`
+      ? ` · Cooldown: ${Object.entries(cooled).map(([m, s]) => `${esc(m)} (${Math.ceil(s/60)}m)`).join(", ")}`
       : "";
     const keyLink = ent.key_url
-      ? `<a class="btn ghost sm" style="border:1px solid var(--border);text-decoration:none" href="${esc(ent.key_url)}" target="_blank" rel="noopener">Get Free Key ↗</a>`
+      ? `<a class="btn ghost sm" style="border:1px solid var(--border);text-decoration:none" href="${esc(ent.key_url)}" target="_blank" rel="noopener">Get Key ↗</a>`
       : "";
-    const stepsHtml = (ent.key_steps && ent.key_steps.length)
-      ? `<details class="ai-steps"><summary>How to generate key</summary><ol>${ent.key_steps.map((st) => `<li>${esc(st)}</li>`).join("")}</ol></details>`
+    const extrasMeta = [];
+    if (chain.length > 1) {
+      extrasMeta.push(`<div class="ai-chain-line"><strong>Failover (${chain.length}):</strong> ${chain.map((m) => `<code>${esc(m)}</code>`).join(" → ")}${cooledTxt}</div>`);
+    }
+    if (ent.key_steps && ent.key_steps.length) {
+      extrasMeta.push(`<ol>${ent.key_steps.map((st) => `<li>${esc(st)}</li>`).join("")}</ol>`);
+    }
+    const detailsHtml = extrasMeta.length
+      ? `<details class="ai-steps"><summary>${ent.key_steps?.length ? 'How to get key' : 'Failover models'}${chain.length > 1 ? ` · ${chain.length} models` : ''}</summary>${extrasMeta.join("")}</details>`
       : "";
-    const fields = ent.always_on ? `<div class="sys-sub">OpenCV YuNet, RNNoise, Story/Director Brain — always active offline (final fallback).</div>` : `
-      <div class="ai-fields">
-        <div><label class="fl">Primary Model (auto-switches on quota)</label><div style="display:flex;gap:5px"><input id="aim_mod_${pid}" value="${esc(ent.model||'')}" list="${dlId}" />${ent.refreshable?`<button class="btn sec sm" onclick="refreshLatestAiModels('${pid}')">Latest</button>`:''}</div></div>
-        ${ent.needs_url ? `<div><label class="fl">Base URL</label><input id="aim_url_${pid}" value="${esc(ent.base_url||'')}" /></div>` : ""}
-        <div><label class="fl">${ent.needs_key ? 'Paste API Key' : 'Optional Key'}</label><input id="aim_key_${pid}" type="password" autocomplete="off" placeholder="${ent.has_key ? 'Saved (paste to replace)' : 'Paste free-tier key'}" /></div>
+    const fields = ent.always_on ? `<div class="sys-sub" style="margin-top:6px">OpenCV YuNet, RNNoise, Story/Director Brain — always active offline as final fallback.</div>` : `
+      <div class="ai-fields-2">
+        <div>
+          <label class="fl">Model</label>
+          <div style="display:flex;gap:5px">
+            <input id="aim_mod_${pid}" value="${esc(ent.model||'')}" list="${dlId}" />
+            ${ent.refreshable ? `<button class="btn sec sm" style="flex-shrink:0" onclick="refreshLatestAiModels('${pid}')" title="Fetch latest free models">Latest</button>` : ''}
+          </div>
+        </div>
+        <div>
+          <label class="fl">${ent.needs_key ? 'API Key' : 'Optional Key'}</label>
+          <input id="aim_key_${pid}" type="password" autocomplete="off" placeholder="${ent.has_key ? 'Saved (paste to replace)' : 'Paste free key'}" />
+        </div>
+        ${ent.needs_url ? `<div style="grid-column:1/-1"><label class="fl">Base URL</label><input id="aim_url_${pid}" value="${esc(ent.base_url||'')}" /></div>` : ""}
       </div>
-      ${chain.length > 1 ? `<div class="sys-sub" style="margin-top:6px">Auto-failover chain: ${chain.map((m) => `<code>${esc(m)}</code>`).join(" → ")}${cooledTxt}</div>` : cooledTxt}
       <datalist id="${dlId}">${chain.map((m) => `<option value="${esc(m)}"></option>`).join("")}</datalist>
-      <div class="btn-row" style="margin-top:6px;align-items:center;flex-wrap:wrap">
+      <div class="ai-card-foot">
         <button class="btn sm" onclick="saveSingleAi('${pid}')">Save Key</button>
         <button class="btn sec sm" onclick="testSingleAi('${pid}')">Test</button>
         ${keyLink}
-        ${ent.has_key ? `<button class="btn danger sm" onclick="clearSingleAiKey('${pid}')">Clear Key</button>` : ""}
-        <span id="aist_${pid}" class="sys-sub" style="margin-left:4px;font-weight:700"></span>
+        ${ent.has_key ? `<button class="btn danger sm" onclick="clearSingleAiKey('${pid}')">Clear</button>` : ""}
+        <span id="aist_${pid}" class="ai-inline-st"></span>
       </div>
-      ${stepsHtml}`;
-    return `<div class="ai-row${ent.enabled ? ' active' : ''}" id="airow_${pid}">
-      <div class="ai-head">
-        <label class="chk" style="margin:0"><input type="checkbox" id="aim_en_${pid}" ${dis} onchange="document.getElementById('airow_${pid}').classList.toggle('active',this.checked)" /> <strong>${esc(ent.name)}</strong></label>
-        ${statusTag}
+      ${detailsHtml}`;
+    return `<div class="ai-card${ent.enabled ? ' active' : ''}${isRec ? ' rec' : ''}" id="airow_${pid}">
+      <div class="ai-card-head">
+        <label class="chk" style="margin:0;min-width:0;flex:1">
+          <input type="checkbox" id="aim_en_${pid}" ${dis} onchange="document.getElementById('airow_${pid}').classList.toggle('active',this.checked)" />
+          <span class="ai-card-title">${esc(ent.name)}</span>
+        </label>
+        <div style="display:flex;align-items:center;gap:5px;flex-shrink:0">${tierTag}${statusTag}</div>
       </div>
       ${fields}
     </div>`;
