@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Open Video Studio v6.11 — Clients &amp; 4K Studio</title>
+  <title>Open Video Studio v7.0 — Clients &amp; 4K Studio</title>
   <link rel="stylesheet" href="styles.css" />
 </head>
 <body>
@@ -12,7 +12,7 @@
   <header class="topbar">
     <div class="brand">
       <div class="brand-mark"><svg class="ico" viewBox="0 0 24 24"><polygon points="6 4 20 12 6 20 6 4" fill="currentColor" stroke="none"/></svg></div>
-      Open Video Studio <span class="ver">v6.11</span>
+      Open Video Studio <span class="ver">v7.0</span>
     </div>
     <button class="btn sec sm" onclick="openModal('modalNewClient')">+ New Client</button>
     <button class="btn sm" onclick="openAddVideoModal()">+ Add Video</button>
@@ -754,6 +754,13 @@
     <div id="seAiBrainBox" class="se-hist-box" style="margin-top:8px;display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap">
       <span id="seAiBrainTxt">Script Engine: Checking AI models...</span>
       <button type="button" class="btn ghost sm" style="padding:3px 9px;border:1px solid var(--border)" onclick="closeModal('modalStartEdit');nav('system');setTimeout(()=>setSystemTab('ai'),60)">Connect Free AI</button>
+    </div>
+    <div class="agent-mode-bar" style="margin-top:8px">
+      <label class="chk" style="margin:0;align-items:center;gap:8px;cursor:pointer">
+        <input type="checkbox" id="seAgenticMode" checked />
+        <span><strong>Agentic Mode</strong> <span class="badge ok" style="margin-left:4px">7-Agent Crew</span></span>
+      </label>
+      <span class="sys-sub" style="margin-left:auto">Vision QA · Self-healing (2 passes) · Always saves as new <code>v2/v3</code></span>
     </div>
     <div id="seHistPreview" class="se-hist-box hide" style="margin-top:8px"></div>
     <div id="seBizBox" class="biz-pill-box hide" style="margin-top:8px">

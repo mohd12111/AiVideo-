@@ -618,8 +618,9 @@ input:focus, select:focus, textarea:focus { outline: none; border-color: var(--p
   background: var(--surface); border: 1px solid var(--border); border-radius: 14px;
   padding: 16px 20px; margin-bottom: 14px; box-shadow: var(--shadow-sm);
 }
-.ch-left { display: flex; align-items: center; gap: 12px; min-width: 0; flex: 1; }
-.ch-title-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.ch-left { display: flex; align-items: center; gap: 12px; min-width: 240px; flex: 1 1 320px; }
+.client-hero-meta { min-width: 0; flex: 1; }
+.ch-title-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; min-width: 0; }
 .ch-title-row h1 { font-size: 20px; font-weight: 800; letter-spacing: -0.025em; margin: 0; }
 .ch-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .ch-actions .btn { height: 34px; padding: 0 13px; }
@@ -1018,11 +1019,24 @@ input:focus, select:focus, textarea:focus { outline: none; border-color: var(--p
 .wf-step-desc { font-size: 11px; color: var(--muted); line-height: 1.35; }
 .wf-step-cnt { margin-left: auto; font-size: 10.5px; font-weight: 700; color: var(--subtle); }
 .wf-guide-banner {
-  display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
-  padding: 9px 12px; margin-bottom: 10px; border-radius: 10px;
+  display: block; line-height: 1.5;
+  padding: 9px 13px; margin-bottom: 10px; border-radius: 10px;
   border: 1px solid #bfdbfe; background: #eff6ff; color: #1e3a8a; font-size: 12.2px;
 }
 .wf-guide-banner strong { color: #1d4ed8; }
+.ver-chip {
+  position: absolute; left: 7px; bottom: 7px; z-index: 2;
+  padding: 2px 6px; border-radius: 5px; font-size: 10.5px; font-weight: 800;
+  background: #1d4ed8; color: #fff; font-variant-numeric: tabular-nums;
+  box-shadow: 0 2px 6px rgba(15, 23, 42, 0.25);
+}
+.ver-chip.old { background: rgba(71, 85, 105, 0.85); }
+.agent-mode-bar {
+  display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
+  padding: 8px 11px; border-radius: 10px;
+  border: 1px solid #bbf7d0; background: #f0fdf4;
+  font-size: 12.5px; color: #14532d;
+}
 @media (max-width: 860px) { .wf-strip { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 .hist-dot.scenes { background: #0ea5e9; }
 .se-layer-grid {

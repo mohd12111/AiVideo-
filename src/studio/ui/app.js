@@ -469,6 +469,10 @@ function renderClientVideosExplorer(card, eps) {
   // Level 4: Inside a specific folder (Raw Files / Cuts / Preview / Final Export)
   const m = FOLDER_META[CH_FOLDER] || FOLDER_META.raw;
   let items = (b[CH_FOLDER] || []).slice();
+  const hasMultipleVersions = CH_FOLDER !== "raw" && items.some((x) => x.kind === "video" && x.is_latest === false);
+  if (LATEST_ONLY_VERSIONS && hasMultipleVersions) {
+    items = items.filter((x) => x.kind !== "video" || x.is_latest !== false);
+  }
   if (FILE_SEARCH) {
     const q = FILE_SEARCH.toLowerCase();
     items = items.filter((x) => x.name.toLowerCase().includes(q));
@@ -507,6 +511,7 @@ function renderClientVideosExplorer(card, eps) {
       <option value="res" ${FILE_SORT==='res'?'selected':''}>Sort: Highest Res</option>
     </select>
     <div class="spacer"></div>
+    ${hasMultipleVersions ? `<button class="chip sm-chip${LATEST_ONLY_VERSIONS ? ' active' : ''}" onclick="LATEST_ONLY_VERSIONS=!LATEST_ONLY_VERSIONS;renderClientHub()" title="Toggle showing only the newest v{N} per video">${LATEST_ONLY_VERSIONS ? 'Latest Only' : 'All Versions'}</button>` : ""}
     ${selList.length ? `<span class="badge ok">${selList.length} selected</span>` : ""}
     ${CH_FOLDER === "raw" && selList.length >= 2 ? `<button class="btn sm" onclick="mergeSelectedClips()">Merge → Cuts</button>` : ""}
     ${selList.length ? `<button class="btn danger sm" onclick="confirmDeleteBatch()">Trash Selected</button>` : ""}
@@ -655,12 +660,16 @@ function _mediaCardHtml(item, badgeCls, badgeTxt, epClient, epName, withActions 
   const scBadge = item.score
     ? `<span class="score-chip ${_scoreCls(item.score.score_100)}" onclick="event.stopPropagation();openScoreModal('${esc(item.rel)}')" title="View 9-dimension score">${item.score.score_100}</span>`
     : "";
+  const verBadge = (item.kind === "video" && item.version)
+    ? `<span class="ver-chip${item.is_latest === false ? ' old' : ''}" title="${item.is_latest === false ? 'Older revision' : 'Latest revision'}">v${item.version}</span>`
+    : "";
   return `
     <div class="media-card${checked ? ' selected' : ''}">
       <div class="thumb-wrap" onclick="openPlayer('${esc(item.rel)}','${esc(item.name)}')">
         ${imgSrc ? `<img src="${imgSrc}" loading="lazy" alt="${esc(item.name)}" />` : `<span class="mono" style="color:var(--subtle);font-size:12px">${esc(item.name.split('.').pop().toUpperCase())}</span>`}
         <span class="thumb-tag ${badgeCls}">${badgeTxt}</span>
         ${scBadge}
+        ${verBadge}
         ${mb ? `<span class="thumb-meta">${esc(mb)}</span>` : ""}
         ${withActions ? `<input type="checkbox" class="card-sel" ${checked ? 'checked' : ''} onclick="event.stopPropagation();toggleSelectRel('${esc(item.rel)}',this.checked)" aria-label="Select ${esc(item.name)}" />` : ""}
         ${item.kind === "video" ? `<div class="play-overlay"><div class="play-circle"><svg class="ico" viewBox="0 0 24 24"><polygon points="7 4 20 12 7 20 7 4" fill="#fff" stroke="none"/></svg></div></div>` : ""}
@@ -1155,6 +1164,7 @@ function renderDashboard() {
 
 let SCORING_RELS = new Set();
 let PENDING_SCORE_JOBS = new Map(); // job_id -> rel
+let LATEST_ONLY_VERSIONS = false;
 
 function _wfStripHtml(b, activeKey) {
   const steps = [
@@ -1572,7 +1582,7 @@ function setSystemTab(tab) {
 
 let STOCK_LAST_CONFIG = null;
 async function loadStockConfigFast() {
-  if (!LIVE) return;
+  if (location.protocol === "file:") return;
   try {
     const cfg = await apiFetch("/api/stock/config");
     _applyStockConfigToUi(cfg);
@@ -1788,7 +1798,7 @@ function setAiFilter(flt, btn) {
 }
 
 async function loadAiConfigFast() {
-  if (!LIVE) return;
+  if (location.protocol === "file:") return;
   try {
     const cfg = await apiFetch("/api/ai/config");
     _applyAiConfigToUi(cfg);
@@ -1993,6 +2003,7 @@ async function submitStartEdit() {
     const d = await apiFetch("/api/start-edit", { method: "POST", headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
         path: SE_CTX.rel, client: SE_CTX.cli, folder: SE_CTX.ep, prompt,
+        agentic_mode: document.getElementById("seAgenticMode") ? document.getElementById("seAgenticMode").checked : true,
         apply_learned_style: document.getElementById("seApplyStyle").checked,
         attachments: SE_ATTACHMENTS,
         split_scenes: true,
@@ -2007,7 +2018,7 @@ async function submitStartEdit() {
         fix_exposure: true,
       }) });
     closeModal("modalStartEdit");
-    toast(`Producing v${d.version} Preview${d.learned_applied ? " (aligned to brand style)" : ""} (${d.job_id})`);
+    toast(`Producing v${d.version} ${d.agentic_mode ? "Agentic Crew" : ""} Preview${d.learned_applied ? " (aligned to brand style)" : ""} (${d.job_id})`);
     refreshJobs();
   } catch (e) { toast(e.message, 4500); }
 }

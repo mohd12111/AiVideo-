@@ -41,8 +41,10 @@ import scene_builder  # noqa: E402
 import ai_usage  # noqa: E402
 import toolchain_runner  # noqa: E402
 import stock_media  # noqa: E402
+import versioning  # noqa: E402
+import agent_crew  # noqa: E402
 
-STUDIO_VERSION = "6.11.0"
+STUDIO_VERSION = "7.0.0"
 INSTALL_STAMP = CLIENTS_DIR / ".ovs_installed.ok"
 SCORES_FILE = CLIENTS_DIR / ".ovs_scores.json"
 HISTORY_FILE = CLIENTS_DIR / ".ovs_history.json"
@@ -627,6 +629,11 @@ def list_meta() -> dict[str, Any]:
                         edited_files.append(entry)
                     elif ext in IMAGE_EXTS:
                         thumbs.append(entry)
+
+            # Tag canonical v1/v2/v3 version numbers & is_latest flags across all stage folders
+            versioning.tag_latest_flags(cut_files)
+            versioning.tag_latest_flags(preview_files)
+            versioning.tag_latest_flags(edited_files)
 
             proofs = []
             if qa_dir.exists():
@@ -1443,7 +1450,8 @@ class StudioHandler(BaseHTTPRequestHandler):
             cuts_dir = proj.merged_dir / proj.project
             cuts_dir.mkdir(parents=True, exist_ok=True)
             list_file = cuts_dir / f"{proj.project}_concat.txt"
-            out_cut = cuts_dir / f"{proj.project}_CUT_{time.strftime('%H%M%S')}.mp4"
+            merge_ver = versioning.next_version(proj.project, [cuts_dir])
+            out_cut = versioning.format_versioned_path(cuts_dir, proj.project, merge_ver, "MERGED", ".mp4")
             lines = [f"file '{str(c.resolve()).replace(chr(39), chr(39)+chr(92)+chr(39)+chr(39))}'" for c in resolved_clips]
             list_file.write_text("\n".join(lines), encoding="utf-8")
 
@@ -1487,8 +1495,9 @@ class StudioHandler(BaseHTTPRequestHandler):
             proj = resolve_project(folder, client=client, must_exist=False).ensure()
             prev_dir = proj.previews_dir / proj.project
             prev_dir.mkdir(parents=True, exist_ok=True)
-            safe_stem = re.sub(r"[^a-zA-Z0-9_\-]", "_", target.stem)[:48]
-            out_wm = prev_dir / f"{safe_stem}_PREVIEW_WM.mp4"
+            safe_stem = versioning.clean_base_stem(target.name)
+            wm_ver = versioning.next_version(safe_stem, [prev_dir])
+            out_wm = versioning.format_versioned_path(prev_dir, safe_stem, wm_ver, "PREVIEW_WM", ".mp4")
             cmd = [py, str(SRC / "agency" / "review_draft.py"), "--input", str(target), "--out", str(out_wm), "--text", wm_text]
 
             def _run_wm(jid_: str) -> None:
@@ -1634,29 +1643,33 @@ class StudioHandler(BaseHTTPRequestHandler):
             plan = direct_prompt(prompt_txt)
             learned = style_learner.load_learned_style(client) if apply_learned else {}
             l_prefs = (learned.get("preferences") or {}) if apply_learned else {}
-            # Determine original raw source if user clicked "Changes" on an existing preview
+            # Resolve original raw source if user clicked "Changes" on an existing preview
             orig_source = target
+            parent_ver = versioning.extract_version(target.name)
             side_in = target.with_suffix(".meta.json")
-            version_num = 1
+            min_ver = 1
             if side_in.exists():
                 try:
                     old_meta = json.loads(side_in.read_text(encoding="utf-8"))
                     cand = resolve_safe_media(str(old_meta.get("source_rel") or ""), CLIENT_ONLY_ROOTS)
                     if cand is not None:
                         orig_source = cand
-                    version_num = int(old_meta.get("version") or 1) + 1
+                    parent_ver = int(old_meta.get("version") or parent_ver or 1)
+                    min_ver = parent_ver + 1
                 except Exception:
                     pass
+            elif parent_ver:
+                min_ver = parent_ver + 1
 
-            base_stem = re.sub(r"_PREVIEW.*$", "", re.sub(r"[^a-zA-Z0-9_\-]", "_", orig_source.stem))[:40] or "video"
             cuts_dir = proj.merged_dir / proj.project
             prev_dir = proj.previews_dir / proj.project
+            # Guaranteed unique v1/v2/v3 across Cuts, Previews & Final — NEVER overwrites!
+            base_stem, version_num, clean_out, prev_out = versioning.allocate_edit_pair(
+                orig_source, cuts_dir, prev_dir, proj.deliveries_dir, min_version=min_ver
+            )
             scenes_dir = proj.scenes_dir / f"{base_stem}_v{version_num}_scenes"
-            cuts_dir.mkdir(parents=True, exist_ok=True)
-            prev_dir.mkdir(parents=True, exist_ok=True)
-            clean_out = cuts_dir / f"{base_stem}_EDIT_v{version_num}_CLEAN.mp4"
-            prev_out = prev_dir / f"{base_stem}_PREVIEW_v{version_num}_WM.mp4"
             side_out = prev_out.with_suffix(".meta.json")
+            agentic_mode = bool(data.get("agentic_mode", True))
             lut_name = str(l_prefs.get("lut") or (plan.get("color_grading") or {}).get("lut") or "")
             lut_path = LUTS_DIR / lut_name if lut_name else None
             clarity_val = float(data.get("clarity") or l_prefs.get("clarity") or 0.14)
@@ -1738,38 +1751,74 @@ class StudioHandler(BaseHTTPRequestHandler):
                     JM.update(jid_, log=f"AI_ENSEMBLE ({len(ens.get('enabled', []))} models): {ai_notes[0]['provider']} replied.")
 
                 scene_manifest: dict[str, Any] = {}
+                agent_report: dict[str, Any] = {}
                 tail_pol = ""
                 try:
-                    scene_manifest = scene_builder.build_multi_scene_edit(
-                        orig_source,
-                        scenes_dir,
-                        clean_out,
-                        prompt=prompt_txt,
-                        pacing=pacing_pref,
-                        transition_style=tx_pref,
-                        music_mode=music_mode,
-                        lut_path=lut_path if (lut_path and lut_path.exists()) else None,
-                        clarity=clarity_val,
-                        fix_exposure=fix_exp,
-                        target_lufs=target_lufs,
-                        enable_split=enable_split,
-                        enable_elements=enable_elements,
-                        enable_broll=enable_broll,
-                        enable_sfx=enable_sfx,
-                        enable_captions=enable_captions,
-                        enable_progress_bar=enable_bar,
-                        episode_title=ep_title_in,
-                        accent_hex=accent_hex,
-                        client_dir=proj.client_dir,
-                        ep_raw_dir=proj.raw_dir,
-                        analysis_dir=proj.analysis_dir,
-                        custom_edl=custom_edl_obj,
-                        priority_broll_paths=prio_broll,
-                        priority_music_path=prio_music,
-                        brief_notes=brief_notes_txt,
-                        business_summary=biz_summary,
-                        progress_cb=lambda pct, msg: JM.update(jid_, progress=pct, stage=msg),
-                    )
+                    if agentic_mode:
+                        JM.update(jid_, progress=12, stage="[Agentic Crew] Starting 7-agent self-healing workflow...")
+                        scene_manifest, agent_report = agent_crew.run_agentic_edit(
+                            orig_source,
+                            scenes_dir,
+                            clean_out,
+                            prompt=prompt_txt,
+                            pacing=pacing_pref,
+                            transition_style=tx_pref,
+                            music_mode=music_mode,
+                            lut_path=lut_path if (lut_path and lut_path.exists()) else None,
+                            clarity=clarity_val,
+                            fix_exposure=fix_exp,
+                            target_lufs=target_lufs,
+                            enable_split=enable_split,
+                            enable_elements=enable_elements,
+                            enable_broll=enable_broll,
+                            enable_sfx=enable_sfx,
+                            enable_captions=enable_captions,
+                            enable_progress_bar=enable_bar,
+                            episode_title=ep_title_in,
+                            accent_hex=accent_hex,
+                            client_dir=proj.client_dir,
+                            ep_raw_dir=proj.raw_dir,
+                            analysis_dir=proj.analysis_dir,
+                            custom_edl=custom_edl_obj,
+                            priority_broll_paths=prio_broll,
+                            priority_music_path=prio_music,
+                            brief_notes=brief_notes_txt,
+                            business_summary=biz_summary,
+                            max_passes=2,
+                            log_cb=lambda msg: JM.update(jid_, log=msg),
+                            progress_cb=lambda pct, msg: JM.update(jid_, progress=pct, stage=msg),
+                        )
+                    else:
+                        scene_manifest = scene_builder.build_multi_scene_edit(
+                            orig_source,
+                            scenes_dir,
+                            clean_out,
+                            prompt=prompt_txt,
+                            pacing=pacing_pref,
+                            transition_style=tx_pref,
+                            music_mode=music_mode,
+                            lut_path=lut_path if (lut_path and lut_path.exists()) else None,
+                            clarity=clarity_val,
+                            fix_exposure=fix_exp,
+                            target_lufs=target_lufs,
+                            enable_split=enable_split,
+                            enable_elements=enable_elements,
+                            enable_broll=enable_broll,
+                            enable_sfx=enable_sfx,
+                            enable_captions=enable_captions,
+                            enable_progress_bar=enable_bar,
+                            episode_title=ep_title_in,
+                            accent_hex=accent_hex,
+                            client_dir=proj.client_dir,
+                            ep_raw_dir=proj.raw_dir,
+                            analysis_dir=proj.analysis_dir,
+                            custom_edl=custom_edl_obj,
+                            priority_broll_paths=prio_broll,
+                            priority_music_path=prio_music,
+                            brief_notes=brief_notes_txt,
+                            business_summary=biz_summary,
+                            progress_cb=lambda pct, msg: JM.update(jid_, progress=pct, stage=msg),
+                        )
                     ca = scene_manifest.get("creative_applied") or {}
                     JM.update(
                         jid_,
@@ -1812,6 +1861,9 @@ class StudioHandler(BaseHTTPRequestHandler):
                     ca = scene_manifest.get("creative_applied") or {}
                     meta_payload = {
                         "version": version_num,
+                        "parent_version": parent_ver,
+                        "agentic_mode": agentic_mode,
+                        "agent_report": agent_report,
                         "prompt": prompt_txt,
                         "applied_learned_style": bool(l_prefs),
                         "plan_label": plan.get("label", ""),
@@ -1831,6 +1883,7 @@ class StudioHandler(BaseHTTPRequestHandler):
                         "created_at": time.strftime("%Y-%m-%d %H:%M"),
                     }
                     side_out.write_text(json.dumps(meta_payload, indent=2), encoding="utf-8")
+                    clean_out.with_suffix(".meta.json").write_text(json.dumps(meta_payload, indent=2), encoding="utf-8")
                     src_rel_norm = _norm_rel(orig_source.relative_to(ROOT).as_posix())
                     clean_rel_norm = _norm_rel(clean_out.relative_to(ROOT).as_posix())
                     prev_rel_norm = _norm_rel(prev_out.relative_to(ROOT).as_posix())
@@ -1847,23 +1900,28 @@ class StudioHandler(BaseHTTPRequestHandler):
                     if ca.get("captions_groups"):
                         extras.append(f"{ca['captions_groups']} captions")
                     extras_txt = (", " + ", ".join(extras)) if extras else ""
+                    ag_tag = ""
+                    if agent_report.get("passes_run"):
+                        vs = agent_report.get("vision_score")
+                        ag_tag = f" | Agentic {agent_report['passes_run']}p" + (f" critic {vs}/100" if vs is not None else "")
                     edit_desc = (
-                        f"Edit v{version_num} [{ca.get('plan_engine', 'local')}] — \"{prompt_txt}\" "
+                        f"Edit v{version_num} [{ca.get('plan_engine', 'local')}{ag_tag}] — \"{prompt_txt}\" "
                         f"({sc_count} scenes, tx: {tx_label}, LUT: {meta_payload['lut'] or 'auto'}{extras_txt})"
                     )
                     _log_video_change(prev_rel_norm, "edit" if version_num == 1 else "changes", edit_desc, inherit_from=src_rel_norm)
                     _log_video_change(clean_rel_norm, "edit" if version_num == 1 else "changes", edit_desc, inherit_from=src_rel_norm)
-                    _log_video_change(src_rel_norm, "edit" if version_num == 1 else "changes", f"Produced {prev_out.name} ({sc_count} scenes{extras_txt}): \"{prompt_txt}\"")
+                    _log_video_change(src_rel_norm, "edit" if version_num == 1 else "changes", f"Produced {prev_out.name} ({sc_count} scenes{extras_txt}{ag_tag}): \"{prompt_txt}\"")
                     if sc_count > 1:
                         sc_note = f"Split into {sc_count} scenes ({sc_method}, avg {scene_manifest.get('avg_sec', 0)}s, tx: {tx_label}{extras_txt})"
                         _log_video_change(prev_rel_norm, "scenes", sc_note)
                         _log_video_change(clean_rel_norm, "scenes", sc_note)
-                    JM.update(jid_, status="done", progress=100, stage=f"Preview ready ({sc_count} scenes{extras_txt})!", result={"preview_rel": prev_rel_norm, "version": version_num, "scene_count": sc_count, "creative_applied": ca})
+                    JM.update(jid_, status="done", progress=100, stage=f"v{version_num} Preview ready ({sc_count} scenes{extras_txt}{ag_tag})!", result={"preview_rel": prev_rel_norm, "version": version_num, "scene_count": sc_count, "creative_applied": ca, "agent_report": agent_report})
                 else:
                     JM.update(jid_, status="error", progress=0, stage="Preview render failed", result={"tail": tail_wm or tail_pol})
 
-            jid = JM.enqueue(jkey, f"Start Edit v{version_num} ({folder})", client, folder, _run_start_edit)
-            self._send_json({"ok": True, "job_id": jid, "version": version_num, "plan": plan, "learned_applied": bool(l_prefs)})
+            mode_lbl = "Agentic v" if agentic_mode else "Edit v"
+            jid = JM.enqueue(jkey, f"Start {mode_lbl}{version_num} ({folder})", client, folder, _run_start_edit)
+            self._send_json({"ok": True, "job_id": jid, "version": version_num, "agentic_mode": agentic_mode, "plan": plan, "learned_applied": bool(l_prefs)})
             return
 
         if parsed.path == "/api/finalize-preview":
@@ -1877,17 +1935,18 @@ class StudioHandler(BaseHTTPRequestHandler):
                 return
             proj = resolve_project(folder, client=client, must_exist=False).ensure()
             clean_src = target
+            src_meta: dict[str, Any] = {}
             side = target.with_suffix(".meta.json")
             if side.exists():
                 try:
-                    m = json.loads(side.read_text(encoding="utf-8"))
-                    cand = resolve_safe_media(str(m.get("clean_rel") or m.get("source_rel") or ""), CLIENT_ONLY_ROOTS)
+                    src_meta = json.loads(side.read_text(encoding="utf-8"))
+                    cand = resolve_safe_media(str(src_meta.get("clean_rel") or src_meta.get("source_rel") or ""), CLIENT_ONLY_ROOTS)
                     if cand is not None:
                         clean_src = cand
                 except Exception:
                     pass
-            base_stem = re.sub(r"(_PREVIEW.*|_EDIT.*|_CLEAN.*)$", "", re.sub(r"[^a-zA-Z0-9_\-]", "_", target.stem))[:40] or proj.project
-            final_out = proj.deliveries_dir / f"{base_stem}_FINAL.mp4"
+            pref_ver = int(src_meta["version"]) if str(src_meta.get("version") or "").isdigit() else None
+            _base_stem, fin_ver, final_out = versioning.allocate_final_path(target, proj.deliveries_dir, preferred_version=pref_ver)
             thumb_dir = proj.deliveries_dir / "thumbnails"
             thumb_dir.mkdir(parents=True, exist_ok=True)
             title = str(data.get("title") or proj.project.replace("_", " ").upper()).strip()
@@ -1914,21 +1973,24 @@ class StudioHandler(BaseHTTPRequestHandler):
                     if cands:
                         shutil.copy2(str(cands[0]), str(cover))
                 final_rel = final_out.relative_to(ROOT).as_posix()
+                if src_meta:
+                    fin_meta = {**src_meta, "version": fin_ver, "final_rel": final_rel, "finalized_at": time.strftime("%Y-%m-%d %H:%M")}
+                    final_out.with_suffix(".meta.json").write_text(json.dumps(fin_meta, indent=2), encoding="utf-8")
                 _log_video_change(
                     final_rel, "final",
-                    f"Finalized clean export (Title: '{title}') + {'3 auto thumbnails' if ok_th else 'no thumbs'}",
+                    f"Finalized v{fin_ver} clean export (Title: '{title}') + {'3 auto thumbnails' if ok_th else 'no thumbs'}",
                     inherit_from=target.relative_to(ROOT).as_posix(),
                 )
                 JM.update(
                     jid_,
                     status="done",
                     progress=100,
-                    stage="Final Export + 3 Thumbnails Ready!" if ok_th else "Final Export Ready (thumbs warned)",
-                    result={"final_rel": final_rel, "tail": tail_th},
+                    stage=f"v{fin_ver} Final Export + 3 Thumbnails Ready!" if ok_th else f"v{fin_ver} Final Export Ready (thumbs warned)",
+                    result={"final_rel": final_rel, "version": fin_ver, "tail": tail_th},
                 )
 
-            jid = JM.enqueue(jkey, f"Final Export + Thumbs ({folder})", client, folder, _run_finalize)
-            self._send_json({"ok": True, "job_id": jid, "out": final_out.name})
+            jid = JM.enqueue(jkey, f"Final Export v{fin_ver} ({folder})", client, folder, _run_finalize)
+            self._send_json({"ok": True, "job_id": jid, "version": fin_ver, "out": final_out.name})
             return
 
         if parsed.path == "/api/thumbnails/generate":
