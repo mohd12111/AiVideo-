@@ -68,28 +68,6 @@ PROVIDERS: dict[str, dict[str, Any]] = {
         "kind": "free_api",
         "always_on": False,
     },
-    "github_models_free": {
-        "name": "GitHub Models (Free OpenAI GPT-4.1 / 4o)",
-        "needs_key": True,
-        "needs_url": False,
-        "default_url": "https://models.github.ai/inference",
-        "default_model": "openai/gpt-4.1-mini",
-        "fallback_models": [
-            "openai/gpt-4.1",
-            "openai/gpt-4.1-mini",
-            "openai/gpt-4o",
-            "openai/gpt-4o-mini",
-        ],
-        "key_url": "https://github.com/settings/tokens",
-        "key_steps": [
-            "Open github.com/settings/tokens and sign in to your free GitHub account.",
-            "Click 'Generate new token' -> 'Fine-grained token' (or Classic token).",
-            "Enable Models: Read permission (under Account permissions), then click Generate.",
-            "Copy the token (github_pat_... or ghp_...), paste it here, and click Save.",
-        ],
-        "kind": "free_api",
-        "always_on": False,
-    },
     "nvidia_free": {
         "name": "NVIDIA NIM Free (Nemotron / Llama / DeepSeek)",
         "needs_key": True,
@@ -299,7 +277,7 @@ PROVIDERS: dict[str, dict[str, Any]] = {
 }
 
 REFRESHABLE_PROVIDERS = {
-    "gemini_free", "github_models_free", "nvidia_free", "groq_free",
+    "gemini_free", "nvidia_free", "groq_free",
     "openrouter_free", "cerebras_free", "mistral_free", "sambanova_free",
     "custom_free", "ollama",
 }
@@ -476,7 +454,15 @@ def _http_json(url: str, payload: dict[str, Any] | None = None, headers: dict[st
     body = json.dumps(payload).encode("utf-8") if payload is not None else None
     req = urllib.request.Request(url, data=body, headers=hdrs, method="POST" if body is not None else "GET")
     with urllib.request.urlopen(req, timeout=timeout) as resp:
-        return json.loads(resp.read().decode("utf-8"))
+        raw = resp.read().decode("utf-8", errors="ignore").strip()
+        ct = str(resp.headers.get("Content-Type") or "")
+        if not raw:
+            raise ValueError(f"Empty response from endpoint (HTTP {resp.status}).")
+        try:
+            return json.loads(raw)
+        except json.JSONDecodeError as exc:
+            snippet = raw[:120].replace("\n", " ").replace("\r", " ")
+            raise ValueError(f"Endpoint returned non-JSON ({ct or 'unknown'}): '{snippet}' — check Base URL or if provider retired.") from exc
 
 
 def _gemini_version_key(name: str) -> tuple[float, int, str]:
