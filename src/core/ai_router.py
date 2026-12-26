@@ -50,14 +50,13 @@ PROVIDERS: dict[str, dict[str, Any]] = {
         "needs_key": True,
         "needs_url": False,
         "default_url": "https://generativelanguage.googleapis.com/v1beta",
-        "default_model": "gemini-2.5-flash",
+        "default_model": "gemini-3.8-flash",
         "fallback_models": [
             "gemini-3.8-flash",
             "gemini-3.7-flash",
             "gemini-3.6-flash",
             "gemini-3.5-flash",
             "gemini-2.5-flash",
-            "gemini-2.0-flash",
         ],
         "key_url": "https://aistudio.google.com/apikey",
         "key_steps": [
