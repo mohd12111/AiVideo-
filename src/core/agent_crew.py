@@ -37,6 +37,7 @@ def run_agentic_edit(
     pacing: str = "auto",
     transition_style: str = "auto",
     caption_style: str = "auto",
+    caption_placement: str = "auto",
     camera_style: str = "auto",
     music_mode: str = "auto",
     lut_path: Path | None = None,
@@ -78,7 +79,7 @@ def run_agentic_edit(
             progress_cb(pct, msg)
 
     # Agent 1: Director
-    _emit("Director", f"Brief locked — prompt: \"{prompt[:75]}\" | cap={caption_style} | cam={camera_style} | tx={transition_style}")
+    _emit("Director", f"Brief locked — cap={caption_style} ({caption_placement}) | cam={camera_style} | tx={transition_style}")
     _prog(14, "[Crew 1/7] Director planning arc & visual style...")
 
     # Agent 3 (pre-rank attached B-roll if multiple files given!)
@@ -129,6 +130,7 @@ def run_agentic_edit(
             pacing=pacing,
             transition_style=transition_style,
             caption_style=caption_style,
+            caption_placement=caption_placement,
             camera_style=camera_style,
             music_mode=music_mode,
             lut_path=lut_path,

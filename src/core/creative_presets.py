@@ -22,6 +22,7 @@ CAPTION_STYLES: list[dict[str, str]] = [
     {"id": "glass_pill",         "label": "Glass Pill Capsule (Apple)",  "group": "Clean & Modern",  "badge": "NEW"},
     {"id": "editorial_frameless","label": "Editorial Frameless",         "group": "Clean & Modern",  "badge": ""},
     {"id": "two_tone_editorial", "label": "Two-Tone Magazine Serif",     "group": "Clean & Modern",  "badge": "NEW"},
+    {"id": "outline_ghost",      "label": "Hollow Ghost Outline",        "group": "Stylized & Doc",  "badge": "NEW"},
     {"id": "neon_glow",          "label": "Neon Glow Cyber",             "group": "Stylized & Doc",  "badge": "NEW"},
     {"id": "cinema_subtitle",    "label": "Cinema Documentary Serif",    "group": "Stylized & Doc",  "badge": ""},
     {"id": "typewriter_doc",     "label": "Typewriter Investigative",    "group": "Stylized & Doc",  "badge": ""},
@@ -31,11 +32,28 @@ CAPTION_STYLES: list[dict[str, str]] = [
 
 CAMERA_STYLES: list[dict[str, str]] = [
     {"id": "auto",           "label": "Auto (Agent Picks Per Scene)", "desc": "Balances push-ins, wide anchors & subtle motion"},
+    {"id": "snap_hook_zoom", "label": "Snap Hook Zoom (100→114→104)","desc": "Fast attention-grabbing opening zoom easing back"},
     {"id": "punch_zoom",     "label": "Viral Punch Zoom (100→112%)", "desc": "Snappy retention zooms on key hooks & beats"},
-    {"id": "ken_burns_push", "label": "Slow Cinema Push-In",          "desc": "Smooth continuous documentary push"},
-    {"id": "handheld_doc",   "label": "Organic Handheld Doc",         "desc": "Subtle breathing motion for authentic feel"},
-    {"id": "orbit_drift",    "label": "Gentle Pan / Drift",           "desc": "Soft lateral drift for product & B-roll scenes"},
-    {"id": "calm_tripod",    "label": "Locked Tripod (Ultra Clean)",  "desc": "Zero digital zoom — max pixel sharpness"},
+    {"id": "ken_burns_push", "label": "Slow Cinema Push-In",          "desc": "Smooth eased documentary push toward eye line"},
+    {"id": "handheld_doc",   "label": "Organic Handheld Doc",         "desc": "Dual-wave subtle breathing motion (sharpness locked)"},
+    {"id": "orbit_drift",    "label": "Gentle Pan / Drift",           "desc": "Smooth eased lateral glide for product & B-roll"},
+    {"id": "calm_tripod",    "label": "Locked Tripod (Ultra Clean)",  "desc": "Zero digital zoom — maximum native pixel sharpness"},
+]
+
+CAPTION_PLACEMENTS: list[dict[str, str]] = [
+    {"id": "auto",           "label": "Auto (Smart Safe Zone)",       "group": "Smart & Face-Aware", "badge": "AUTO", "desc": "Picks best clear zone away from face & app UI"},
+    {"id": "safe_bottom",    "label": "Standard Safe Bottom",         "group": "Smart & Face-Aware", "badge": "",     "desc": "Clean classic Reel/YouTube lower safe area"},
+    {"id": "chin_track",     "label": "Follow Chin (Face-Aware)",     "group": "Smart & Face-Aware", "badge": "NEW",  "desc": "YuNet locks caption right below speaker's chin"},
+    {"id": "above_head",     "label": "Above Actor Head",             "group": "Smart & Face-Aware", "badge": "HOT",  "desc": "Floats cleanly above the speaker's headroom"},
+    {"id": "behind_actor",   "label": "Behind the Actor (3D Depth)",  "group": "Viral 3D & Curved",  "badge": "HOT",  "desc": "Giant text layered behind speaker via rembg ONNX"},
+    {"id": "curved_arc",     "label": "Curved Arc (Over Head)",       "group": "Viral 3D & Curved",  "badge": "NEW",  "desc": "Smooth rainbow arc text bending above speaker"},
+    {"id": "curved_under",   "label": "Curved Smile (Under Chin)",    "group": "Viral 3D & Curved",  "badge": "NEW",  "desc": "Upward cradle arc hugging below chin or product"},
+    {"id": "diagonal_tilt",  "label": "Diagonal Tilt (-8°)",          "group": "Viral 3D & Curved",  "badge": "NEW",  "desc": "Energetic slanted creator typography"},
+    {"id": "side_callout",   "label": "Side Callout (Auto Empty)",    "group": "Split & Layout",     "badge": "NEW",  "desc": "Automatically uses open left/right space by face"},
+    {"id": "left_stack",     "label": "Left Vertical Column",         "group": "Split & Layout",     "badge": "",     "desc": "Stacked bold captions pinned on left third"},
+    {"id": "right_stack",    "label": "Right Vertical Column",        "group": "Split & Layout",     "badge": "",     "desc": "Stacked bold captions pinned on right third"},
+    {"id": "hook_to_bottom", "label": "Center Hook → Bottom Body",    "group": "Split & Layout",     "badge": "HOT",  "desc": "Big center punch hook (0–3s), then safe bottom"},
+    {"id": "top_banner",     "label": "Top Floating Header",          "group": "Split & Layout",     "badge": "",     "desc": "Clean headline pinned in upper third"},
 ]
 
 TRANSITION_STYLES: list[dict[str, str]] = [
@@ -127,6 +145,7 @@ def detect_caption_style_from_prompt(prompt: str, requested: str = "auto") -> st
         (("karaoke", "word highlight", "sing along"), "karaoke_highlight"),
         (("typewriter", "investigative", "true crime"), "typewriter_doc"),
         (("stacked", "vertical punch"), "stacked_punch"),
+        (("outline", "ghost", "hollow"), "outline_ghost"),
         (("mono", "terminal", "code style"), "minimal_mono"),
         (("bold creator", "creator bold"), "bold_creator"),
         (("cinema", "netflix", "documentary", "film subtitle", "serif"), "cinema_subtitle"),
@@ -154,12 +173,40 @@ def detect_camera_style_from_prompt(prompt: str, requested: str = "auto") -> str
         return "calm_tripod"
     if any(k in pl for k in ("orbit", "drift", "pan", "parallax", "luxury")):
         return "orbit_drift"
+    if any(k in pl for k in ("snap hook", "hook zoom", "snap zoom")):
+        return "snap_hook_zoom"
     return "ken_burns_push"
+
+
+def detect_placement_from_prompt(prompt: str, requested: str = "auto") -> str:
+    req = (requested or "auto").strip().lower()
+    valid = {x["id"] for x in CAPTION_PLACEMENTS if x["id"] != "auto"}
+    if req in valid:
+        return req
+    pl = (prompt or "").lower()
+    rules = [
+        (("behind actor", "behind speaker", "behind head", "behind person", "3d depth", "text behind"), "behind_actor"),
+        (("curved under", "smile arc", "under curve"), "curved_under"),
+        (("curve", "curved", "arc text", "rainbow text"), "curved_arc"),
+        (("above head", "over head", "on head", "top of head", "actor head"), "above_head"),
+        (("follow chin", "under chin", "chin track"), "chin_track"),
+        (("diagonal", "tilt", "slant"), "diagonal_tilt"),
+        (("left side", "left column", "left stack"), "left_stack"),
+        (("right side", "right column", "right stack"), "right_stack"),
+        (("side callout", "beside actor", "next to speaker"), "side_callout"),
+        (("center hook", "hook to bottom"), "hook_to_bottom"),
+        (("top banner", "top header", "upper third"), "top_banner"),
+    ]
+    for kws, pid in rules:
+        if any(k in pl for k in kws):
+            return pid
+    return "safe_bottom"
 
 
 def get_public_presets() -> dict[str, Any]:
     return {
         "caption_styles": CAPTION_STYLES,
+        "caption_placements": CAPTION_PLACEMENTS,
         "camera_styles": CAMERA_STYLES,
         "transition_styles": TRANSITION_STYLES,
         "blueprints": REEL_BLUEPRINTS,

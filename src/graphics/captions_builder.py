@@ -36,6 +36,7 @@ STYLES = [
     "glass_pill",
     "neon_glow",
     "two_tone_editorial",
+    "outline_ghost",
     "reel_bounce",
 ]
 
@@ -120,6 +121,11 @@ STYLE_CSS = {
         "text_col": "#f8f4ec", "shadow": "0 4px 16px rgba(0,0,0,0.85)",
         "weight": 600, "key_weight": 900, "tracking": "-0.01em", "underline": True,
     },
+    "outline_ghost": {
+        "max_words": 3, "font_mul": 1.32, "upper": True, "bg": "transparent",
+        "text_col": "rgba(255,255,255,0.08)", "shadow": "0 4px 16px rgba(0,0,0,0.6)",
+        "weight": 900, "key_weight": 900, "tracking": "0.02em", "underline": False,
+    },
     "reel_bounce": {
         "max_words": 3, "font_mul": 1.22, "upper": False, "bg": "transparent",
         "text_col": "#ffffff", "shadow": "0 5px 18px rgba(0,0,0,0.88)",
@@ -182,24 +188,45 @@ def _resolve_safe_y(height: int, aspect: str, safe_zones_path: Path | None) -> i
     return int(round(height * default_ratio))
 
 
-def write_styled_ass(groups: list[list[dict]], out_ass: Path, style: str, w: int, h: int, accent: str, safe_y: int) -> None:
+def write_styled_ass(
+    groups: list[list[dict]],
+    out_ass: Path,
+    style: str,
+    w: int,
+    h: int,
+    accent: str,
+    safe_y: int,
+    placement_cfg: dict | None = None,
+) -> None:
     cfg = STYLE_CSS[style]
     scale = min(w, h) / 1080.0
     fs = int(round(56 * cfg["font_mul"] * scale))
     outline = (
-        round(4.4 * scale, 1) if style in ("beast_bold", "hormozi_pop")
+        round(4.6 * scale, 1) if style in ("beast_bold", "hormozi_pop", "outline_ghost")
         else (round(2.8 * scale, 1) if style in ("bold_creator", "stacked_punch", "reel_bounce", "neon_glow") else round(1.8 * scale, 1))
     )
-    shadow = round(3.0 * scale, 1) if style in ("hormozi_pop", "beast_bold") else round(2.2 * scale, 1)
+    shadow = round(3.0 * scale, 1) if style in ("hormozi_pop", "beast_bold") else (0.0 if style == "outline_ghost" else round(2.2 * scale, 1))
     border_style = 3 if style in ("minimal_mono", "glass_pill") else 1
-    margin_v = max(int(40 * scale), h - safe_y - fs)
+    pc = placement_cfg or {}
+    align = int(pc.get("alignment", 2))
+    margin_v = int(pc.get("margin_v", max(int(40 * scale), h - safe_y - fs)))
+    margin_l = int(pc.get("margin_l", int(70 * scale)))
+    margin_r = int(pc.get("margin_r", int(70 * scale)))
+    angle = int(pc.get("angle", 0))
+    hook_center = bool(pc.get("hook_center", False))
     font_name = (
         "Consolas" if style == "minimal_mono"
         else ("Georgia" if style in ("cinema_subtitle", "two_tone_editorial")
-              else ("Impact" if style in ("hormozi_pop", "beast_bold") else "Arial"))
+              else ("Impact" if style in ("hormozi_pop", "beast_bold", "outline_ghost") else "Arial"))
     )
-    prim = "&H00EAF2F5" if style == "cinema_subtitle" else ("&H00ECF4FA" if style == "two_tone_editorial" else "&H00FFFFFF")
-    out_col = "&H00FFCC38" if style == "neon_glow" else ("&H00000000" if style in ("hormozi_pop", "beast_bold") else "&H00090C11")
+    prim = (
+        "&HF0FFFFFF" if style == "outline_ghost"
+        else ("&H00EAF2F5" if style == "cinema_subtitle" else ("&H00ECF4FA" if style == "two_tone_editorial" else "&H00FFFFFF"))
+    )
+    out_col = (
+        "&H00FFFFFF" if style == "outline_ghost"
+        else ("&H00FFCC38" if style == "neon_glow" else ("&H00000000" if style in ("hormozi_pop", "beast_bold") else "&H00090C11"))
+    )
     back_col = "&H900D1119" if style == "glass_pill" else "&H80090C11"
     bold = -1 if cfg["weight"] >= 700 else 0
     header = f"""[Script Info]
@@ -212,23 +239,23 @@ ScaledBorderAndShadow: yes
 
 [V4+ Styles]
 Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding
-Style: Default,{font_name},{fs},{prim},{hex_to_ass_bgr(accent)},{out_col},{back_col},{bold},0,0,0,100,100,0,0,{border_style},{outline},{shadow},2,{int(70*scale)},{int(70*scale)},{margin_v},1
+Style: Default,{font_name},{fs},{prim},{hex_to_ass_bgr(accent)},{out_col},{back_col},{bold},0,0,0,100,100,0,{angle},{border_style},{outline},{shadow},{align},{margin_l},{margin_r},{margin_v},1
 
 [Events]
 Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
 """
     lines = [header.rstrip()]
     acc_tag = hex_to_ass_bgr("#facc15" if style == "hormozi_pop" else ("#4ade80" if style == "beast_bold" else accent))
-    for grp in groups:
+    for gi, grp in enumerate(groups):
         s, e = grp[0]["start"], max(grp[0]["start"] + 0.35, grp[-1]["end"] + 0.1)
+        pos_prefix = "{\\an5\\fscx125\\fscy125}" if (hook_center and s < 3.2) else ""
         if style == "karaoke_highlight":
             parts = []
             for wd in grp:
                 cs = max(8, int(round((wd["end"] - wd["start"]) * 100)))
                 parts.append(f"{{\\k{cs}}}{wd['text']}")
-            txt = " ".join(parts)
+            txt = pos_prefix + " ".join(parts)
         elif style in ("hormozi_pop", "beast_bold"):
-            # Kinetic word pop-in bounce with high-contrast power-word color!
             anim = "{\\fscx82\\fscy82\\t(0,95,\\fscx112\\fscy112)\\t(95,180,\\fscx100\\fscy100)}"
             words_up = [wd["text"].upper() for wd in grp]
             hi_idx = max(range(len(words_up)), key=lambda idx: len(words_up[idx]))
@@ -236,27 +263,34 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
                 f"{{\\c{acc_tag}}}{w_txt}{{\\c&H00FFFFFF}}" if i == hi_idx else w_txt
                 for i, w_txt in enumerate(words_up)
             ]
-            txt = anim + " ".join(parts)
+            txt = pos_prefix + anim + " ".join(parts)
+        elif style == "outline_ghost":
+            anim = "{\\fad(70,70)\\fscx92\\fscy92\\t(0,120,\\fscx100\\fscy100)}"
+            txt = pos_prefix + anim + " ".join(wd["text"].upper() for wd in grp)
         elif style == "reel_bounce":
             anim = "{\\fad(45,65)\\fscx88\\fscy88\\t(0,110,\\fscx106\\fscy106)\\t(110,190,\\fscx100\\fscy100)}"
             parts = [f"{{\\c{acc_tag}}}{wd['text']}{{\\c&H00FFFFFF}}" if i == len(grp) - 1 else wd["text"] for i, wd in enumerate(grp)]
-            txt = anim + " ".join(parts)
+            txt = pos_prefix + anim + " ".join(parts)
         elif style == "neon_glow":
             anim = "{\\fad(90,90)\\blur2}"
-            txt = anim + " ".join(wd["text"].upper() for wd in grp)
+            txt = pos_prefix + anim + " ".join(wd["text"].upper() for wd in grp)
         elif style == "glass_pill":
             anim = "{\\fad(75,75)}"
-            txt = anim + " ".join(wd["text"] for wd in grp)
+            txt = pos_prefix + anim + " ".join(wd["text"] for wd in grp)
         elif style == "two_tone_editorial":
             parts = [f"{{\\b1\\c{acc_tag}}}{wd['text']}{{\\b0\\c&H00ECF4FA}}" if i == len(grp) - 1 else wd["text"] for i, wd in enumerate(grp)]
-            txt = "{\\fad(80,80)}" + " ".join(parts)
+            txt = pos_prefix + "{\\fad(80,80)}" + " ".join(parts)
         elif style in ("bold_creator", "stacked_punch"):
             txt = " ".join(wd["text"].upper() for wd in grp)
             if len(grp) >= 2:
                 parts = [f"{{\\c{acc_tag}}}{wd['text'].upper()}{{\\c}}" if i == len(grp) - 1 else wd["text"].upper() for i, wd in enumerate(grp)]
                 txt = ("\\N" if style == "stacked_punch" else " ").join(parts)
+            txt = pos_prefix + txt
         else:
-            txt = " ".join(wd["text"] for wd in grp)
+            txt = pos_prefix + " ".join(wd["text"] for wd in grp)
+        # Stack vertically for side column placements
+        if align in (4, 6) and "\\N" not in txt and len(grp) >= 2:
+            txt = txt.replace(" ", "\\N", 1)
         txt = txt.replace("\n", " ")
         lines.append(f"Dialogue: 0,{fmt_ass_time(s)},{fmt_ass_time(e)},Default,,0,0,0,,{txt}")
     out_ass.parent.mkdir(parents=True, exist_ok=True)
@@ -276,6 +310,7 @@ def build_html(
     aspect: str = "9:16",
     safe_zones_path: Path | None = None,
     ass_out: Path | None = None,
+    placement_cfg: dict | None = None,
 ) -> dict:
     if style not in STYLE_CSS:
         raise ValueError(f"Unknown caption style '{style}'. Choices: {', '.join(STYLES)}")
@@ -391,7 +426,7 @@ def build_html(
     out_p.parent.mkdir(parents=True, exist_ok=True)
     out_p.write_text(doc, encoding="utf-8")
     if ass_out:
-        write_styled_ass(groups, ass_out, style, w, h, accent, sy)
+        write_styled_ass(groups, ass_out, style, w, h, accent, sy, placement_cfg=placement_cfg)
     print(f"CAPTIONS_OK: style={style} res={w}x{h} groups={len(groups)} cps_warns={len(cps_warnings)} -> {out_p}")
     return {"style": style, "resolution": f"{w}x{h}", "groups": len(groups), "cps_warnings": cps_warnings, "html": str(out_p), "ass": str(ass_out) if ass_out else ""}
 

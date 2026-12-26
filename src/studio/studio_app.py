@@ -45,7 +45,7 @@ import versioning  # noqa: E402
 import agent_crew  # noqa: E402
 import creative_presets  # noqa: E402
 
-STUDIO_VERSION = "7.3.0"
+STUDIO_VERSION = "7.4.0"
 INSTALL_STAMP = CLIENTS_DIR / ".ovs_installed.ok"
 SCORES_FILE = CLIENTS_DIR / ".ovs_scores.json"
 HISTORY_FILE = CLIENTS_DIR / ".ovs_history.json"
@@ -928,6 +928,7 @@ class StudioHandler(BaseHTTPRequestHandler):
                     "scenes": em.get("scene_count") or 0,
                     "transitions": ", ".join(em.get("transitions_used") or []),
                     "captions_style": ca.get("captions_style") or em.get("caption_style") or "",
+                    "captions_placement": ca.get("captions_placement") or em.get("caption_placement") or "",
                     "camera_style": ca.get("camera_style") or em.get("camera_style") or "",
                     "agent_passes": ar.get("passes_run") or 0,
                     "vision_score": ar.get("vision_score"),
@@ -1800,6 +1801,8 @@ class StudioHandler(BaseHTTPRequestHandler):
             if tx_pref == "auto" and l_prefs.get("transition_style"):
                 tx_pref = _tx_norm.get(str(l_prefs["transition_style"]).lower(), str(l_prefs["transition_style"]).lower())
             cap_pref = cap_raw if cap_raw != "auto" else str(l_prefs.get("caption_style") or "auto").strip().lower()
+            cap_place_raw = str(data.get("caption_placement") or "auto").strip().lower()
+            cap_place_pref = cap_place_raw if cap_place_raw != "auto" else str(l_prefs.get("caption_placement") or "auto").strip().lower()
             cam_pref = cam_raw if cam_raw != "auto" else str(l_prefs.get("camera_style") or "auto").strip().lower()
             style_note = str(l_prefs.get("auto_summary") or "")
             if learned.get("custom_notes"):
@@ -1844,6 +1847,7 @@ class StudioHandler(BaseHTTPRequestHandler):
                             pacing=pacing_pref,
                             transition_style=tx_pref,
                             caption_style=cap_pref,
+                            caption_placement=cap_place_pref,
                             camera_style=cam_pref,
                             music_mode=music_mode,
                             lut_path=lut_path if (lut_path and lut_path.exists()) else None,
@@ -1879,6 +1883,7 @@ class StudioHandler(BaseHTTPRequestHandler):
                             pacing=pacing_pref,
                             transition_style=tx_pref,
                             caption_style=cap_pref,
+                            caption_placement=cap_place_pref,
                             camera_style=cam_pref,
                             music_mode=music_mode,
                             lut_path=lut_path if (lut_path and lut_path.exists()) else None,
@@ -1949,6 +1954,7 @@ class StudioHandler(BaseHTTPRequestHandler):
                         "agentic_mode": agentic_mode,
                         "agent_report": agent_report,
                         "caption_style": ca.get("captions_style") or cap_pref,
+                        "caption_placement": ca.get("captions_placement") or cap_place_pref,
                         "camera_style": ca.get("camera_style") or cam_pref,
                         "prompt": prompt_txt,
                         "applied_learned_style": bool(l_prefs),

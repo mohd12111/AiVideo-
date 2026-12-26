@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Open Video Studio v7.3 — Clients &amp; 4K Studio</title>
+  <title>Open Video Studio v7.4 — Clients &amp; 4K Studio</title>
   <link rel="stylesheet" href="styles.css" />
 </head>
 <body>
@@ -12,7 +12,7 @@
   <header class="topbar">
     <div class="brand">
       <div class="brand-mark"><svg class="ico" viewBox="0 0 24 24"><polygon points="6 4 20 12 6 20 6 4" fill="currentColor" stroke="none"/></svg></div>
-      Open Video Studio <span class="ver">v7.3</span>
+      Open Video Studio <span class="ver">v7.4</span>
     </div>
     <button class="btn sec sm" onclick="openModal('modalNewClient')">+ New Client</button>
     <button class="btn sm" onclick="openAddVideoModal()">+ Add Video</button>
@@ -766,14 +766,19 @@
     </div>
 
     <div class="se-styles-card">
-      <div class="se-styles-grid">
+      <div class="se-styles-grid se-styles-4">
         <div>
-          <label class="fl" style="margin-bottom:3px">Caption Style (14)</label>
+          <label class="fl" style="margin-bottom:3px">Caption Style (15)</label>
           <div id="seCapDd"></div>
           <input type="hidden" id="seCapStyle" value="auto" />
         </div>
         <div>
-          <label class="fl" style="margin-bottom:3px">Camera Motion (6)</label>
+          <label class="fl" style="margin-bottom:3px">Placement (12)</label>
+          <div id="sePlaceDd"></div>
+          <input type="hidden" id="sePlaceStyle" value="auto" />
+        </div>
+        <div>
+          <label class="fl" style="margin-bottom:3px">Camera Motion (7)</label>
           <div id="seCamDd"></div>
           <input type="hidden" id="seCamStyle" value="auto" />
         </div>
@@ -783,7 +788,7 @@
           <input type="hidden" id="seTxStyle" value="auto" />
         </div>
       </div>
-      <div id="seLivePreviewRow" class="se-prev-grid"></div>
+      <div id="seLivePreviewRow" class="se-prev-grid se-prev-4"></div>
     </div>
 
     <div id="seLearnedBox" class="style-pill-box hide" style="margin-top:8px">
@@ -1006,8 +1011,9 @@
       <button class="btn ghost sm" onclick="closeModal('modalStylePreview')">Close</button>
     </div>
     <div class="chips" style="margin-bottom:12px">
-      <button type="button" class="chip active" data-sp-tab="caption" onclick="setStylePreviewTab('caption')">Captions (14)</button>
-      <button type="button" class="chip" data-sp-tab="camera" onclick="setStylePreviewTab('camera')">Camera Motion (6)</button>
+      <button type="button" class="chip active" data-sp-tab="caption" onclick="setStylePreviewTab('caption')">Captions (15)</button>
+      <button type="button" class="chip" data-sp-tab="placement" onclick="setStylePreviewTab('placement')">Placement (12)</button>
+      <button type="button" class="chip" data-sp-tab="camera" onclick="setStylePreviewTab('camera')">Camera Motion (7)</button>
       <button type="button" class="chip" data-sp-tab="tx" onclick="setStylePreviewTab('tx')">Transitions (18)</button>
     </div>
     <div id="spGalleryGrid" class="sp-grid"></div>

@@ -1919,15 +1919,22 @@ async function ensureCreativePresets() {
   try { CREATIVE_PRESETS = await apiFetch("/api/creative/presets"); } catch {}
   return CREATIVE_PRESETS;
 }
-function _renderSeStyleDropdowns(capPick = "auto", camPick = "auto", txPick = "auto") {
-  const cp = CREATIVE_PRESETS || { caption_styles: [], camera_styles: [], transition_styles: [] };
+function _renderSeStyleDropdowns(capPick = "auto", camPick = "auto", txPick = "auto", placePick = "auto") {
+  const cp = CREATIVE_PRESETS || { caption_styles: [], caption_placements: [], camera_styles: [], transition_styles: [] };
   const capGroups = new Map();
   for (const x of (cp.caption_styles || [])) {
     const g = x.group || "Styles";
     if (!capGroups.has(g)) capGroups.set(g, []);
     capGroups.get(g).push({ value: x.id, label: x.label, badge: x.badge || "", badgeCls: x.badge === "HOT" ? "warn" : (x.badge === "NEW" ? "blue" : (x.badge === "AUTO" ? "ok" : "")) });
   }
+  const plGroups = new Map();
+  for (const x of (cp.caption_placements || [])) {
+    const g = x.group || "Positions";
+    if (!plGroups.has(g)) plGroups.set(g, []);
+    plGroups.get(g).push({ value: x.id, label: x.label, badge: x.badge || "", badgeCls: x.badge === "HOT" ? "warn" : (x.badge === "NEW" ? "blue" : (x.badge === "AUTO" ? "ok" : "")) });
+  }
   _renderCustomDd("seCapDd", "seCapStyle", Array.from(capGroups.entries()).map(([label, items]) => ({ label, items })), capPick, "_refreshSeStylePreviews");
+  _renderCustomDd("sePlaceDd", "sePlaceStyle", Array.from(plGroups.entries()).map(([label, items]) => ({ label, items })), placePick, "_refreshSeStylePreviews");
   _renderCustomDd("seCamDd", "seCamStyle", [{
     label: "Camera Movement",
     items: (cp.camera_styles || []).map((x) => ({ value: x.id, label: x.label, badge: x.id === "auto" ? "AUTO" : "", badgeCls: "ok" })),
@@ -1938,32 +1945,64 @@ function _renderSeStyleDropdowns(capPick = "auto", camPick = "auto", txPick = "a
   }], txPick, "_refreshSeStylePreviews");
   _refreshSeStylePreviews();
 }
+const _ACTOR_SIL_SVG = `<svg class="sp-actor-svg" viewBox="0 0 120 120" aria-hidden="true">
+  <defs><linearGradient id="ovSil" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#475569"/><stop offset="100%" stop-color="#0f172a"/></linearGradient></defs>
+  <ellipse cx="60" cy="40" rx="19" ry="22" fill="url(#ovSil)"/>
+  <path d="M22 122 C24 82, 42 70, 60 70 C78 70, 96 82, 98 122 Z" fill="url(#ovSil)"/>
+</svg>`;
 function _capDemoHtml(id) {
   const s = id || "editorial_frameless";
+  if (s === "karaoke_highlight") return `<div class="cap-demo karaoke_highlight"><span class="kw w1">Watch</span> <span class="kw w2">This</span> <span class="kw w3">Now</span></div>`;
   if (s === "stacked_punch") return `<div class="cap-demo ${esc(s)}"><span>MAKE IT</span><b>VIRAL</b></div>`;
   if (s === "beast_bold") return `<div class="cap-demo ${esc(s)}"><b>WIN</b> BIG</div>`;
+  if (s === "outline_ghost") return `<div class="cap-demo outline_ghost">IMPACT</div>`;
   if (s === "typewriter_doc") return `<div class="cap-demo ${esc(s)}">Case file #04</div>`;
   if (s === "minimal_mono") return `<div class="cap-demo ${esc(s)}">&gt; precision_4k</div>`;
   return `<div class="cap-demo ${esc(s)}">Edit <b>Smarter</b></div>`;
+}
+function _curvedSvgDemo(invert = false, uid = "a") {
+  const d = invert ? "M 22 68 Q 100 108 178 68" : "M 22 44 Q 100 2 178 44";
+  return `<svg class="sp-curved-svg" viewBox="0 0 200 100" aria-hidden="true">
+    <defs><path id="arc_${uid}" d="${d}"/></defs>
+    <text fill="#facc15" stroke="#000" stroke-width="2.2" paint-order="stroke" font-family="Impact,Arial Black,sans-serif" font-size="18" font-weight="900" letter-spacing="1.5">
+      <textPath href="#arc_${uid}" startOffset="50%" text-anchor="middle">WATCH THIS</textPath>
+    </text>
+  </svg>`;
+}
+function _actorStageHtml(capId, placeId, uid = "p") {
+  const pl = placeId || "safe_bottom";
+  const inner = (pl === "curved_arc")
+    ? _curvedSvgDemo(false, uid)
+    : (pl === "curved_under" ? _curvedSvgDemo(true, uid) : _capDemoHtml(capId));
+  return `<div class="sp-actor-stage">
+    <div class="sp-actor-bg-glow"></div>
+    <div class="sp-cap-layer pos-${esc(pl)}">${inner}</div>
+    ${_ACTOR_SIL_SVG}
+  </div>`;
 }
 function _refreshSeStylePreviews() {
   const row = document.getElementById("seLivePreviewRow");
   if (!row) return;
   const cap = document.getElementById("seCapStyle")?.value || "auto";
+  const pl = document.getElementById("sePlaceStyle")?.value || "auto";
   const cam = document.getElementById("seCamStyle")?.value || "auto";
   const tx = document.getElementById("seTxStyle")?.value || "auto";
   row.innerHTML = `
-    <div class="sp-mini-card" onclick="openStylePreviewModal('caption')" title="Click to browse all 14 live caption previews">
-      <div class="sp-mini-stage">${_capDemoHtml(cap)}</div>
-      <div class="sp-mini-foot"><span>Live Caption</span><b>See all 14 ↗</b></div>
+    <div class="sp-mini-card" onclick="openStylePreviewModal('caption')" title="Browse all 15 caption styles">
+      <div class="sp-mini-stage">${_actorStageHtml(cap, pl === 'auto' ? 'safe_bottom' : pl, 'm1')}</div>
+      <div class="sp-mini-foot"><span>Style</span><b>All 15 ↗</b></div>
     </div>
-    <div class="sp-mini-card" onclick="openStylePreviewModal('camera')" title="Click to browse all 6 live camera motion previews">
-      <div class="sp-mini-stage"><div class="cam-scene ${esc(cam)}"></div></div>
-      <div class="sp-mini-foot"><span>Live Camera</span><b>See all 6 ↗</b></div>
+    <div class="sp-mini-card" onclick="openStylePreviewModal('placement')" title="Browse all 12 placements (Behind Actor, Curved, Above Head...)">
+      <div class="sp-mini-stage">${_actorStageHtml(cap === 'auto' ? 'hormozi_pop' : cap, pl === 'auto' ? 'behind_actor' : pl, 'm2')}</div>
+      <div class="sp-mini-foot"><span>Placement</span><b>All 12 ↗</b></div>
     </div>
-    <div class="sp-mini-card" onclick="openStylePreviewModal('tx')" title="Click to browse all 18 live transition previews">
+    <div class="sp-mini-card" onclick="openStylePreviewModal('camera')" title="Browse all 7 camera motion previews">
+      <div class="sp-mini-stage"><div class="cam-scene ${esc(cam)}"><div class="cam-grid-ov"></div><div class="cam-face-box"></div></div></div>
+      <div class="sp-mini-foot"><span>Camera</span><b>All 7 ↗</b></div>
+    </div>
+    <div class="sp-mini-card" onclick="openStylePreviewModal('tx')" title="Browse all 18 unique transition previews">
       <div class="sp-mini-stage"><div class="tx-stage"><div class="tx-a">A</div><div class="tx-b ${esc(tx)}">B</div></div></div>
-      <div class="sp-mini-foot"><span>Live Transition</span><b>See all 18 ↗</b></div>
+      <div class="sp-mini-foot"><span>Transition</span><b>All 18 ↗</b></div>
     </div>`;
 }
 let SP_TAB = "caption";
@@ -1977,24 +2016,34 @@ function setStylePreviewTab(tab) {
   SP_TAB = tab;
   document.querySelectorAll("[data-sp-tab]").forEach((b) => b.classList.toggle("active", b.dataset.spTab === tab));
   const grid = document.getElementById("spGalleryGrid");
-  const cp = CREATIVE_PRESETS || { caption_styles: [], camera_styles: [], transition_styles: [] };
+  const cp = CREATIVE_PRESETS || { caption_styles: [], caption_placements: [], camera_styles: [], transition_styles: [] };
   if (!grid) return;
   const curCap = document.getElementById("seCapStyle")?.value || "auto";
+  const curPl = document.getElementById("sePlaceStyle")?.value || "auto";
   const curCam = document.getElementById("seCamStyle")?.value || "auto";
   const curTx = document.getElementById("seTxStyle")?.value || "auto";
   if (tab === "caption") {
-    grid.innerHTML = (cp.caption_styles || []).map((x) => `
+    grid.innerHTML = (cp.caption_styles || []).map((x, i) => `
       <button type="button" class="sp-card${curCap === x.id ? ' sel' : ''}" onclick="pickStyleFromGallery('caption','${esc(x.id)}')">
-        <div class="sp-mini-stage">${_capDemoHtml(x.id)}</div>
+        <div class="sp-mini-stage">${_actorStageHtml(x.id, curPl === 'auto' ? 'safe_bottom' : curPl, 'c' + i)}</div>
         <div class="sp-card-meta">
           <div class="sp-card-title"><span>${esc(x.label)}</span>${x.badge ? `<span class="badge ${x.badge==='HOT'?'miss':'ok'}">${esc(x.badge)}</span>` : ""}</div>
           <div class="sp-card-desc">${esc(x.group || '')}</div>
         </div>
       </button>`).join("");
+  } else if (tab === "placement") {
+    grid.innerHTML = (cp.caption_placements || []).map((x, i) => `
+      <button type="button" class="sp-card${curPl === x.id ? ' sel' : ''}" onclick="pickStyleFromGallery('placement','${esc(x.id)}')">
+        <div class="sp-mini-stage">${_actorStageHtml(x.id === 'behind_actor' ? 'hormozi_pop' : (curCap === 'auto' ? 'hormozi_pop' : curCap), x.id, 'p' + i)}</div>
+        <div class="sp-card-meta">
+          <div class="sp-card-title"><span>${esc(x.label)}</span>${x.badge ? `<span class="badge ${x.badge==='HOT'?'miss':'ok'}">${esc(x.badge)}</span>` : ""}</div>
+          <div class="sp-card-desc">${esc(x.desc || '')}</div>
+        </div>
+      </button>`).join("");
   } else if (tab === "camera") {
     grid.innerHTML = (cp.camera_styles || []).map((x) => `
       <button type="button" class="sp-card${curCam === x.id ? ' sel' : ''}" onclick="pickStyleFromGallery('camera','${esc(x.id)}')">
-        <div class="sp-mini-stage"><div class="cam-scene ${esc(x.id)}"></div></div>
+        <div class="sp-mini-stage"><div class="cam-scene ${esc(x.id)}"><div class="cam-grid-ov"></div><div class="cam-face-box"></div></div></div>
         <div class="sp-card-meta">
           <div class="sp-card-title"><span>${esc(x.label)}</span></div>
           <div class="sp-card-desc">${esc(x.desc || '')}</div>
@@ -2013,9 +2062,10 @@ function setStylePreviewTab(tab) {
 }
 function pickStyleFromGallery(tab, id) {
   const cap = tab === "caption" ? id : (document.getElementById("seCapStyle")?.value || "auto");
+  const pl = tab === "placement" ? id : (document.getElementById("sePlaceStyle")?.value || "auto");
   const cam = tab === "camera" ? id : (document.getElementById("seCamStyle")?.value || "auto");
   const tx = tab === "tx" ? id : (document.getElementById("seTxStyle")?.value || "auto");
-  _renderSeStyleDropdowns(cap, cam, tx);
+  _renderSeStyleDropdowns(cap, cam, tx, pl);
   closeModal("modalStylePreview");
   toast(`Selected: ${id.replace(/_/g, " ")}`);
 }
@@ -2169,6 +2219,7 @@ async function submitStartEdit() {
         split_scenes: true,
         pacing: "auto",
         caption_style: document.getElementById("seCapStyle")?.value || "auto",
+        caption_placement: document.getElementById("sePlaceStyle")?.value || "auto",
         camera_style: document.getElementById("seCamStyle")?.value || "auto",
         transition_style: document.getElementById("seTxStyle")?.value || "auto",
         music_track: "auto",

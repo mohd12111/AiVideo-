@@ -985,6 +985,7 @@ def build_multi_scene_edit(
     pacing: str = "auto",
     transition_style: str = "auto",
     caption_style: str = "auto",
+    caption_placement: str = "auto",
     camera_style: str = "auto",
     lut_path: Path | None = None,
     clarity: float = 0.14,
@@ -1016,8 +1017,13 @@ def build_multi_scene_edit(
     scale_base = min(even_w, even_h)
 
     import creative_presets
+    sys.path.insert(0, str(SRC / "graphics"))
+    import spatial_captions
     eff_cap_style = creative_presets.detect_caption_style_from_prompt(prompt, caption_style)
+    eff_cap_place = creative_presets.detect_placement_from_prompt(prompt, caption_placement)
     eff_cam_style = creative_presets.detect_camera_style_from_prompt(prompt, camera_style)
+    face_box = spatial_captions.detect_face_box_norm(src, sample_sec=min(1.5, dur * 0.2))
+    placement_cfg = spatial_captions.resolve_ass_placement(eff_cap_place, even_w, even_h, face_box)
 
     directives = parse_prompt_directives(
         prompt,
@@ -1288,6 +1294,9 @@ def build_multi_scene_edit(
         if not allow_zoom or eff_cam_style == "calm_tripod":
             zoom = 1.0
             framing = "Locked Tripod (1.00x)"
+        elif eff_cam_style == "snap_hook_zoom":
+            zoom = 1.14 if idx == 0 else (1.06 if idx % 2 == 1 else 1.0)
+            framing = "Snap Hook Zoom" if idx == 0 else f"Follow Zoom ({zoom:.2f}x)"
         elif eff_cam_style == "punch_zoom":
             zoom = 1.11 if (idx == 0 or idx % 2 == 1) else 1.02
             framing = f"Punch Zoom ({zoom:.2f}x)"
@@ -1326,9 +1335,9 @@ def build_multi_scene_edit(
                 start_x = max(0.0, min(float(even_w - cw) - span, base_cx - span / 2.0))
                 direction = 1 if idx % 2 == 0 else -1
                 if direction == 1:
-                    vf_base.append(f"crop={cw}:{ch}:'{start_x:.1f}+{span:.1f}*min(1\\,t/{max(0.5,s_dur):.2f})':{int(round(base_cy))}")
+                    vf_base.append(f"crop={cw}:{ch}:'{start_x:.1f}+{span:.1f}*0.5*(1-cos(3.14159*min(1\\,t/{max(0.5,s_dur):.2f})))':{int(round(base_cy))}")
                 else:
-                    vf_base.append(f"crop={cw}:{ch}:'{start_x+span:.1f}-{span:.1f}*min(1\\,t/{max(0.5,s_dur):.2f})':{int(round(base_cy))}")
+                    vf_base.append(f"crop={cw}:{ch}:'{start_x+span:.1f}-{span:.1f}*0.5*(1-cos(3.14159*min(1\\,t/{max(0.5,s_dur):.2f})))':{int(round(base_cy))}")
             else:
                 vf_base.append(f"crop={cw}:{ch}:{int(round(base_cx))}:{int(round(base_cy))}")
             vf_base.append(f"scale={even_w}:{even_h}:flags=lanczos")
@@ -1595,6 +1604,7 @@ def build_multi_scene_edit(
                 c_info = build_html(
                     str(cached_tr_json), str(html_out), "captions-auto",
                     accent_hex, "#60a5fa", [], None, eff_cap_style, res, aspect, None, ass_out,
+                    placement_cfg=placement_cfg,
                 )
                 if ass_out.exists() and c_info.get("groups", 0) > 0:
                     ass_path = ass_out
@@ -1652,14 +1662,34 @@ def build_multi_scene_edit(
         elif rep_ok:
             audio_master = voice_wav
 
-    # Final single clean pass: burn progress bar + animated .ass captions + mux mastered ducked audio!
-    if progress_cb:
-        progress_cb(84, "[5/5] Mastering video with captions, progress bar & mixed audio...")
+    # Optional spatial hook text (behind_actor 3D depth mask OR 4K curved arc PNG!)
+    curved_png: Path | None = None
+    hook_label = (episode_title or (scenes_meta[0]["role"] if scenes_meta else "") or "WATCH THIS").strip()
+    if eff_cap_place in ("curved_arc", "curved_under"):
+        curved_cand = ov_dir / "curved_hook.png"
+        y_cf = (face_box["y"] - 0.06) if (face_box and eff_cap_place == "curved_arc") else (0.72 if eff_cap_place == "curved_under" else 0.18)
+        y_cf = max(0.10, min(0.80, y_cf))
+        curved_png = spatial_captions.render_curved_arc_png(
+            hook_label, curved_cand, even_w, even_h,
+            accent_hex=accent_hex,
+            invert=(eff_cap_place == "curved_under"),
+            y_center_frac=y_cf,
+            outline_only=(eff_cap_style == "outline_ghost"),
+        )
+        if curved_png:
+            elements_added.append(f"Curved Arc ({eff_cap_place})")
+            tools_used.append("spatial_captions (curved)")
 
-    need_v_reencode = bool(use_bar or (ass_path and ass_path.exists()))
+    # Final single clean pass: burn progress bar + curved arc + animated .ass captions + mux mastered ducked audio!
+    if progress_cb:
+        progress_cb(84, "[5/5] Mastering video with captions, spatial layers & mixed audio...")
+
+    need_v_reencode = bool(use_bar or (ass_path and ass_path.exists()) or curved_png)
     final_cmd = ["ffmpeg", "-y", "-hide_banner", "-loglevel", "error", "-i", str(assembled_mp4)]
     if audio_master:
         final_cmd += ["-i", str(audio_master)]
+    if curved_png:
+        final_cmd += ["-loop", "1", "-i", str(curved_png)]
 
     if need_v_reencode:
         vf_final: list[str] = []
@@ -1669,23 +1699,44 @@ def build_multi_scene_edit(
             elements_added.append("Animated Progress Bar")
         if ass_path and ass_path.exists():
             vf_final.append(f"ass=filename='{_esc_filter_path(ass_path)}'")
-        vf_final.append("format=yuv420p")
-        final_cmd += ["-vf", ",".join(vf_final), *v_enc]
+        if curved_png:
+            c_idx = 2 if audio_master else 1
+            base_chain = ",".join(vf_final) if vf_final else "null"
+            fc = f"[0:v]{base_chain}[vb];[{c_idx}:v]format=rgba,fade=t=in:st=0:d=0.3:alpha=1,fade=t=out:st=3.6:d=0.4:alpha=1[cv];[vb][cv]overlay=0:0:enable='lt(t,4.1)':shortest=1,format=yuv420p[vout]"
+            final_cmd += ["-filter_complex", fc, "-map", "[vout]", *v_enc]
+        else:
+            vf_final.append("format=yuv420p")
+            final_cmd += ["-vf", ",".join(vf_final), *v_enc, "-map", "0:v"]
     else:
-        final_cmd += ["-c:v", "copy"]
+        final_cmd += ["-c:v", "copy", "-map", "0:v"]
 
     if audio_master:
-        final_cmd += ["-map", "0:v", "-map", "1:a", "-af", f"loudnorm=I={target_lufs:.1f}:TP=-1.5:LRA=11", *a_enc]
+        final_cmd += ["-map", "1:a", "-af", f"loudnorm=I={target_lufs:.1f}:TP=-1.5:LRA=11", *a_enc]
     elif has_audio:
-        final_cmd += ["-map", "0:v", "-map", "0:a", "-c:a", "copy"]
+        final_cmd += ["-map", "0:a", "-c:a", "copy"]
     else:
         final_cmd += ["-an"]
 
     final_cmd += ["-movflags", "+faststart", str(clean_out)]
     r_fin = subprocess.run(final_cmd, capture_output=True, text=True, timeout=360, creationflags=_NO_WIN)
     if r_fin.returncode != 0 or not clean_out.exists():
-        # Safe fallback: keep assembled video + mastered audio without failing
         shutil.copy2(str(assembled_mp4), str(clean_out))
+
+    # Optional 3D Behind-the-Actor composite on the opening hook (fast half-res rembg ONNX!)
+    if eff_cap_place == "behind_actor":
+        if progress_cb:
+            progress_cb(88, "[5/5] Compositing 3D Behind-the-Actor hook text (rembg ONNX)...")
+        ba_out = ov_dir / "behind_actor_final.mp4"
+        ba_ok, ba_msg = spatial_captions.composite_behind_actor_hook(
+            clean_out, ba_out, hook_label, ov_dir,
+            accent_hex=accent_hex,
+            outline_only=(eff_cap_style == "outline_ghost"),
+            hook_sec=3.2,
+        )
+        if ba_ok and ba_out.exists():
+            ba_out.replace(clean_out)
+            elements_added.append("Behind-Actor 3D Text")
+            tools_used.append(ba_msg)
 
     # Clean heavy internal overlays dir (keep scene_XX.mp4, scene_XX.jpg & scenes_manifest.json!)
     shutil.rmtree(ov_dir, ignore_errors=True)
@@ -1714,6 +1765,7 @@ def build_multi_scene_edit(
         "broll_used": broll_used,
         "elements_added": elements_added,
         "captions_style": eff_cap_style if (ass_path and cap_groups > 0) else "",
+        "captions_placement": eff_cap_place,
         "captions_groups": cap_groups,
         "camera_style": eff_cam_style,
         "progress_bar": use_bar,
