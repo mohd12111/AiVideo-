@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
 """
-Open Video Studio v6.11.0 — Free Commercial-Safe Stock Photo, Video & Audio Client.
+Open Video Studio — Free Commercial-Safe Stock Photo, Video & Audio Client.
 
 Built-in ZERO-KEY providers (enabled by default — NO signup, NO API key needed):
   - Openverse  (WordPress CC0 / PDM / CC-BY high-res photos & ambient audio)
-  - Wikimedia  (Wikimedia Commons high-res CC / Public Domain photos)
+  - Wikimedia  (Wikimedia Commons high-res CC / Public Domain photos & WebM/MP4 videos)
   - NASA       (Public-domain HD .mp4 videos & photos for science/space/engineering)
 
 Optional API-KEY providers:
@@ -54,15 +54,15 @@ PROVIDERS: dict[str, dict[str, Any]] = {
         "free_limit": "Free · No key needed",
     },
     "wikimedia": {
-        "name": "Wikimedia Commons (High-Res Photos · No Key)",
-        "media_types": "photos_only",
+        "name": "Wikimedia Commons (Photos + Videos · No Key)",
+        "media_types": "photos_and_videos",
         "requires_key": False,
         "paused": False,
         "group": "Built-In (No API Key Required)",
         "key_url": "https://commons.wikimedia.org/",
         "key_steps": [
             "No API key or account is needed — Wikimedia Commons is built in and enabled by default.",
-            "Ideal for real-world industrial, engineering, product, science, and documentary photos.",
+            "Ideal for real-world industrial, engineering, product, science, and documentary photos & WebM/MP4 videos.",
             "License and author attribution are saved automatically to stock_licenses.json.",
         ],
         "free_limit": "Free · No key needed",

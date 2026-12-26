@@ -610,6 +610,19 @@ def _find_client_logo(client_dir: Path | None) -> Path | None:
     return logos[0] if logos else None
 
 
+def _readable_accent_rgb(hx: str, default: tuple[int, int, int] = (245, 201, 106)) -> tuple[int, int, int]:
+    """Ensure accent text drawn on dark glass pills stays bright and WCAG-readable."""
+    r, g, b = _hex_to_rgb(hx, default)
+    # Relative luminance approximation; lift dark saturated hues (e.g. #ff0000 -> soft bright coral-red)
+    lum = (0.2126 * r + 0.7152 * g + 0.0722 * b) / 255.0
+    if lum < 0.48:
+        mix = min(0.55, (0.55 - lum) * 1.15)
+        r = int(round(r + (255 - r) * mix))
+        g = int(round(g + (255 - g) * mix))
+        b = int(round(b + (255 - b) * mix))
+    return r, g, b
+
+
 def _render_pill_png(
     out_png: Path,
     text: str,
@@ -656,7 +669,8 @@ def _render_pill_png(
     ty = oy + pad_y
     if subtext:
         s_off = s_box[1]
-        d.text((tx, ty - s_off), subtext.upper(), font=f_sub, fill=(ar, ag, ab, 255))
+        tr, tg, tb = _readable_accent_rgb(accent_hex)
+        d.text((tx, ty - s_off), subtext.upper(), font=f_sub, fill=(tr, tg, tb, 255))
         ty += sh + gap
     d.text((tx, ty - t_box[1]), text, font=f_main, fill=(255, 255, 255, 255))
 
@@ -693,14 +707,30 @@ def _render_framed_image_card(
     ar, ag, ab = _hex_to_rgb(accent_hex)
     d.rounded_rectangle([pad, pad, pad + card_w, pad + card_h], radius=rad, outline=(ar, ag, ab, 220), width=max(2, int(card_w * 0.008)))
     if label:
+        # Clean auto-label: remove "Stock " prefix and shrink/fit so text never clips off the card
+        clean_lbl = re.sub(r"^\s*stock\s+", "", str(label), flags=re.IGNORECASE).strip()
+        max_lw = int(card_w * 0.84)
         fs = max(14, int(card_h * 0.085))
         fnt = _load_font(fs, bold=True)
-        bb = d.textbbox((0, 0), label, font=fnt)
+        bb = d.textbbox((0, 0), clean_lbl, font=fnt)
         lw, lh = bb[2] - bb[0], bb[3] - bb[1]
+        while lw > max_lw and fs > 12:
+            fs -= 2
+            fnt = _load_font(fs, bold=True)
+            bb = d.textbbox((0, 0), clean_lbl, font=fnt)
+            lw, lh = bb[2] - bb[0], bb[3] - bb[1]
+        if lw > max_lw and len(clean_lbl) > 6:
+            while len(clean_lbl) > 4:
+                clean_lbl = clean_lbl[:-1].rstrip()
+                bb = d.textbbox((0, 0), clean_lbl + "…", font=fnt)
+                if bb[2] - bb[0] <= max_lw:
+                    clean_lbl += "…"
+                    lw, lh = bb[2] - bb[0], bb[3] - bb[1]
+                    break
         px, py = int(fs * 0.7), int(fs * 0.35)
         lx, ly = pad + int(card_w * 0.04), pad + card_h - lh - py * 2 - int(card_h * 0.05)
         d.rounded_rectangle([lx, ly, lx + lw + px * 2, ly + lh + py * 2], radius=int(fs * 0.45), fill=(10, 14, 22, 215))
-        d.text((lx + px, ly + py - 2), label, font=fnt, fill=(255, 255, 255, 255))
+        d.text((lx + px, ly + py - 2), clean_lbl, font=fnt, fill=(255, 255, 255, 255))
     out_png.parent.mkdir(parents=True, exist_ok=True)
     canvas.save(out_png, "PNG")
     return out_png
@@ -1730,17 +1760,27 @@ def build_multi_scene_edit(
 
     if need_v_reencode:
         vf_final: list[str] = []
-        if use_bar:
-            bar_h = max(4, int(round(scale_base * 0.0055)))
-            vf_final.append(f"drawbox=x=0:y=0:w='iw*t/{max(0.5, asm_dur):.2f}':h={bar_h}:color={accent_hex}@0.95:t=fill")
-            elements_added.append("Animated Progress Bar")
         if ass_path and ass_path.exists():
             vf_final.append(f"ass=filename='{_esc_filter_path(ass_path)}'")
-        if curved_png:
-            c_idx = 2 if audio_master else 1
+        bar_h = max(4, int(round(scale_base * 0.0055)))
+        if use_bar or curved_png:
             base_chain = ",".join(vf_final) if vf_final else "null"
-            fc = f"[0:v]{base_chain}[vb];[{c_idx}:v]format=rgba,fade=t=in:st=0:d=0.3:alpha=1,fade=t=out:st=3.6:d=0.4:alpha=1[cv];[vb][cv]overlay=0:0:enable='lt(t,4.1)':shortest=1,format=yuv420p[vout]"
-            final_cmd += ["-filter_complex", fc, "-map", "[vout]", *v_enc]
+            fc_parts: list[str] = [f"[0:v]{base_chain}[vb]"]
+            cur_tag = "[vb]"
+            if curved_png:
+                c_idx = 2 if audio_master else 1
+                fc_parts.append(f"[{c_idx}:v]format=rgba,fade=t=in:st=0:d=0.3:alpha=1,fade=t=out:st=3.6:d=0.4:alpha=1[cv]")
+                fc_parts.append(f"{cur_tag}[cv]overlay=0:0:enable='lt(t,4.1)':shortest=1[vcv]")
+                cur_tag = "[vcv]"
+            if use_bar:
+                # Per-frame animated progress bar (drawbox cannot evaluate `t` in width on modern FFmpeg!)
+                bar_col = accent_hex if accent_hex.startswith("#") else f"#{accent_hex}"
+                fc_parts.append(f"color=c={bar_col}@0.95:s={even_w}x{bar_h}:r={fps:.3f}:d={max(0.5, asm_dur):.2f}[pbar]")
+                fc_parts.append(f"{cur_tag}[pbar]overlay=x='-w+(w*t/{max(0.5, asm_dur):.2f})':y=0:shortest=1[vbar]")
+                cur_tag = "[vbar]"
+                elements_added.append("Animated Progress Bar")
+            fc_parts.append(f"{cur_tag}format=yuv420p[vout]")
+            final_cmd += ["-filter_complex", ";".join(fc_parts), "-map", "[vout]", *v_enc]
         else:
             vf_final.append("format=yuv420p")
             final_cmd += ["-vf", ",".join(vf_final), *v_enc, "-map", "0:v"]
@@ -1750,14 +1790,25 @@ def build_multi_scene_edit(
     if audio_master:
         final_cmd += ["-map", "1:a", "-af", f"loudnorm=I={target_lufs:.1f}:TP=-1.5:LRA=11", *a_enc]
     elif has_audio:
-        final_cmd += ["-map", "0:a", "-c:a", "copy"]
+        final_cmd += ["-map", "0:a", "-af", f"loudnorm=I={target_lufs:.1f}:TP=-1.5:LRA=11", *a_enc]
     else:
         final_cmd += ["-an"]
 
     final_cmd += ["-movflags", "+faststart", str(clean_out)]
     r_fin = subprocess.run(final_cmd, capture_output=True, text=True, timeout=360, creationflags=_NO_WIN)
     if r_fin.returncode != 0 or not clean_out.exists():
-        shutil.copy2(str(assembled_mp4), str(clean_out))
+        print(f"FINAL_PASS_WARN (fallback to assembled video + loudnorm): {(r_fin.stderr or '')[-400:]}", file=sys.stderr)
+        fb_fin = ["ffmpeg", "-y", "-hide_banner", "-loglevel", "error", "-i", str(assembled_mp4)]
+        if audio_master:
+            fb_fin += ["-i", str(audio_master), "-map", "0:v", "-map", "1:a", "-c:v", "copy", "-af", f"loudnorm=I={target_lufs:.1f}:TP=-1.5:LRA=11", *a_enc]
+        elif has_audio:
+            fb_fin += ["-map", "0:v", "-map", "0:a", "-c:v", "copy", "-af", f"loudnorm=I={target_lufs:.1f}:TP=-1.5:LRA=11", *a_enc]
+        else:
+            fb_fin += ["-c:v", "copy", "-an"]
+        fb_fin += ["-movflags", "+faststart", str(clean_out)]
+        r_fb = subprocess.run(fb_fin, capture_output=True, text=True, timeout=180, creationflags=_NO_WIN)
+        if r_fb.returncode != 0 or not clean_out.exists():
+            shutil.copy2(str(assembled_mp4), str(clean_out))
 
     # Optional 3D Behind-the-Actor composite on the opening hook (fast half-res rembg ONNX!)
     if eff_cap_place == "behind_actor":
@@ -1817,8 +1868,8 @@ def build_multi_scene_edit(
 
     manifest = {
         "created_at": time.strftime("%Y-%m-%d %H:%M"),
-        "source_rel": src.relative_to(ROOT).as_posix() if ROOT in src.resolve().parents else str(src),
-        "clean_rel": clean_out.relative_to(ROOT).as_posix() if ROOT in clean_out.resolve().parents else str(clean_out),
+        "source_rel": src.resolve().relative_to(ROOT.resolve()).as_posix() if ROOT.resolve() in src.resolve().parents else str(src),
+        "clean_rel": clean_out.resolve().relative_to(ROOT.resolve()).as_posix() if ROOT.resolve() in clean_out.resolve().parents else str(clean_out),
         "prompt": prompt,
         "method": method,
         "pacing": eff_pacing,
@@ -1837,7 +1888,7 @@ def build_multi_scene_edit(
     }
     manifest_path = scenes_dir / "scenes_manifest.json"
     manifest_path.write_text(json.dumps(manifest, indent=2), encoding="utf-8")
-    manifest["manifest_rel"] = manifest_path.relative_to(ROOT).as_posix() if ROOT in manifest_path.resolve().parents else str(manifest_path)
+    manifest["manifest_rel"] = manifest_path.resolve().relative_to(ROOT.resolve()).as_posix() if ROOT.resolve() in manifest_path.resolve().parents else str(manifest_path)
     print(f"SCENES_OK: {len(scenes_meta)} scene(s) ({method}) | music={creative_applied['music_track']} sfx={sfx_count} broll={len(broll_used)} caps={cap_groups} -> {clean_out}")
     return manifest
 
