@@ -1550,7 +1550,13 @@ async function loadSystemStatus() {
     document.getElementById("sysToolsInfo").textContent = `yt-dlp: ${s.tools?.yt_dlp || "not found"} · FFmpeg: ${(s.tools?.ffmpeg || "").split(" ").slice(0, 3).join(" ")}`;
     document.getElementById("sysModelsInfo").textContent = `YuNet face: ${s.models?.yunet ? "OK" : "missing"} · RNNoise: ${s.models?.rnnoise ? "OK" : "missing"}`;
 
-    if (s.ai) _applyAiConfigToUi(s.ai);
+    if (s.ai) {
+      // Never wipe an API key field while the user is actively typing/pasting inside AI Models!
+      const grid = document.getElementById("aiModelsGrid");
+      const hasTyping = grid && Array.from(grid.querySelectorAll("input[type='password']")).some((el) => el.value.trim().length > 0);
+      const hasFocus = grid && grid.contains(document.activeElement) && document.activeElement?.tagName === "INPUT";
+      if (!hasTyping && !hasFocus) _applyAiConfigToUi(s.ai);
+    }
   } catch (e) {
     toast(e.message, 4000);
   }
@@ -2075,10 +2081,12 @@ function _applyAiConfigToUi(ai) {
       </div>
       ${chain.length > 1 ? `<div class="sys-sub" style="margin-top:6px">Auto-failover chain: ${chain.map((m) => `<code>${esc(m)}</code>`).join(" → ")}${cooledTxt}</div>` : cooledTxt}
       <datalist id="${dlId}">${chain.map((m) => `<option value="${esc(m)}"></option>`).join("")}</datalist>
-      <div class="btn-row" style="margin-top:6px;align-items:center">
+      <div class="btn-row" style="margin-top:6px;align-items:center;flex-wrap:wrap">
+        <button class="btn sm" onclick="saveSingleAi('${pid}')">Save Key</button>
         <button class="btn sec sm" onclick="testSingleAi('${pid}')">Test</button>
         ${keyLink}
         ${ent.has_key ? `<button class="btn danger sm" onclick="clearSingleAiKey('${pid}')">Clear Key</button>` : ""}
+        <span id="aist_${pid}" class="sys-sub" style="margin-left:4px;font-weight:700"></span>
       </div>
       ${stepsHtml}`;
     return `<div class="ai-row${ent.enabled ? ' active' : ''}" id="airow_${pid}">
@@ -2097,26 +2105,67 @@ function _setAiStatus(msg, ok = true) {
   box.className = "sys-status " + (ok ? "ok" : "err");
 }
 
+function _collectAiEntry(pid) {
+  const cb = document.getElementById(`aim_en_${pid}`);
+  const modEl = document.getElementById(`aim_mod_${pid}`);
+  const urlEl = document.getElementById(`aim_url_${pid}`);
+  const keyEl = document.getElementById(`aim_key_${pid}`);
+  const typedKey = keyEl ? keyEl.value.trim() : "";
+  // Auto-enable provider whenever user pastes a new API key!
+  const enabled = pid === "local_builtin" ? true : (typedKey ? true : Boolean(cb?.checked));
+  const e = { enabled };
+  if (modEl) e.model = modEl.value.trim();
+  if (urlEl) e.base_url = urlEl.value.trim();
+  if (typedKey) e.api_key = typedKey;
+  return e;
+}
+
+function _setCardAiStatus(pid, msg, ok = true) {
+  const el = document.getElementById(`aist_${pid}`);
+  if (el) {
+    el.textContent = msg;
+    el.style.color = ok ? "#059669" : "#dc2626";
+  }
+}
+
+async function saveSingleAi(pid, silent = false) {
+  if (!LIVE) { toast("Backend offline"); return null; }
+  const entry = _collectAiEntry(pid);
+  try {
+    const d = await apiFetch("/api/ai/config", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ entries: { [pid]: entry } }),
+    });
+    _applyAiConfigToUi(d.config);
+    const saved = d.config.entries?.[pid];
+    const okMsg = saved?.has_key ? `Saved (${saved.api_key_masked}) & Enabled!` : "Saved!";
+    _setCardAiStatus(pid, okMsg, true);
+    if (!silent) {
+      _setAiStatus(`${pid}: ${okMsg}`, true);
+      toast(`${pid}: ${okMsg}`);
+    }
+    return d.config;
+  } catch (e) {
+    _setCardAiStatus(pid, e.message, false);
+    _setAiStatus(`${pid}: ${e.message}`, false);
+    toast(e.message, 4500);
+    return null;
+  }
+}
+
 async function saveAllAiModels() {
   if (!LIVE) { toast("Backend offline"); return; }
   const entries = {};
   document.querySelectorAll("[id^='aim_en_']").forEach((cb) => {
     const pid = cb.id.replace("aim_en_", "");
-    const e = { enabled: pid === "local_builtin" ? true : cb.checked };
-    const modEl = document.getElementById(`aim_mod_${pid}`);
-    const urlEl = document.getElementById(`aim_url_${pid}`);
-    const keyEl = document.getElementById(`aim_key_${pid}`);
-    if (modEl) e.model = modEl.value.trim();
-    if (urlEl) e.base_url = urlEl.value.trim();
-    if (keyEl && keyEl.value.trim()) e.api_key = keyEl.value.trim();
-    entries[pid] = e;
+    entries[pid] = _collectAiEntry(pid);
   });
   try {
     const d = await apiFetch("/api/ai/config", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ entries }) });
     _applyAiConfigToUi(d.config);
     _setAiStatus(`Saved! Active models (${d.config.active_count}): ${d.config.active_providers.join(", ")}`, true);
-    toast("All AI models saved locally!");
-  } catch (e) { _setAiStatus(e.message, false); }
+    toast(`Saved! ${d.config.active_count} AI model(s) active.`);
+  } catch (e) { _setAiStatus(e.message, false); toast(e.message, 4500); }
 }
 
 async function clearSingleAiKey(pid) {
@@ -2125,29 +2174,55 @@ async function clearSingleAiKey(pid) {
     const d = await apiFetch("/api/ai/clear-key", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ provider: pid }) });
     _applyAiConfigToUi(d.config);
     _setAiStatus(`Cleared saved key for ${pid}.`, true);
+    toast(`Cleared key for ${pid}.`);
   } catch (e) { _setAiStatus(e.message, false); }
 }
 
 async function testSingleAi(pid) {
   if (!LIVE) return;
+  // Save any typed key / model / URL FIRST so clicking Test right after pasting ALWAYS works!
+  const typedKey = (document.getElementById(`aim_key_${pid}`)?.value || "").trim();
+  if (typedKey) {
+    await saveSingleAi(pid, true);
+  }
   _setAiStatus(`Testing ${pid}...`, true);
+  _setCardAiStatus(pid, "Testing...", true);
   try {
     const d = await apiFetch("/api/ai/test", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ provider: pid }) });
-    _setAiStatus(d.message || `${pid}: OK`, true);
-  } catch (e) { _setAiStatus(`${pid}: ${e.message}`, false); }
+    const msg = d.message || `${pid}: OK`;
+    _setAiStatus(msg, true);
+    _setCardAiStatus(pid, "Connected!", true);
+    toast(msg);
+  } catch (e) {
+    _setAiStatus(`${pid}: ${e.message}`, false);
+    _setCardAiStatus(pid, e.message.slice(0, 60), false);
+    toast(`${pid}: ${e.message}`, 5000);
+  }
 }
 
 async function testAllAiModels() {
   if (!LIVE) return;
+  // Auto-save any newly pasted keys before testing all!
+  const hasUnsaved = Array.from(document.querySelectorAll("[id^='aim_key_']")).some((el) => el.value.trim().length > 0);
+  if (hasUnsaved) await saveAllAiModels();
   _setAiStatus("Testing all active AI models in parallel...", true);
   try {
     const d = await apiFetch("/api/ai/test", { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" });
     _setAiStatus(d.message || "All active models ready!", true);
-  } catch (e) { _setAiStatus(e.message, false); }
+    toast(d.message || "All active models ready!");
+  } catch (e) { _setAiStatus(e.message, false); toast(e.message, 5000); }
 }
 
 async function refreshLatestAiModels(pid = "") {
   if (!LIVE) { toast("Backend offline"); return; }
+  // Save any newly pasted key first so live model refresh immediately uses it!
+  if (pid) {
+    const tk = (document.getElementById(`aim_key_${pid}`)?.value || "").trim();
+    if (tk) await saveSingleAi(pid, true);
+  } else {
+    const hasUnsaved = Array.from(document.querySelectorAll("[id^='aim_key_']")).some((el) => el.value.trim().length > 0);
+    if (hasUnsaved) await saveAllAiModels();
+  }
   _setAiStatus(pid ? `Fetching latest free models for ${pid}...` : "Fetching latest free models from live APIs...", true);
   try {
     const d = await apiFetch("/api/ai/refresh-models", {

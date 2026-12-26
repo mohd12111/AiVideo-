@@ -395,13 +395,18 @@
               <span>4. <b>Groq Free</b> (fastest backup)</span>
               <span id="aiLastUsedBadge" class="badge" style="margin-left:auto">Last used: —</span>
             </div>
+            <div class="btn-row" style="margin-bottom:10px">
+              <button class="btn" onclick="saveAllAiModels()">Save All AI Models</button>
+              <button class="btn sec" onclick="refreshLatestAiModels()">Fetch Latest Free Models</button>
+              <button class="btn sec" onclick="testAllAiModels()">Test All Active</button>
+            </div>
+            <div id="aiStatusBox" class="sys-status hide" style="margin-bottom:10px"></div>
             <div id="aiModelsGrid" class="ai-grid"></div>
             <div class="btn-row" style="margin-top:14px">
               <button class="btn" onclick="saveAllAiModels()">Save All AI Models</button>
               <button class="btn sec" onclick="refreshLatestAiModels()">Fetch Latest Free Models</button>
               <button class="btn sec" onclick="testAllAiModels()">Test All Active</button>
             </div>
-            <div id="aiStatusBox" class="sys-status hide"></div>
             <p class="sys-note">Keys are saved <strong>strictly on this PC</strong> inside gitignored <code>clients/.ovs_ai_config.json</code> and never committed or uploaded.</p>
           </div>
         </div>
@@ -725,7 +730,7 @@
     <p style="font-size:11.5px;color:var(--subtle);margin:8px 0 0">Attach images, B-roll clips, music, or brief notes (`.txt`/`.md`/`.json`) directly — everything is controlled automatically from your prompt, attachments &amp; script.</p>
     <div id="seAiBrainBox" class="se-hist-box" style="margin-top:8px;display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap">
       <span id="seAiBrainTxt">Script Engine: Checking AI models...</span>
-      <button type="button" class="btn ghost sm" style="padding:3px 9px;border:1px solid var(--border)" onclick="closeModal('modalStartEdit');nav('system');setTimeout(()=>setSysTab('ai'),60)">Connect Free AI</button>
+      <button type="button" class="btn ghost sm" style="padding:3px 9px;border:1px solid var(--border)" onclick="closeModal('modalStartEdit');nav('system');setTimeout(()=>setSystemTab('ai'),60)">Connect Free AI</button>
     </div>
     <div id="seHistPreview" class="se-hist-box hide" style="margin-top:8px"></div>
     <div id="seBizBox" class="biz-pill-box hide" style="margin-top:8px">
