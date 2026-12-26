@@ -848,10 +848,6 @@ input:focus, select:focus, textarea:focus { outline: none; border-color: var(--p
   border: none; background: transparent; color: var(--subtle); cursor: pointer; font-weight: 800; padding: 0 2px;
 }
 .se-att-chip button:hover { color: #dc2626; }
-.se-web-box {
-  margin-top: 8px; padding: 10px 12px; border-radius: 9px;
-  background: var(--surface-2); border: 1px solid var(--border);
-}
 .hist-dot.scenes { background: #0ea5e9; }
 .se-layer-grid {
   display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px 12px;

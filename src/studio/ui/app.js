@@ -1581,10 +1581,6 @@ function openStartEditModal(rel, name, cli, ep, isChange = false, prevPrompt = "
   SE_CTX = { rel, name, cli, ep, isChange };
   SE_ATTACHMENTS = [];
   renderSeAttachments();
-  const wb = document.getElementById("seWebBridgeBox");
-  if (wb) wb.classList.add("hide");
-  const ce = document.getElementById("seCustomEdl");
-  if (ce) ce.value = "";
   document.getElementById("seHeading").textContent = isChange ? "Prompt Director — Request Changes" : "Prompt Director — Start Edit";
   document.getElementById("seThumb").innerHTML = `<img src="${thumbUrl(rel)}" alt="" />`;
   document.getElementById("seVideoName").textContent = name;
@@ -1671,33 +1667,6 @@ function renderSeAttachments() {
     </span>`).join("");
 }
 
-function toggleWebBridgeBox() {
-  const wb = document.getElementById("seWebBridgeBox");
-  if (wb) wb.classList.toggle("hide");
-}
-
-async function prepareWebAiPrompt(targetUrl) {
-  if (!LIVE || !SE_CTX) { toast("Backend offline"); return; }
-  const prompt = val("sePrompt") || "Clean professional cinematic edit";
-  toast("Preparing script prompt...");
-  try {
-    const d = await apiFetch("/api/ai/prepare-web-prompt", {
-      method: "POST", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        path: SE_CTX.rel, client: SE_CTX.cli, folder: SE_CTX.ep, prompt,
-        attachments: SE_ATTACHMENTS,
-      }),
-    });
-    if (navigator.clipboard?.writeText) {
-      await navigator.clipboard.writeText(d.prompt_text);
-      toast(`Prompt copied (${d.script_segments} lines, ${d.broll_count} B-roll)! Paste in opened tab.`);
-    } else {
-      window.prompt("Copy this prompt into ChatGPT / Gemini / Claude:", d.prompt_text);
-    }
-    window.open(targetUrl, "_blank", "noopener");
-  } catch (e) { toast(e.message, 4500); }
-}
-
 document.getElementById("seAttachInput")?.addEventListener("change", async (e) => {
   const files = Array.from(e.target.files || []);
   if (!files.length || !SE_CTX) return;
@@ -1732,7 +1701,6 @@ async function submitStartEdit() {
         path: SE_CTX.rel, client: SE_CTX.cli, folder: SE_CTX.ep, prompt,
         apply_learned_style: document.getElementById("seApplyStyle").checked,
         attachments: SE_ATTACHMENTS,
-        custom_edl_json: (document.getElementById("seCustomEdl")?.value || "").trim(),
         split_scenes: true,
         pacing: "auto",
         transition_style: "auto",
