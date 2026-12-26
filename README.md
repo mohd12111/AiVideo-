@@ -36,11 +36,16 @@ Every run automatically:
 - **7 Camera Styles:** `auto`, `snap_hook_zoom`, `punch_zoom`, `ken_burns_push`, `handheld_doc`, `orbit_drift`, `calm_tripod`
 - **18 Optical Transitions:** `auto`, `whip_left/right/up/down`, `zoom_in`, `dissolve`, `luma_fade`, `film_burn`, `slide_left/right`, `circle_open`, `radial_wipe`, `diag_wipe`, `squeeze_h`, `pixelize`, `hl_wind`, `hard_cut`
 
-## Setup (Local Dependencies Only — No Browser)
-| Platform | Command |
-| --- | --- |
-| **Windows** | Double-click **`Setup_Open_Video_Studio.bat`** *(or `.\install\install.ps1`)* |
-| **macOS / Linux** | `chmod +x setup.sh install/install.sh && ./install/install.sh` |
+## Setup — Just Tell Your AI *"Install it"* (No Installer Scripts!)
+Open this folder in **Antigravity**, **VS Code (Copilot)**, **Claude Code**, or **Cursor** and say:
+> **"Install it"**
+
+Your AI agent reads [AGENTS.md](AGENTS.md), checks `python ovs.py toolchain`, creates `.venv`, installs `requirements-core.txt` (plus optional `transcribe`/`cutout`/`audio`), installs missing CLI tools (`ffmpeg`, etc.), downloads free CC0 models (`python ovs.py download`), and verifies with `python ovs.py doctor` — **zero `.bat` / `.ps1` / `.sh` installer files.**
+
+Manual one-liner (optional):
+```powershell
+python -m venv .venv; .\.venv\Scripts\pip install -r requirements-core.txt; python ovs.py download; python ovs.py doctor
+```
 
 ## Useful Commands (`python ovs.py --help`)
 ```powershell

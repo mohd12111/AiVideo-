@@ -30,10 +30,7 @@ python ovs.py vmaf --ref source.mp4 --dist out_4k_60.mp4
 
 ## Optional Device-Aware AI Upscaling & Interpolation (`Real-ESRGAN` / `RIFE`)
 Run:
-- **Windows:** `.\install\install_ai_quality.ps1` *(or pass `-WithQualityAI` to `install.ps1`)*
-- **macOS / Linux:** `./install/install_ai_quality.sh`
-
-It probes your GPU/Vulkan/CUDA first and only installs `Real-ESRGAN` / `RIFE` on compatible hardware — older drivers fall back cleanly to FFmpeg `zscale` + `minterpolate` + `cas` + `deband`.
+Ask your AI agent to *"install optional Real-ESRGAN / RIFE / CodeFormer"* if you have a CUDA or Vulkan GPU — older GPUs fall back cleanly to FFmpeg `zscale` + `minterpolate` + `cas` + `deband`.
 
 ## Low-Quality Actor Restoration & Zoom-Safe Pipeline (`v3.2`)
 
@@ -60,9 +57,8 @@ python ovs.py actor-restore --input raw_actor.mp4 --out actor_restored.mp4 --tar
 python ovs.py actor-restore --input raw_actor.mp4 --out actor_restored.mp4 --target-res 1080p --mode ai_restore
 ```
 
-### Device-Aware Face Restore Installer (`CodeFormer` / `GFPGAN` / `Real-ESRGAN`)
-- **Windows:** `.\install\install_face_restore.ps1` *(add `-ProbeOnly` to inspect GPU/CUDA first)*
-- **macOS / Linux:** `./install/install_face_restore.sh`
+### Optional Face Restore (`CodeFormer` / `GFPGAN` / `Real-ESRGAN`)
+Ask your AI agent to check GPU/CUDA support first before installing heavy AI face-restore models into gitignored `tools/`.
 
 ### Client Shoot Quality Card (Send Before Recording)
 1. **Camera setting:** Record `1080p` or `4K` at `30 fps` (or `60 fps` for smooth motion) — rear camera preferred over selfie camera.

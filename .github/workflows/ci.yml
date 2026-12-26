@@ -21,11 +21,3 @@ jobs:
         run: python ovs.py hygiene
       - name: Compile & Synthetic Smoke Test
         run: python ovs.py test
-      - name: Validate install/install.ps1 Syntax (Windows)
-        if: runner.os == 'Windows'
-        shell: pwsh
-        run: |
-          $errs = $null
-          [void][System.Management.Automation.Language.Parser]::ParseFile("install/install.ps1", [ref]$null, [ref]$errs)
-          if ($errs.Count -gt 0) { $errs | ForEach-Object { Write-Error $_ }; exit 1 }
-          Write-Host "install/install.ps1 syntax OK"
