@@ -1573,11 +1573,18 @@ async function triggerSystemUpdate(target) {
 
 /* Start Edit / Changes (Prompt Director), Final It, & Thumbnail Picker (v5.9.0) */
 let SE_CTX = null;
+let SE_ATTACHMENTS = [];
 let FIN_CTX = null;
 let TH_CTX = null;
 
 function openStartEditModal(rel, name, cli, ep, isChange = false, prevPrompt = "") {
   SE_CTX = { rel, name, cli, ep, isChange };
+  SE_ATTACHMENTS = [];
+  renderSeAttachments();
+  const wb = document.getElementById("seWebBridgeBox");
+  if (wb) wb.classList.add("hide");
+  const ce = document.getElementById("seCustomEdl");
+  if (ce) ce.value = "";
   document.getElementById("seHeading").textContent = isChange ? "Prompt Director — Request Changes" : "Prompt Director — Start Edit";
   document.getElementById("seThumb").innerHTML = `<img src="${thumbUrl(rel)}" alt="" />`;
   document.getElementById("seVideoName").textContent = name;
@@ -1647,6 +1654,75 @@ async function previewStartEditPlan() {
   } catch (e) { toast(e.message, 4500); }
 }
 
+function renderSeAttachments() {
+  const box = document.getElementById("seAttachChips");
+  if (!box) return;
+  if (!SE_ATTACHMENTS.length) {
+    box.classList.add("hide");
+    box.innerHTML = "";
+    return;
+  }
+  box.classList.remove("hide");
+  box.innerHTML = SE_ATTACHMENTS.map((a, i) => `
+    <span class="se-att-chip">
+      ${a.kind === "image" ? `<img src="${mediaUrl(a.rel)}" alt="" />` : ""}
+      <span>${esc(a.name)}</span>
+      <button type="button" onclick="SE_ATTACHMENTS.splice(${i},1);renderSeAttachments()" aria-label="Remove">×</button>
+    </span>`).join("");
+}
+
+function toggleWebBridgeBox() {
+  const wb = document.getElementById("seWebBridgeBox");
+  if (wb) wb.classList.toggle("hide");
+}
+
+async function prepareWebAiPrompt(targetUrl) {
+  if (!LIVE || !SE_CTX) { toast("Backend offline"); return; }
+  const prompt = val("sePrompt") || "Clean professional cinematic edit";
+  toast("Preparing script prompt...");
+  try {
+    const d = await apiFetch("/api/ai/prepare-web-prompt", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        path: SE_CTX.rel, client: SE_CTX.cli, folder: SE_CTX.ep, prompt,
+        attachments: SE_ATTACHMENTS,
+      }),
+    });
+    if (navigator.clipboard?.writeText) {
+      await navigator.clipboard.writeText(d.prompt_text);
+      toast(`Prompt copied (${d.script_segments} lines, ${d.broll_count} B-roll)! Paste in opened tab.`);
+    } else {
+      window.prompt("Copy this prompt into ChatGPT / Gemini / Claude:", d.prompt_text);
+    }
+    window.open(targetUrl, "_blank", "noopener");
+  } catch (e) { toast(e.message, 4500); }
+}
+
+document.getElementById("seAttachInput")?.addEventListener("change", async (e) => {
+  const files = Array.from(e.target.files || []);
+  if (!files.length || !SE_CTX) return;
+  for (const f of files) {
+    const low = f.name.toLowerCase();
+    const isImg = /\.(jpg|jpeg|png|webp)$/.test(low);
+    const isVid = /\.(mp4|mov|mkv|webm|m4v)$/.test(low);
+    const isAud = /\.(mp3|wav|m4a)$/.test(low);
+    const bucket = isAud ? "music" : ((isImg || isVid) ? "broll" : "brief");
+    try {
+      const up = await uploadOne(f, SE_CTX.cli, SE_CTX.ep, bucket);
+      SE_ATTACHMENTS.push({
+        name: f.name,
+        rel: up.rel || `clients/${SE_CTX.cli}/assets/broll/${f.name}`,
+        kind: isImg ? "image" : (isVid ? "video" : (isAud ? "audio" : "doc")),
+      });
+      renderSeAttachments();
+    } catch (err) {
+      toast(`Attach failed (${f.name}): ${err.message}`, 4500);
+    }
+  }
+  toast(`Attached ${files.length} file(s) to prompt!`);
+  e.target.value = "";
+});
+
 async function submitStartEdit() {
   if (!LIVE || !SE_CTX) return;
   const prompt = val("sePrompt") || "Clean modern video with crisp clarity and balanced audio";
@@ -1655,6 +1731,8 @@ async function submitStartEdit() {
       body: JSON.stringify({
         path: SE_CTX.rel, client: SE_CTX.cli, folder: SE_CTX.ep, prompt,
         apply_learned_style: document.getElementById("seApplyStyle").checked,
+        attachments: SE_ATTACHMENTS,
+        custom_edl_json: (document.getElementById("seCustomEdl")?.value || "").trim(),
         split_scenes: true,
         pacing: "auto",
         transition_style: "auto",
@@ -1995,6 +2073,13 @@ function _applyAiConfigToUi(ai) {
   badge.className = "badge ok";
   badge.textContent = `${activeCount} Active (Built-in + ${Math.max(0, activeCount - 1)})`;
 
+  const luBadge = document.getElementById("aiLastUsedBadge");
+  if (luBadge) {
+    luBadge.textContent = ai.last_used?.provider
+      ? `Last used: ${ai.last_used.provider} · ${ai.last_used.model}`
+      : "Last used: local_builtin";
+  }
+
   const grid = document.getElementById("aiModelsGrid");
   if (!grid) return;
   grid.innerHTML = Object.entries(entries).map(([pid, ent]) => {
@@ -2008,9 +2093,12 @@ function _applyAiConfigToUi(ai) {
     const cooledTxt = Object.keys(cooled).length
       ? ` <span class="badge miss">Cooldown: ${Object.entries(cooled).map(([m, s]) => `${esc(m)} (${Math.ceil(s/60)}m)`).join(", ")}</span>`
       : "";
+    const keyLink = ent.key_url
+      ? `<a class="btn ghost sm" style="border:1px solid var(--border);text-decoration:none" href="${esc(ent.key_url)}" target="_blank" rel="noopener">Get Free Key ↗</a>`
+      : "";
     const fields = ent.always_on ? `<div class="sys-sub">OpenCV YuNet, RNNoise, Story/Director Brain — always active offline (final fallback).</div>` : `
       <div class="ai-fields">
-        <div><label class="fl">Primary Model (auto-switches on quota)</label><div style="display:flex;gap:5px"><input id="aim_mod_${pid}" value="${esc(ent.model||'')}" list="${dlId}" />${['ollama','gemini_free','groq_free','openrouter_free'].includes(pid)?`<button class="btn sec sm" onclick="refreshLatestAiModels('${pid}')">Latest</button>`:''}</div></div>
+        <div><label class="fl">Primary Model (auto-switches on quota)</label><div style="display:flex;gap:5px"><input id="aim_mod_${pid}" value="${esc(ent.model||'')}" list="${dlId}" />${ent.refreshable?`<button class="btn sec sm" onclick="refreshLatestAiModels('${pid}')">Latest</button>`:''}</div></div>
         ${ent.needs_url ? `<div><label class="fl">Base URL</label><input id="aim_url_${pid}" value="${esc(ent.base_url||'')}" /></div>` : ""}
         <div><label class="fl">${ent.needs_key ? 'Paste API Key' : 'Optional Key'}</label><input id="aim_key_${pid}" type="password" autocomplete="off" placeholder="${ent.has_key ? 'Saved (paste to replace)' : 'Paste free-tier key'}" /></div>
       </div>
@@ -2018,6 +2106,7 @@ function _applyAiConfigToUi(ai) {
       <datalist id="${dlId}">${chain.map((m) => `<option value="${esc(m)}"></option>`).join("")}</datalist>
       <div class="btn-row" style="margin-top:6px">
         <button class="btn sec sm" onclick="testSingleAi('${pid}')">Test</button>
+        ${keyLink}
         ${ent.has_key ? `<button class="btn danger sm" onclick="clearSingleAiKey('${pid}')">Clear Key</button>` : ""}
       </div>`;
     return `<div class="ai-row${ent.enabled ? ' active' : ''}" id="airow_${pid}">

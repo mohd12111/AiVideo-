@@ -964,6 +964,11 @@ def build_multi_scene_edit(
     client_dir: Path | None = None,
     ep_raw_dir: Path | None = None,
     analysis_dir: Path | None = None,
+    custom_edl: dict[str, Any] | None = None,
+    priority_broll_paths: list[Path] | None = None,
+    priority_music_path: Path | None = None,
+    brief_notes: str = "",
+    business_summary: str = "",
     progress_cb: Callable[[int, str], None] | None = None,
 ) -> dict[str, Any]:
     """Full prompt-driven multi-scene edit with transitions, B-roll/images, animated elements, music, SFX & captions."""
@@ -1008,21 +1013,36 @@ def build_multi_scene_edit(
     # STEP 1 (FIRST!): Load or transcribe the actual video script BEFORE picking ANY scene, B-roll, or element!
     script_segs, cached_tr_json = _load_or_transcribe_script(src, analysis_dir, ov_dir, progress_cb=progress_cb) if has_audio else ([], None)
 
-    # Discover ALL available real client images/B-roll (strictly matched against script!)
-    broll_pool = _discover_client_broll(client_dir, ep_raw_dir, src, set(directives["keywords"]), limit=16) if use_broll else []
+    # Discover ALL available real client images/B-roll (explicit prompt attachments go FIRST!)
+    discovered_pool = _discover_client_broll(client_dir, ep_raw_dir, src, set(directives["keywords"]), limit=16) if use_broll else []
+    prio_paths = [p for p in (priority_broll_paths or []) if p and p.exists() and p.resolve() != src.resolve()]
+    broll_pool: list[Path] = []
+    seen_bp: set[Path] = set()
+    for p in prio_paths + discovered_pool:
+        pr = p.resolve()
+        if pr not in seen_bp:
+            seen_bp.add(pr)
+            broll_pool.append(p)
     logo_path = _find_client_logo(client_dir) if use_elements else None
 
-    # Ask connected external AI (if any!) to craft a true Antigravity-style script-matched EDL!
-    ai_edl: dict[str, Any] | None = None
+    # Use pasted Web Bridge EDL if provided; otherwise ask connected external AI (auto-failover!)
+    ai_edl: dict[str, Any] | None = custom_edl if (isinstance(custom_edl, dict) and custom_edl.get("scenes")) else None
     plan_engine = "local_script_matcher"
-    if script_segs:
+    if ai_edl:
+        plan_engine = f"web:{ai_edl.get('_provider', 'custom_json')} ({ai_edl.get('_model', 'pasted')})".strip()
+    elif script_segs:
         try:
             sys.path.insert(0, str(SRC / "core"))
             import ai_router
             b_names = [p.name for p in broll_pool]
             if progress_cb:
                 progress_cb(13, "[1/5] Matching script to scenes, B-roll & callout elements...")
-            ai_edl = ai_router.generate_script_edl(script_segs, b_names, prompt, dur)
+            ai_edl = ai_router.generate_script_edl(
+                script_segs, b_names, prompt, dur,
+                business_summary=business_summary,
+                brief_notes=brief_notes,
+                attached_files=[p.name for p in prio_paths],
+            )
             if ai_edl and ai_edl.get("scenes"):
                 plan_engine = f"ai:{ai_edl.get('_provider', 'external')} ({ai_edl.get('_model', '')})".strip()
         except Exception:
@@ -1071,12 +1091,15 @@ def build_multi_scene_edit(
                 parts.append(str(sg.get("text") or "").strip())
         return " ".join(parts).strip()
 
-    # Pick music (respect AI mood hint if user left Music on Auto!)
-    ai_music_hint = str((ai_edl or {}).get("music_mood") or "").strip().lower()
-    eff_music_mode = directives["music_mode"]
-    if eff_music_mode == "auto" and ai_music_hint in ("none", "curiosity", "warm"):
-        eff_music_mode = ai_music_hint
-    music_path = _pick_music_track(eff_music_mode, prompt + " " + ai_music_hint, client_dir) if use_music else None
+    # Pick music (attached audio track takes #1 priority!)
+    if priority_music_path and priority_music_path.exists():
+        music_path = priority_music_path
+    else:
+        ai_music_hint = str((ai_edl or {}).get("music_mood") or "").strip().lower()
+        eff_music_mode = directives["music_mode"]
+        if eff_music_mode == "auto" and ai_music_hint in ("none", "curiosity", "warm"):
+            eff_music_mode = ai_music_hint
+        music_path = _pick_music_track(eff_music_mode, prompt + " " + ai_music_hint, client_dir) if use_music else None
 
     # Pre-build crisp visual PNG elements (Hook Title from AI / Episode Title / Script!)
     elements_added: list[str] = []
@@ -1118,7 +1141,7 @@ def build_multi_scene_edit(
     used_broll_files: set[Path] = set()
     total_n = len(ranges)
 
-    # STRICT script-driven B-roll assignment per scene (NO blind random car/washer drops!)
+    # STRICT script-driven B-roll assignment per scene + prioritize user's explicitly attached files!
     broll_slot_map: dict[int, tuple[Path, str]] = {}
     broll_by_name = {p.name.lower(): p for p in broll_pool}
     for idx_sc, (sa, sb) in enumerate(ranges):
@@ -1138,6 +1161,13 @@ def build_multi_scene_edit(
             if bp is not None:
                 broll_slot_map[idx_sc] = (bp, reason)
                 used_broll_files.add(bp)
+    # Any file explicitly attached to THIS prompt by the user gets placed cleanly even if filename doesn't match script wording
+    if prio_paths and len(ranges) >= 2:
+        unplaced = [p for p in prio_paths if p not in used_broll_files]
+        free_slots = [i for i in range(1, len(ranges)) if i not in broll_slot_map]
+        for bp, slot in zip(unplaced, free_slots):
+            broll_slot_map[slot] = (bp, "attached directly to prompt")
+            used_broll_files.add(bp)
 
     for idx, (s_start, s_end) in enumerate(ranges):
         s_dur = max(0.5, s_end - s_start)

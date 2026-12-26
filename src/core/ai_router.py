@@ -1,11 +1,18 @@
 #!/usr/bin/env python3
 """
-Open Video Studio v5.9.0 — Multi-AI Ensemble Provider Router (Free & Local First).
-`local_builtin` is ALWAYS enabled as the primary engine (100% offline, zero tokens).
-Users may optionally enable MULTIPLE extra models at once (Ollama local, LM Studio,
-Gemini Free, Groq Free, OpenRouter Free, Hugging Face Free). All enabled models run
-together in parallel to understand the video direction better; if any optional model
-is offline or missing a key, the built-in engine still completes the job seamlessly.
+Open Video Studio v6.8.0 — Multi-AI Auto-Failover Router + Free Web Bridge.
+`local_builtin` is ALWAYS enabled as the offline foundation.
+Users may enable MULTIPLE latest free cloud & local providers at once:
+  - Google Gemini Free, GitHub Models (free OpenAI GPT-4.1/4o), NVIDIA NIM Free,
+    Groq Free, OpenRouter Free (:free), Cerebras Free, Mistral Free, SambaNova Free,
+    Cohere Trial Free, Hugging Face Free, Custom OpenAI-Compatible (FreeAI / any URL),
+    OpenAI Direct (BYO credits), Ollama Local, LM Studio Local.
+
+Features:
+  - Automatic cooldown & failover on HTTP 429 (quota), 404 (retired), 503, or timeout
+  - Live `refresh_latest_models()` directly against provider endpoints
+  - Free Web Bridge (`build_web_bridge_prompt` + `parse_custom_edl`) for zero-key
+    ChatGPT / Gemini / Claude browser workflows (zero scraping, zero stored passwords)
 
 All config & keys live STRICTLY locally in gitignored `clients/.ovs_ai_config.json`.
 """
@@ -23,7 +30,6 @@ from typing import Any
 ROOT = Path(__file__).resolve().parents[2]
 CONFIG_PATH = ROOT / "clients" / ".ovs_ai_config.json"
 
-# In-memory failover cooldowns: (provider_id, model) -> unix timestamp when eligible again
 _COOLDOWN: dict[tuple[str, str], float] = {}
 _LAST_USED: dict[str, Any] = {"provider": "", "model": "", "at": ""}
 
@@ -35,11 +41,12 @@ PROVIDERS: dict[str, dict[str, Any]] = {
         "default_url": "",
         "default_model": "builtin-cv-v5",
         "fallback_models": ["builtin-cv-v5"],
+        "key_url": "",
         "kind": "local",
         "always_on": True,
     },
     "gemini_free": {
-        "name": "Google Gemini Free Tier (BYO API Key)",
+        "name": "Google Gemini Free Tier",
         "needs_key": True,
         "needs_url": False,
         "default_url": "https://generativelanguage.googleapis.com/v1beta",
@@ -52,11 +59,44 @@ PROVIDERS: dict[str, dict[str, Any]] = {
             "gemini-2.5-flash",
             "gemini-2.0-flash",
         ],
+        "key_url": "https://aistudio.google.com/apikey",
+        "kind": "free_api",
+        "always_on": False,
+    },
+    "github_models_free": {
+        "name": "GitHub Models (Free OpenAI GPT-4.1 / 4o)",
+        "needs_key": True,
+        "needs_url": False,
+        "default_url": "https://models.github.ai/inference",
+        "default_model": "openai/gpt-4.1-mini",
+        "fallback_models": [
+            "openai/gpt-4.1",
+            "openai/gpt-4.1-mini",
+            "openai/gpt-4o",
+            "openai/gpt-4o-mini",
+        ],
+        "key_url": "https://github.com/settings/tokens",
+        "kind": "free_api",
+        "always_on": False,
+    },
+    "nvidia_free": {
+        "name": "NVIDIA NIM Free (Nemotron / Llama / DeepSeek)",
+        "needs_key": True,
+        "needs_url": False,
+        "default_url": "https://integrate.api.nvidia.com/v1",
+        "default_model": "meta/llama-3.3-70b-instruct",
+        "fallback_models": [
+            "meta/llama-3.3-70b-instruct",
+            "nvidia/llama-3.1-nemotron-ultra-253b-v1",
+            "deepseek-ai/deepseek-r1",
+            "qwen/qwen2.5-coder-32b-instruct",
+        ],
+        "key_url": "https://build.nvidia.com/",
         "kind": "free_api",
         "always_on": False,
     },
     "groq_free": {
-        "name": "Groq Free Tier (BYO API Key)",
+        "name": "Groq Free Tier (Fastest Llama / Qwen)",
         "needs_key": True,
         "needs_url": False,
         "default_url": "https://api.groq.com/openai/v1",
@@ -67,35 +107,101 @@ PROVIDERS: dict[str, dict[str, Any]] = {
             "qwen/qwen3-32b",
             "llama-3.1-8b-instant",
         ],
+        "key_url": "https://console.groq.com/keys",
         "kind": "free_api",
         "always_on": False,
     },
     "openrouter_free": {
-        "name": "OpenRouter Free Models (:free, BYO API Key)",
+        "name": "OpenRouter Free Models (:free)",
         "needs_key": True,
         "needs_url": False,
         "default_url": "https://openrouter.ai/api/v1",
         "default_model": "meta-llama/llama-3.3-70b-instruct:free",
         "fallback_models": [
             "meta-llama/llama-3.3-70b-instruct:free",
-            "google/gemini-2.0-flash-exp:free",
-            "deepseek/deepseek-r1-0528:free",
+            "nvidia/nemotron-3-ultra-550b-a55b:free",
+            "z-ai/glm-5.3:free",
             "qwen/qwen3-235b-a22b:free",
         ],
+        "key_url": "https://openrouter.ai/keys",
+        "kind": "free_api",
+        "always_on": False,
+    },
+    "cerebras_free": {
+        "name": "Cerebras Free Tier (Ultra-Fast)",
+        "needs_key": True,
+        "needs_url": False,
+        "default_url": "https://api.cerebras.ai/v1",
+        "default_model": "llama-3.3-70b",
+        "fallback_models": ["llama-3.3-70b", "llama3.1-8b", "qwen-3-32b"],
+        "key_url": "https://cloud.cerebras.ai/",
+        "kind": "free_api",
+        "always_on": False,
+    },
+    "mistral_free": {
+        "name": "Mistral Free Tier",
+        "needs_key": True,
+        "needs_url": False,
+        "default_url": "https://api.mistral.ai/v1",
+        "default_model": "mistral-small-latest",
+        "fallback_models": ["mistral-small-latest", "open-mistral-nemo"],
+        "key_url": "https://console.mistral.ai/api-keys/",
+        "kind": "free_api",
+        "always_on": False,
+    },
+    "sambanova_free": {
+        "name": "SambaNova Free Tier",
+        "needs_key": True,
+        "needs_url": False,
+        "default_url": "https://api.sambanova.ai/v1",
+        "default_model": "Meta-Llama-3.3-70B-Instruct",
+        "fallback_models": ["Meta-Llama-3.3-70B-Instruct", "Meta-Llama-3.1-8B-Instruct"],
+        "key_url": "https://cloud.sambanova.ai/apis",
+        "kind": "free_api",
+        "always_on": False,
+    },
+    "cohere_free": {
+        "name": "Cohere Free Trial",
+        "needs_key": True,
+        "needs_url": False,
+        "default_url": "https://api.cohere.ai/compatibility/v1",
+        "default_model": "command-a-03-2025",
+        "fallback_models": ["command-a-03-2025", "command-r-08-2024"],
+        "key_url": "https://dashboard.cohere.com/api-keys",
         "kind": "free_api",
         "always_on": False,
     },
     "huggingface_free": {
-        "name": "Hugging Face Free Inference (BYO API Key)",
+        "name": "Hugging Face Free Inference",
         "needs_key": True,
         "needs_url": False,
         "default_url": "https://router.huggingface.co/v1",
         "default_model": "Qwen/Qwen2.5-7B-Instruct",
-        "fallback_models": [
-            "Qwen/Qwen2.5-7B-Instruct",
-            "meta-llama/Llama-3.1-8B-Instruct",
-        ],
+        "fallback_models": ["Qwen/Qwen2.5-7B-Instruct", "meta-llama/Llama-3.1-8B-Instruct"],
+        "key_url": "https://huggingface.co/settings/tokens",
         "kind": "free_api",
+        "always_on": False,
+    },
+    "custom_free": {
+        "name": "Custom Free API (FreeAI / Any OpenAI-Compatible)",
+        "needs_key": False,
+        "needs_url": True,
+        "default_url": "https://api.example.com/v1",
+        "default_model": "gpt-4o-mini",
+        "fallback_models": ["gpt-4o-mini"],
+        "key_url": "",
+        "kind": "free_api",
+        "always_on": False,
+    },
+    "openai_byok": {
+        "name": "OpenAI Direct (BYO Key / Credits)",
+        "needs_key": True,
+        "needs_url": False,
+        "default_url": "https://api.openai.com/v1",
+        "default_model": "gpt-4o-mini",
+        "fallback_models": ["gpt-4.1-mini", "gpt-4o-mini"],
+        "key_url": "https://platform.openai.com/api-keys",
+        "kind": "byok",
         "always_on": False,
     },
     "ollama": {
@@ -105,19 +211,27 @@ PROVIDERS: dict[str, dict[str, Any]] = {
         "default_url": "http://127.0.0.1:11434",
         "default_model": "llama3.2",
         "fallback_models": ["llama3.2"],
+        "key_url": "https://ollama.com/",
         "kind": "local",
         "always_on": False,
     },
     "lmstudio": {
-        "name": "LM Studio / Custom Local (OpenAI-Compatible)",
+        "name": "LM Studio / Local OpenAI Server",
         "needs_key": False,
         "needs_url": True,
         "default_url": "http://127.0.0.1:1234/v1",
         "default_model": "local-model",
         "fallback_models": ["local-model"],
+        "key_url": "https://lmstudio.ai/",
         "kind": "local",
         "always_on": False,
     },
+}
+
+REFRESHABLE_PROVIDERS = {
+    "gemini_free", "github_models_free", "nvidia_free", "groq_free",
+    "openrouter_free", "cerebras_free", "mistral_free", "sambanova_free",
+    "custom_free", "ollama",
 }
 
 
@@ -131,18 +245,13 @@ def _default_cfg() -> dict[str, Any]:
             "fallback_models": list(meta.get("fallback_models") or [meta["default_model"]]),
             "api_key": "",
         }
-    return {
-        "provider": "local_builtin",
-        "entries": entries,
-    }
+    return {"provider": "local_builtin", "entries": entries}
 
 
 def _mask_key(key: str) -> str:
     if not key:
         return ""
-    if len(key) <= 6:
-        return "*" * len(key)
-    return f"{'*' * 8}{key[-4:]}"
+    return "*" * len(key) if len(key) <= 6 else f"{'*' * 8}{key[-4:]}"
 
 
 def load_config() -> dict[str, Any]:
@@ -150,25 +259,12 @@ def load_config() -> dict[str, Any]:
     try:
         if CONFIG_PATH.exists():
             saved = json.loads(CONFIG_PATH.read_text(encoding="utf-8"))
-            if isinstance(saved, dict):
-                # Migrate legacy v5.7 single-provider format smoothly
-                if "entries" not in saved and saved.get("provider") in PROVIDERS:
-                    pid = saved["provider"]
-                    cfg["provider"] = pid
-                    cfg["entries"][pid]["enabled"] = True
-                    if saved.get("base_url"):
-                        cfg["entries"][pid]["base_url"] = str(saved["base_url"])
-                    if saved.get("model"):
-                        cfg["entries"][pid]["model"] = str(saved["model"])
-                    if saved.get("api_key"):
-                        cfg["entries"][pid]["api_key"] = str(saved["api_key"])
-                elif isinstance(saved.get("entries"), dict):
-                    for pid, ent in saved["entries"].items():
-                        if pid in cfg["entries"] and isinstance(ent, dict):
-                            cfg["entries"][pid].update(ent)
+            if isinstance(saved, dict) and isinstance(saved.get("entries"), dict):
+                for pid, ent in saved["entries"].items():
+                    if pid in cfg["entries"] and isinstance(ent, dict):
+                        cfg["entries"][pid].update(ent)
     except Exception:
         pass
-    # Built-in local engine is ALWAYS enabled as primary!
     cfg["entries"]["local_builtin"]["enabled"] = True
     return cfg
 
@@ -192,12 +288,12 @@ def _is_cooled_down(pid: str, model: str) -> bool:
 
 def _mark_cooldown(pid: str, model: str, err_msg: str) -> None:
     low = (err_msg or "").lower()
-    if "404" in low or "not found" in low or "deprecated" in low or "decommissioned" in low:
-        _COOLDOWN[(pid, model)] = time.time() + 3600  # 1h for retired/missing model
-    elif "429" in low or "quota" in low or "rate" in low or "resource_exhausted" in low:
-        _COOLDOWN[(pid, model)] = time.time() + 300   # 5m for quota / rate limit
-    elif "503" in low or "overloaded" in low or "timeout" in low or "timed out" in low:
-        _COOLDOWN[(pid, model)] = time.time() + 120   # 2m for temporary overload
+    if any(x in low for x in ("404", "not found", "deprecated", "decommissioned")):
+        _COOLDOWN[(pid, model)] = time.time() + 3600
+    elif any(x in low for x in ("429", "quota", "rate", "resource_exhausted")):
+        _COOLDOWN[(pid, model)] = time.time() + 300
+    elif any(x in low for x in ("503", "overloaded", "timeout", "timed out")):
+        _COOLDOWN[(pid, model)] = time.time() + 120
 
 
 def _provider_model_chain(pid: str, ent: dict[str, Any]) -> list[str]:
@@ -219,11 +315,7 @@ def get_public_config() -> dict[str, Any]:
         ent = cfg["entries"].get(pid, {})
         raw_key = str(ent.get("api_key") or "")
         chain = _provider_model_chain(pid, ent)
-        cooled = {
-            m: max(1, int(round(_COOLDOWN[(pid, m)] - now)))
-            for m in chain
-            if _is_cooled_down(pid, m)
-        }
+        cooled = {m: max(1, int(round(_COOLDOWN[(pid, m)] - now))) for m in chain if _is_cooled_down(pid, m)}
         pub_entries[pid] = {
             "enabled": True if pid == "local_builtin" else bool(ent.get("enabled")),
             "base_url": ent.get("base_url") or meta["default_url"],
@@ -233,6 +325,8 @@ def get_public_config() -> dict[str, Any]:
             "has_key": bool(raw_key),
             "api_key_masked": _mask_key(raw_key),
             "name": meta["name"],
+            "key_url": meta.get("key_url", ""),
+            "refreshable": pid in REFRESHABLE_PROVIDERS,
             "kind": meta["kind"],
             "needs_key": meta["needs_key"],
             "needs_url": meta["needs_url"],
@@ -252,7 +346,6 @@ def get_public_config() -> dict[str, Any]:
 
 def save_config(data: dict[str, Any]) -> dict[str, Any]:
     cfg = load_config()
-    # Multi-model batch update: {entries: {ollama: {enabled, model, base_url, api_key}, ...}}
     if isinstance(data.get("entries"), dict):
         for pid, ent in data["entries"].items():
             if pid not in PROVIDERS or not isinstance(ent, dict):
@@ -274,28 +367,8 @@ def save_config(data: dict[str, Any]) -> dict[str, Any]:
                 nk = str(ent["api_key"]).strip()
                 if nk and not nk.startswith("****"):
                     cur["api_key"] = nk
-                    # Fresh key clears previous cooldowns for this provider
                     for k in [ck for ck in _COOLDOWN if ck[0] == pid]:
                         _COOLDOWN.pop(k, None)
-    else:
-        # Backwards-compatible single-provider save
-        pid = str(data.get("provider") or "local_builtin").strip()
-        if pid not in PROVIDERS:
-            raise ValueError(f"Unknown AI provider '{pid}'.")
-        cur = cfg["entries"][pid]
-        if pid != "local_builtin":
-            cur["enabled"] = bool(data.get("enabled", True))
-        if "base_url" in data:
-            cur["base_url"] = str(data["base_url"] or PROVIDERS[pid]["default_url"]).strip().rstrip("/")
-        if "model" in data:
-            cur["model"] = str(data["model"] or PROVIDERS[pid]["default_model"]).strip()
-        if data.get("clear_key"):
-            cur["api_key"] = ""
-        elif data.get("api_key"):
-            nk = str(data["api_key"]).strip()
-            if nk and not nk.startswith("****"):
-                cur["api_key"] = nk
-
     cfg["entries"]["local_builtin"]["enabled"] = True
     CONFIG_PATH.parent.mkdir(parents=True, exist_ok=True)
     CONFIG_PATH.write_text(json.dumps(cfg, indent=2) + "\n", encoding="utf-8")
@@ -326,7 +399,7 @@ def list_ollama_models(base_url: str = "http://127.0.0.1:11434") -> dict[str, An
 
 
 def _http_json(url: str, payload: dict[str, Any] | None = None, headers: dict[str, str] | None = None, timeout: int = 12) -> dict[str, Any]:
-    hdrs = {"Content-Type": "application/json", "User-Agent": "open-video-studio/5.9"}
+    hdrs = {"Content-Type": "application/json", "User-Agent": "open-video-studio/6.8"}
     if headers:
         hdrs.update(headers)
     body = json.dumps(payload).encode("utf-8") if payload is not None else None
@@ -345,9 +418,8 @@ def _gemini_version_key(name: str) -> tuple[float, int, str]:
 
 
 def refresh_latest_models(provider_id: str | None = None, *, auto_select: bool = True) -> dict[str, Any]:
-    """Fetch live latest free model IDs directly from provider APIs & update failover queues."""
     cfg = load_config()
-    targets = [provider_id] if (provider_id and provider_id in PROVIDERS) else ["gemini_free", "groq_free", "openrouter_free", "ollama"]
+    targets = [provider_id] if (provider_id and provider_id in PROVIDERS) else sorted(REFRESHABLE_PROVIDERS)
     updated: dict[str, list[str]] = {}
     errors: dict[str, str] = {}
 
@@ -360,37 +432,21 @@ def refresh_latest_models(provider_id: str | None = None, *, auto_select: bool =
             found: list[str] = []
             if pid == "gemini_free":
                 if not key:
-                    errors[pid] = "No Gemini key saved yet (showing latest defaults)."
+                    errors[pid] = "No key saved yet (using latest defaults)."
                     continue
                 data = _http_json(f"{base}/models?key={key}", timeout=8)
                 for m in (data.get("models") or []):
                     methods = m.get("supportedGenerationMethods") or []
                     nm = str(m.get("name") or "").replace("models/", "").strip()
                     low = nm.lower()
-                    if "generateContent" not in methods:
-                        continue
-                    if not low.startswith("gemini-"):
+                    if "generateContent" not in methods or not low.startswith("gemini-"):
                         continue
                     if any(x in low for x in ("embedding", "imagen", "veo", "tts", "audio", "live", "robotics", "computer-use", "gemma")):
                         continue
                     found.append(nm)
                 found.sort(key=_gemini_version_key, reverse=True)
                 found = found[:6]
-            elif pid == "groq_free":
-                if not key:
-                    errors[pid] = "No Groq key saved yet (showing latest defaults)."
-                    continue
-                data = _http_json(f"{base}/models", headers={"Authorization": f"Bearer {key}"}, timeout=8)
-                for m in (data.get("data") or []):
-                    nm = str(m.get("id") or "").strip()
-                    low = nm.lower()
-                    if not nm or any(x in low for x in ("whisper", "tts", "playai", "guard", "embed", "orpheus")):
-                        continue
-                    found.append(nm)
-                found.sort(key=lambda s: ("70b" not in s.lower(), "llama-4" not in s.lower(), "qwen3" not in s.lower(), s))
-                found = found[:6]
             elif pid == "openrouter_free":
-                # Public endpoint — works even without an API key!
                 data = _http_json("https://openrouter.ai/api/v1/models", timeout=10)
                 items = []
                 for m in (data.get("data") or []):
@@ -400,8 +456,7 @@ def refresh_latest_models(provider_id: str | None = None, *, auto_select: bool =
                         continue
                     if any(x in low for x in ("vision-only", "embed", "tts", "lyria", "audio", "image", "flux", "whisper", "toolcall", "veo", "imagen", "sora")):
                         continue
-                    created = int(m.get("created") or 0)
-                    items.append((created, nm))
+                    items.append((int(m.get("created") or 0), nm))
                 items.sort(key=lambda x: (-x[0], x[1]))
                 found = [nm for _, nm in items[:8]]
             elif pid == "ollama":
@@ -411,6 +466,24 @@ def refresh_latest_models(provider_id: str | None = None, *, auto_select: bool =
                 else:
                     errors[pid] = res.get("error", "Ollama offline")
                     continue
+            else:
+                if meta["needs_key"] and not key:
+                    errors[pid] = "No key saved yet (using latest defaults)."
+                    continue
+                if "example.com" in base:
+                    continue
+                hdrs = {"Authorization": f"Bearer {key}"} if key else {}
+                models_url = f"{base}/models"
+                data = _http_json(models_url, headers=hdrs, timeout=8)
+                raw_list = data.get("data") if isinstance(data, dict) else (data if isinstance(data, list) else [])
+                for m in (raw_list or []):
+                    nm = str((m.get("id") or m.get("name")) if isinstance(m, dict) else m).strip()
+                    low = nm.lower()
+                    if not nm or any(x in low for x in ("whisper", "tts", "playai", "guard", "embed", "orpheus", "rerank", "bge", "clip", "sdxl", "flux", "imagen", "veo")):
+                        continue
+                    found.append(nm)
+                found.sort(key=lambda s: ("gpt-4.1" not in s.lower(), "gpt-4o" not in s.lower(), "nemotron" not in s.lower(), "70b" not in s.lower(), "llama-4" not in s.lower(), s))
+                found = found[:6]
 
             if found:
                 ent["fallback_models"] = found
@@ -420,16 +493,11 @@ def refresh_latest_models(provider_id: str | None = None, *, auto_select: bool =
                 for k in [ck for ck in _COOLDOWN if ck[0] == pid]:
                     _COOLDOWN.pop(k, None)
         except Exception as exc:
-            errors[pid] = str(exc)[:140]
+            errors[pid] = str(exc)[:120]
 
     CONFIG_PATH.parent.mkdir(parents=True, exist_ok=True)
     CONFIG_PATH.write_text(json.dumps(cfg, indent=2) + "\n", encoding="utf-8")
-    return {
-        "ok": True,
-        "updated": updated,
-        "errors": errors,
-        "config": get_public_config(),
-    }
+    return {"ok": True, "updated": updated, "errors": errors, "config": get_public_config()}
 
 
 def call_provider(
@@ -492,7 +560,6 @@ def call_provider(
 
 
 def _iter_failover_candidates() -> list[tuple[str, str]]:
-    """Return ordered (provider, model) pairs across all enabled external providers, skipping cooled-down models."""
     cfg = load_config()
     ready: list[tuple[str, str]] = []
     cooled: list[tuple[str, str]] = []
@@ -503,11 +570,68 @@ def _iter_failover_candidates() -> list[tuple[str, str]]:
         if PROVIDERS[pid]["needs_key"] and not ent.get("api_key"):
             continue
         for model in _provider_model_chain(pid, ent):
-            if _is_cooled_down(pid, model):
-                cooled.append((pid, model))
-            else:
-                ready.append((pid, model))
+            (cooled if _is_cooled_down(pid, model) else ready).append((pid, model))
     return ready + cooled
+
+
+def parse_custom_edl(raw_text: str, source_label: str = "web_bridge") -> dict[str, Any] | None:
+    """Safely parse & validate JSON Edit Decision List pasted from ChatGPT / Gemini / Claude Web."""
+    if not raw_text or not str(raw_text).strip():
+        return None
+    raw = str(raw_text).strip()
+    raw = re.sub(r"^```(?:json)?\s*|\s*```$", "", raw, flags=re.I).strip()
+    m = re.search(r"\{.*\}", raw, flags=re.S)
+    if not m:
+        return None
+    obj = json.loads(m.group(0))
+    if not isinstance(obj, dict) or not isinstance(obj.get("scenes"), list) or not obj["scenes"]:
+        return None
+    obj["_provider"] = source_label
+    obj["_model"] = "pasted-json"
+    return obj
+
+
+def build_web_bridge_prompt(
+    segments: list[dict[str, Any]],
+    available_broll: list[str],
+    user_prompt: str,
+    duration: float,
+    *,
+    business_summary: str = "",
+    brief_notes: str = "",
+    attached_files: list[str] | None = None,
+) -> str:
+    """Create a copy-ready prompt for free ChatGPT / Gemini / Claude browser tabs (zero API key!)."""
+    script_lines = "\n".join(
+        f"[{float(s.get('start', 0)):.1f}s-{float(s.get('end', 0)):.1f}s] {str(s.get('text', '')).strip()}"
+        for s in segments[:40]
+    ) or "(No spoken transcript detected — split evenly into 4-6 engaging scenes.)"
+    broll_txt = ", ".join(available_broll) if available_broll else "(none)"
+    att_txt = ", ".join(attached_files or []) or "(none)"
+    notes_block = f"\nExtra brief / attached notes:\n{brief_notes.strip()[:1200]}\n" if (brief_notes or "").strip() else ""
+    return (
+        "You are an expert senior film editor. Return ONLY valid raw JSON matching the exact schema below — "
+        "no markdown commentary before or after.\n"
+        "RULES:\n"
+        "1. ONLY assign a `broll` filename when it CLEARLY matches what is spoken in that scene (or was explicitly attached). Otherwise set `broll` to \"\".\n"
+        "2. Write crisp short headlines & benefit callouts strictly from the script/notes — never invent claims.\n"
+        "3. Cover the full video duration smoothly from 0.0s to the end.\n\n"
+        f"Duration: {duration:.1f}s\n"
+        f"Business context: {business_summary or 'general'}\n"
+        f"Editing direction: {user_prompt or 'Clean professional cinematic edit'}\n"
+        f"Attached priority files: {att_txt}\n"
+        f"Available client B-roll/image filenames: {broll_txt}\n"
+        f"{notes_block}"
+        f"Timestamped script:\n{script_lines}\n\n"
+        "Exact JSON schema to return:\n"
+        "{\n"
+        '  "hook_title": "max 5 words",\n'
+        '  "music_mood": "curiosity|warm|none",\n'
+        '  "scenes": [\n'
+        '    {"start": 0.0, "end": 8.5, "title": "2-4 word headline", "callout": "optional 2-3 word badge or empty", "broll": "exact filename or empty", "transition": "none|dissolve|whip_left|luma_fade|zoom_in", "reason": "why this choice"}\n'
+        "  ]\n"
+        "}"
+    )
 
 
 def generate_script_edl(
@@ -517,45 +641,26 @@ def generate_script_edl(
     duration: float,
     *,
     business_summary: str = "",
+    brief_notes: str = "",
+    attached_files: list[str] | None = None,
 ) -> dict[str, Any] | None:
-    """Try enabled latest free models in priority order; auto-failover on quota (429) or retired model (404)."""
     candidates = _iter_failover_candidates()
     if not candidates or not segments:
         return None
-    script_lines = "\n".join(
-        f"[{float(s.get('start', 0)):.1f}s-{float(s.get('end', 0)):.1f}s] {str(s.get('text', '')).strip()}"
-        for s in segments[:30]
+    usr_msg = build_web_bridge_prompt(
+        segments, available_broll, user_prompt, duration,
+        business_summary=business_summary,
+        brief_notes=brief_notes,
+        attached_files=attached_files,
     )
-    broll_txt = ", ".join(available_broll) if available_broll else "(none)"
-    sys_msg = (
-        "You are an expert senior video editor. Return ONLY valid JSON (no markdown fences, no commentary). "
-        "ONLY assign a broll file when the filename CLEARLY matches the words actually spoken in that scene; otherwise set broll to \"\". "
-        "Write short crisp on-screen titles and callout badges taken strictly from what the speaker actually says — never invent facts."
-    )
-    usr_msg = (
-        f"Duration: {duration:.1f}s\n"
-        f"Business context: {business_summary or 'general'}\n"
-        f"User editing prompt: {user_prompt or 'Clean professional edit'}\n"
-        f"Available client B-roll/image filenames: {broll_txt}\n"
-        f"Timestamped script:\n{script_lines}\n\n"
-        "Return JSON with this exact shape:\n"
-        '{"hook_title":"max 5 words","music_mood":"curiosity|warm|none","scenes":['
-        '{"start":0.0,"end":8.5,"title":"short 2-4 word headline","callout":"optional 2-3 word key phrase or empty","broll":"exact filename or empty","transition":"none|dissolve|whip_left|luma_fade|zoom_in","reason":"short note"}'
-        "]}"
-    )
-    for pid, model in candidates[:8]:
+    sys_msg = "Return ONLY valid JSON with no markdown fences or explanation."
+    for pid, model in candidates[:10]:
         res = call_provider(pid, usr_msg, system=sys_msg, max_tokens=1400, timeout=28, model_override=model)
         if not res.get("ok") or not res.get("text"):
             continue
-        raw = str(res["text"]).strip()
-        raw = re.sub(r"^```(?:json)?\s*|\s*```$", "", raw, flags=re.I).strip()
-        m = re.search(r"\{.*\}", raw, flags=re.S)
-        if not m:
-            continue
         try:
-            obj = json.loads(m.group(0))
-            if isinstance(obj, dict) and isinstance(obj.get("scenes"), list) and obj["scenes"]:
-                obj["_provider"] = pid
+            obj = parse_custom_edl(str(res["text"]), source_label=pid)
+            if obj:
                 obj["_model"] = model
                 _LAST_USED.update({"provider": pid, "model": model, "at": time.strftime("%H:%M:%S")})
                 return obj
@@ -565,7 +670,6 @@ def generate_script_edl(
 
 
 def run_ensemble(prompt: str, system: str = "You are a concise film editor giving 2 short editing notes.") -> dict[str, Any]:
-    """Run Built-in Local Engine + all enabled optional models in parallel."""
     enabled = get_enabled_providers()
     results: dict[str, dict[str, Any]] = {"local_builtin": call_provider("local_builtin", prompt, system)}
     extras = [p for p in enabled if p != "local_builtin"]
@@ -583,12 +687,7 @@ def run_ensemble(prompt: str, system: str = "You are a concise film editor givin
         r = results.get(pid, {})
         if r.get("ok") and r.get("text"):
             notes.append({"provider": pid, "model": r.get("model", ""), "text": r["text"]})
-    return {
-        "ok": True,
-        "enabled": enabled,
-        "notes": notes,
-        "results": results,
-    }
+    return {"ok": True, "enabled": enabled, "notes": notes, "results": results}
 
 
 def generate_text(prompt: str, system: str = "You are a concise video director assistant.") -> dict[str, Any]:
@@ -605,7 +704,7 @@ def test_connection(provider_id: str | None = None) -> dict[str, Any]:
         return {
             "ok": bool(r.get("ok")),
             "provider": provider_id,
-            "message": f"{provider_id}: Connected ({r.get('text', '')[:40]})" if r.get("ok") else "",
+            "message": f"{provider_id} ({r.get('model','')}): Connected!" if r.get("ok") else "",
             "error": r.get("error", ""),
         }
     enabled = get_enabled_providers()

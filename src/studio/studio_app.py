@@ -39,7 +39,7 @@ import style_learner  # noqa: E402
 import brand_kit  # noqa: E402
 import scene_builder  # noqa: E402
 
-STUDIO_VERSION = "6.7.0"
+STUDIO_VERSION = "6.8.0"
 INSTALL_STAMP = CLIENTS_DIR / ".ovs_installed.ok"
 SCORES_FILE = CLIENTS_DIR / ".ovs_scores.json"
 HISTORY_FILE = CLIENTS_DIR / ".ovs_history.json"
@@ -285,6 +285,12 @@ def _bucket_dir(proj: Any, bucket: str) -> Path:
         return proj.client_dir / "assets" / "logos"
     if b in ("style_ref", "style_refs", "style"):
         return proj.client_dir / "assets" / "style_references"
+    if b in ("broll", "image", "images", "attach", "attachments"):
+        return proj.client_dir / "assets" / "broll"
+    if b in ("music", "audio"):
+        return proj.client_dir / "assets" / "audio" / "music"
+    if b in ("brief", "briefs", "notes", "doc"):
+        return proj.raw_dir
     if b in ("cuts", "cut", "merged"):
         return proj.merged_dir / proj.project
     if b in ("preview", "previews", "watermark"):
@@ -1627,6 +1633,39 @@ class StudioHandler(BaseHTTPRequestHandler):
             enable_bar = bool(data.get("enable_progress_bar", True))
             music_mode = str(data.get("music_track") or "auto").strip()
             ep_title_in = str(data.get("title") or "").strip()
+            raw_custom_edl = str(data.get("custom_edl_json") or "").strip()
+            custom_edl_obj = None
+            if raw_custom_edl:
+                try:
+                    custom_edl_obj = ai_router.parse_custom_edl(raw_custom_edl, source_label="web_ai")
+                    if not custom_edl_obj:
+                        self._send_json({"error": "Pasted AI Plan JSON must include a non-empty 'scenes' list."}, 400)
+                        return
+                except Exception as exc:
+                    self._send_json({"error": f"Invalid AI Plan JSON: {exc}"}, 400)
+                    return
+
+            # Resolve optional prompt attachments (images, B-roll video, music track, brief docs)
+            prio_broll: list[Path] = []
+            prio_music: Path | None = None
+            brief_notes_parts: list[str] = []
+            for a in (data.get("attachments") or []):
+                if not isinstance(a, dict):
+                    continue
+                ap = resolve_safe_media(str(a.get("rel") or ""), CLIENT_ONLY_ROOTS)
+                if ap is None:
+                    continue
+                ext = ap.suffix.lower()
+                if ext in IMAGE_EXTS or ext in VIDEO_EXTS:
+                    prio_broll.append(ap)
+                elif ext in {".mp3", ".wav", ".m4a"} and prio_music is None:
+                    prio_music = ap
+                elif ext in {".txt", ".md", ".json"}:
+                    try:
+                        brief_notes_parts.append(f"[{ap.name}]\n{ap.read_text(encoding='utf-8')[:900]}")
+                    except Exception:
+                        pass
+            brief_notes_txt = "\n\n".join(brief_notes_parts)
             pacing_pref = str(data.get("pacing") or "auto").strip().lower()
             if pacing_pref == "auto":
                 pacing_pref = str(l_prefs.get("pacing") or plan.get("edit_style") or "auto")
@@ -1687,6 +1726,11 @@ class StudioHandler(BaseHTTPRequestHandler):
                         client_dir=proj.client_dir,
                         ep_raw_dir=proj.raw_dir,
                         analysis_dir=proj.analysis_dir,
+                        custom_edl=custom_edl_obj,
+                        priority_broll_paths=prio_broll,
+                        priority_music_path=prio_music,
+                        brief_notes=brief_notes_txt,
+                        business_summary=biz_summary,
                         progress_cb=lambda pct, msg: JM.update(jid_, progress=pct, stage=msg),
                     )
                     ca = scene_manifest.get("creative_applied") or {}
@@ -1908,6 +1952,68 @@ class StudioHandler(BaseHTTPRequestHandler):
             pid = str(data.get("provider") or "").strip() or None
             auto_sel = bool(data.get("auto_select", True))
             self._send_json(ai_router.refresh_latest_models(pid, auto_select=auto_sel))
+            return
+
+        if parsed.path == "/api/ai/prepare-web-prompt":
+            rel = str(data.get("path") or "")
+            prompt_txt = str(data.get("prompt") or "Clean professional cinematic edit").strip()
+            target = resolve_safe_media(rel, CLIENT_ONLY_ROOTS)
+            if target is None or target.suffix.lower() not in VIDEO_EXTS:
+                self._send_json({"error": "Invalid source video file."}, 403)
+                return
+            proj = resolve_project(folder, client=client, must_exist=False).ensure()
+            # Resolve original raw source if clicked on a preview
+            orig_source = target
+            side_in = target.with_suffix(".meta.json")
+            if side_in.exists():
+                try:
+                    om = json.loads(side_in.read_text(encoding="utf-8"))
+                    cand = resolve_safe_media(str(om.get("source_rel") or ""), CLIENT_ONLY_ROOTS)
+                    if cand is not None:
+                        orig_source = cand
+                except Exception:
+                    pass
+            info = scene_builder._probe_video(orig_source)
+            tmp_ov = proj.analysis_dir / "_web_bridge_tmp"
+            tmp_ov.mkdir(parents=True, exist_ok=True)
+            segs, _ = scene_builder._load_or_transcribe_script(orig_source, proj.analysis_dir, tmp_ov)
+            shutil.rmtree(tmp_ov, ignore_errors=True)
+            b_pool = scene_builder._discover_client_broll(proj.client_dir, proj.raw_dir, orig_source, set(), limit=16)
+            att_in = data.get("attachments") or []
+            att_names: list[str] = []
+            notes_parts: list[str] = []
+            for a in att_in if isinstance(att_in, list) else []:
+                ap = resolve_safe_media(str(a.get("rel") or ""), CLIENT_ONLY_ROOTS)
+                if ap is not None:
+                    att_names.append(ap.name)
+                    if ap.suffix.lower() in {".txt", ".md", ".json"}:
+                        try:
+                            notes_parts.append(f"[{ap.name}]\n{ap.read_text(encoding='utf-8')[:800]}")
+                        except Exception:
+                            pass
+            biz_summary = ""
+            bp_file = proj.client_dir / "brand.json"
+            if bp_file.exists():
+                try:
+                    biz_summary = brand_kit.format_business_summary(json.loads(bp_file.read_text(encoding="utf-8")))
+                except Exception:
+                    pass
+            web_prompt = ai_router.build_web_bridge_prompt(
+                segs,
+                [p.name for p in b_pool],
+                prompt_txt,
+                float(info.get("duration") or 0.0),
+                business_summary=biz_summary,
+                brief_notes="\n".join(notes_parts),
+                attached_files=att_names,
+            )
+            self._send_json({
+                "ok": True,
+                "prompt_text": web_prompt,
+                "script_segments": len(segs),
+                "broll_count": len(b_pool),
+                "attached_count": len(att_names),
+            })
             return
 
         if parsed.path == "/api/system/update":

@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Open Video Studio v6.7 — Clients &amp; 4K Studio</title>
+  <title>Open Video Studio v6.8 — Clients &amp; 4K Studio</title>
   <link rel="stylesheet" href="styles.css" />
 </head>
 <body>
@@ -12,7 +12,7 @@
   <header class="topbar">
     <div class="brand">
       <div class="brand-mark"><svg class="ico" viewBox="0 0 24 24"><polygon points="6 4 20 12 6 20 6 4" fill="currentColor" stroke="none"/></svg></div>
-      Open Video Studio <span class="ver">v6.7</span>
+      Open Video Studio <span class="ver">v6.8</span>
     </div>
     <button class="btn sec sm" onclick="openModal('modalNewClient')">+ New Client</button>
     <button class="btn sm" onclick="openAddVideoModal()">+ Add Video</button>
@@ -386,7 +386,15 @@
               <span>AI Models Ensemble (Built-in + Optional Free &amp; Local)</span>
               <span id="aiSavedBadge" class="badge ok">1 Active (Built-in)</span>
             </div>
-            <p class="sys-sub" style="margin-bottom:12px">Add <strong>multiple latest free models</strong> — if one hits its free quota or limit, Studio <strong>automatically switches to the next newest model</strong> seamlessly.</p>
+            <p class="sys-sub" style="margin-bottom:10px">Add <strong>multiple latest free models</strong> — if one hits its free quota or limit, Studio <strong>automatically switches to the next newest model</strong> seamlessly.</p>
+            <div class="rec-ai-banner">
+              <strong>Recommended Free Combo:</strong>
+              <span>1. <b>Gemini Free</b> (best script planner)</span>
+              <span>2. <b>GitHub Models</b> (free OpenAI GPT-4.1 / 4o)</span>
+              <span>3. <b>NVIDIA NIM</b> (free Nemotron / DeepSeek)</span>
+              <span>4. <b>Groq Free</b> (fastest backup)</span>
+              <span id="aiLastUsedBadge" class="badge" style="margin-left:auto">Last used: —</span>
+            </div>
             <div id="aiModelsGrid" class="ai-grid"></div>
             <div class="btn-row" style="margin-top:14px">
               <button class="btn" onclick="saveAllAiModels()">Save All AI Models</button>
@@ -705,16 +713,31 @@
     </div>
     <label class="fl" style="margin-top:12px">Explain the Edit / Changes You Want</label>
     <textarea id="sePrompt" rows="3" placeholder="e.g. Clean modern explainer, crisp clarity, warm cinematic look, balanced voice, remove harshness"></textarea>
-    <div class="chips" style="margin-top:8px">
+    <div class="chips" style="margin-top:8px;align-items:center">
       <button class="chip sm-chip" onclick="setSePreset('Clean modern product showcase with warm commercial look and crisp sharpness')">Clean Product</button>
       <button class="chip sm-chip" onclick="setSePreset('Netflix documentary style, calm pacing, balanced voice, natural contrast')">Documentary</button>
       <button class="chip sm-chip" onclick="setSePreset('High energy social reel look, punchy clarity, bright exposure')">Social Reel</button>
       <button class="chip sm-chip" onclick="setSePreset('Fix lighting & exposure, make voice louder and clearer, natural color')">Fix Light &amp; Voice</button>
+      <button type="button" class="btn sec sm" style="margin-left:auto" onclick="document.getElementById('seAttachInput').click()">Attach Files</button>
+      <input id="seAttachInput" type="file" multiple accept=".jpg,.jpeg,.png,.webp,.mp4,.mov,.mkv,.webm,.mp3,.wav,.m4a,.txt,.md,.json" class="hide" />
     </div>
-    <p style="font-size:11.5px;color:var(--subtle);margin:8px 0 0">Everything — scenes, transitions, images/B-roll, music, SFX, captions, elements, clarity &amp; exposure — is controlled automatically from your prompt and the video script.</p>
+    <div id="seAttachChips" class="se-attach-row hide"></div>
+    <p style="font-size:11.5px;color:var(--subtle);margin:8px 0 0">Attach images, B-roll clips, music, or brief notes (`.txt`/`.md`/`.json`) directly — everything is controlled automatically from your prompt, attachments &amp; script.</p>
     <div id="seAiBrainBox" class="se-hist-box" style="margin-top:8px;display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap">
       <span id="seAiBrainTxt">Script Engine: Checking AI models...</span>
-      <button type="button" class="btn ghost sm" style="padding:3px 9px;border:1px solid var(--border)" onclick="closeModal('modalStartEdit');nav('system');setTimeout(()=>setSysTab('ai'),60)">Connect Free AI</button>
+      <div style="display:flex;gap:6px">
+        <button type="button" class="btn ghost sm" style="padding:3px 9px;border:1px solid var(--border)" onclick="toggleWebBridgeBox()">Use Web AI (No Key)</button>
+        <button type="button" class="btn ghost sm" style="padding:3px 9px;border:1px solid var(--border)" onclick="closeModal('modalStartEdit');nav('system');setTimeout(()=>setSysTab('ai'),60)">Connect Free AI</button>
+      </div>
+    </div>
+    <div id="seWebBridgeBox" class="se-web-box hide">
+      <div style="font-size:12px;color:var(--text);font-weight:700;margin-bottom:6px">Free Web AI Bridge (Zero API Key — uses your free browser chat)</div>
+      <div class="btn-row" style="margin-bottom:8px;flex-wrap:wrap">
+        <button type="button" class="btn sec sm" onclick="prepareWebAiPrompt('https://chatgpt.com/')">Copy Prompt &amp; Open ChatGPT</button>
+        <button type="button" class="btn sec sm" onclick="prepareWebAiPrompt('https://gemini.google.com/')">Copy Prompt &amp; Open Gemini</button>
+        <button type="button" class="btn sec sm" onclick="prepareWebAiPrompt('https://claude.ai/')">Copy Prompt &amp; Open Claude</button>
+      </div>
+      <textarea id="seCustomEdl" rows="3" placeholder="Paste the JSON reply from ChatGPT / Gemini / Claude here (optional — leave blank to use auto API / local matcher)"></textarea>
     </div>
     <div id="seHistPreview" class="se-hist-box hide" style="margin-top:8px"></div>
     <div id="seBizBox" class="biz-pill-box hide" style="margin-top:8px">
