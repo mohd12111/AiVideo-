@@ -1,10 +1,21 @@
 {
   "version": "2.0.0",
   "tasks": [
+    {
+      "label": "OVS: Produce Video (Agent-First)",
+      "type": "shell",
+      "command": "python ovs.py produce --video \"${input:videoPath}\" --prompt \"${input:editPrompt}\" --mode preview",
+      "problemMatcher": []
+    },
+    { "label": "OVS: Check Toolchain (20 Tools)", "type": "shell", "command": "python ovs.py toolchain", "group": "test", "problemMatcher": [] },
+    { "label": "OVS: List Creative Presets", "type": "shell", "command": "python ovs.py presets", "problemMatcher": [] },
     { "label": "OVS: Doctor Check", "type": "shell", "command": "python ovs.py doctor", "group": "test", "problemMatcher": [] },
-    { "label": "OVS: Start Web Studio v2", "type": "shell", "command": "python ovs.py studio", "isBackground": true, "problemMatcher": [] },
     { "label": "OVS: Run Full Smoke & Ad Test", "type": "shell", "command": "python ovs.py test", "group": "test", "problemMatcher": [] },
     { "label": "OVS: Repo Hygiene Scan", "type": "shell", "command": "python ovs.py hygiene", "group": "test", "problemMatcher": [] },
-    { "label": "OVS: Download CC0 Models & HDRIs", "type": "shell", "command": "python ovs.py download", "problemMatcher": [] }
+    { "label": "OVS: Download CC0 Models", "type": "shell", "command": "python ovs.py download", "problemMatcher": [] }
+  ],
+  "inputs": [
+    { "id": "videoPath", "type": "promptString", "description": "Path to raw video (e.g. clients/acme/01_raw_uploads/ep01/raw.mp4)" },
+    { "id": "editPrompt", "type": "promptString", "description": "Creative edit prompt (e.g. Viral Hormozi Reel, clean voice, factory B-roll)", "default": "Clean modern video with crisp clarity and clear voice" }
   ]
 }
