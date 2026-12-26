@@ -72,12 +72,10 @@ PROVIDERS: dict[str, dict[str, Any]] = {
         "needs_key": True,
         "needs_url": False,
         "default_url": "https://integrate.api.nvidia.com/v1",
-        "default_model": "meta/llama-3.3-70b-instruct",
+        "default_model": "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning",
         "fallback_models": [
-            "meta/llama-3.3-70b-instruct",
-            "nvidia/llama-3.1-nemotron-ultra-253b-v1",
-            "deepseek-ai/deepseek-r1",
-            "qwen/qwen2.5-coder-32b-instruct",
+            "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning",
+            "nvidia/nemotron-3.5-lightning-30b-a3b",
         ],
         "key_url": "https://build.nvidia.com/",
         "key_steps": [
@@ -335,7 +333,7 @@ def _is_cooled_down(pid: str, model: str) -> bool:
 
 def _mark_cooldown(pid: str, model: str, err_msg: str) -> None:
     low = (err_msg or "").lower()
-    if any(x in low for x in ("404", "not found", "deprecated", "decommissioned")):
+    if any(x in low for x in ("404", "410", "end of life", "gone", "not found", "deprecated", "decommissioned")):
         _COOLDOWN[(pid, model)] = time.time() + 3600
     elif any(x in low for x in ("429", "quota", "rate", "resource_exhausted")):
         _COOLDOWN[(pid, model)] = time.time() + 300
@@ -793,6 +791,25 @@ def test_connection(provider_id: str | None = None) -> dict[str, Any]:
             # Stop immediately on invalid API key (no point retrying more models!)
             if "401" in last_err or "API_KEY_INVALID" in last_err or "invalid api key" in last_err.lower() or "unauthorized" in last_err.lower():
                 break
+        # If every configured model returned 404/410 (retired/EOL), auto-refresh live models & retry once!
+        if provider_id in REFRESHABLE_PROVIDERS and any(x in last_err.lower() for x in ("404", "410", "end of life", "not found", "deprecated")):
+            ref = refresh_latest_models(provider_id, auto_select=True)
+            for mdl in (ref.get("updated") or {}).get(provider_id, [])[:5]:
+                if mdl in chain:
+                    continue
+                r = call_provider(provider_id, "Reply with only: OK", system="Reply strictly with the word OK.", max_tokens=20, timeout=14, model_override=mdl)
+                if r.get("ok"):
+                    cfg = load_config()
+                    cfg["entries"][provider_id]["model"] = mdl
+                    CONFIG_PATH.write_text(json.dumps(cfg, indent=2) + "\n", encoding="utf-8")
+                    _LAST_USED.update({"provider": provider_id, "model": mdl, "at": time.strftime("%H:%M:%S")})
+                    return {
+                        "ok": True,
+                        "provider": provider_id,
+                        "model": mdl,
+                        "message": f"{provider_id} ({mdl}): Connected! (auto-refreshed past retired models)",
+                        "config": get_public_config(),
+                    }
         return {"ok": False, "provider": provider_id, "error": last_err}
     enabled = get_enabled_providers()
     lines = []
