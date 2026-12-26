@@ -716,7 +716,7 @@ def generate_script_edl(
     )
     sys_msg = "Return ONLY valid JSON with no markdown fences or explanation."
     for pid, model in candidates[:10]:
-        res = call_provider(pid, usr_msg, system=sys_msg, max_tokens=4096, timeout=30, model_override=model, json_mode=True)
+        res = call_provider(pid, usr_msg, system=sys_msg, max_tokens=4096, timeout=45, model_override=model, json_mode=True)
         if not res.get("ok") or not res.get("text"):
             continue
         try:
