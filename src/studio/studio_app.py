@@ -40,8 +40,9 @@ import brand_kit  # noqa: E402
 import scene_builder  # noqa: E402
 import ai_usage  # noqa: E402
 import toolchain_runner  # noqa: E402
+import stock_media  # noqa: E402
 
-STUDIO_VERSION = "6.9.0"
+STUDIO_VERSION = "6.10.0"
 INSTALL_STAMP = CLIENTS_DIR / ".ovs_installed.ok"
 SCORES_FILE = CLIENTS_DIR / ".ovs_scores.json"
 HISTORY_FILE = CLIENTS_DIR / ".ovs_history.json"
@@ -916,6 +917,8 @@ class StudioHandler(BaseHTTPRequestHandler):
             self._send_json(ai_usage.get_summary())
         elif path == "/api/toolchain/status":
             self._send_json(toolchain_runner.probe_toolchain())
+        elif path == "/api/stock/config":
+            self._send_json(stock_media.get_public_config())
         elif path == "/api/system/status":
             hf_exe = shutil.which("hyperframes") or shutil.which("hyperframes.cmd")
             def _ver(cmd: list[str]) -> str:
@@ -1542,6 +1545,21 @@ class StudioHandler(BaseHTTPRequestHandler):
             pid = str(data.get("provider") or "").strip() or None
             summary = ai_usage.reset_stats(pid)
             self._send_json({"ok": True, "usage_summary": summary, "config": ai_router.get_public_config()})
+            return
+
+        if parsed.path == "/api/stock/config":
+            self._send_json({"ok": True, "config": stock_media.save_config(data)})
+            return
+
+        if parsed.path == "/api/stock/clear-key":
+            pid = str(data.get("provider") or "").strip()
+            self._send_json({"ok": True, "config": stock_media.clear_key(pid)})
+            return
+
+        if parsed.path == "/api/stock/test":
+            pid = str(data.get("provider") or "").strip()
+            res = stock_media.test_provider(pid)
+            self._send_json(res, 200 if res.get("ok") else 400)
             return
 
         if parsed.path == "/api/style/learn":

@@ -1198,6 +1198,33 @@ def build_multi_scene_edit(
             broll_slot_map[slot] = (bp, "attached directly to prompt")
             used_broll_files.add(bp)
 
+    # Optional: auto-fetch free commercial-safe stock B-roll (Pexels / Pixabay / Unsplash) for unmatched scenes!
+    if use_broll and client_dir and len(ranges) >= 2:
+        try:
+            import stock_media
+            if stock_media.get_public_config().get("active_count", 0) > 0:
+                stock_dest = client_dir / "assets" / "broll"
+                fetched = 0
+                for idx_sc, (sa, sb) in enumerate(ranges):
+                    if idx_sc == 0 or idx_sc == len(ranges) - 1 or idx_sc in broll_slot_map or fetched >= 3:
+                        continue
+                    sc_txt = _script_for_range(sa, sb)
+                    ai_sc = ai_scene_map.get(idx_sc) or {}
+                    q = str(ai_sc.get("title") or "").strip()
+                    if not q:
+                        q, _ = _extract_script_headline(sc_txt, "")
+                    if len(q) >= 4 and "follow" not in q.lower() and "next episode" not in q.lower():
+                        sp, sreason = stock_media.fetch_script_broll(q, stock_dest, prefer_video=True, orientation="landscape")
+                        if sp is not None and sp not in used_broll_files:
+                            broll_slot_map[idx_sc] = (sp, sreason)
+                            used_broll_files.add(sp)
+                            fetched += 1
+                            tag = sreason.split(":")[0].strip() if sreason else "Stock API"
+                            if tag not in tools_used:
+                                tools_used.append(tag)
+        except Exception:
+            pass
+
     for idx, (s_start, s_end) in enumerate(ranges):
         s_dur = max(0.5, s_end - s_start)
         num = idx + 1

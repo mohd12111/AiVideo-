@@ -1513,8 +1513,147 @@ function setSystemTab(tab) {
     if (el) el.classList.toggle("hide", t !== tab);
   });
   // Load AI providers instantly (~10ms) instead of waiting 5s for slow tool version checks!
-  if (tab === "ai") loadAiConfigFast();
+  if (tab === "ai") { loadAiConfigFast(); loadStockConfigFast(); }
   if (tab === "maint") loadToolchainStatus();
+}
+
+let STOCK_LAST_CONFIG = null;
+async function loadStockConfigFast() {
+  if (!LIVE) return;
+  try {
+    const cfg = await apiFetch("/api/stock/config");
+    _applyStockConfigToUi(cfg);
+  } catch (e) {
+    const g = document.getElementById("stockGrid");
+    if (g) g.innerHTML = `<div class="sys-status err">${esc(e.message)}</div>`;
+  }
+}
+
+function _applyStockConfigToUi(cfg) {
+  STOCK_LAST_CONFIG = cfg;
+  const entries = cfg.entries || {};
+  const badge = document.getElementById("stockCountBadge");
+  if (badge) {
+    badge.className = cfg.active_count > 0 ? "badge ok" : "badge";
+    badge.textContent = `${cfg.active_count || 0} Active`;
+  }
+  const grid = document.getElementById("stockGrid");
+  if (!grid) return;
+  const connected = Object.entries(entries).filter(([, e]) => e.enabled && e.has_key);
+  grid.innerHTML = connected.map(([pid, ent]) => `
+    <div class="ai-card active">
+      <div class="ai-card-head">
+        <span class="ai-card-title">${esc(ent.name)}</span>
+        <span class="badge ok">Ready · ${esc(ent.api_key_masked)}</span>
+      </div>
+      <div class="sys-sub">Limit: ${esc(ent.free_limit)} · Auto-downloads script-matched B-roll to <code>assets/broll/</code></div>
+      <div class="ai-card-foot">
+        <button class="btn sec sm" onclick="testStockProvider('${pid}')">Test</button>
+        <button class="btn sec sm" onclick="openAddStockModal('${pid}')">Edit Key</button>
+        <button class="btn danger sm" onclick="clearStockKey('${pid}')">Remove</button>
+      </div>
+    </div>`).join("") + `<div class="ai-add-tile" onclick="openAddStockModal()">
+      <div style="font-size:22px;font-weight:700;color:var(--primary);line-height:1">+</div>
+      <div style="font-size:13px;font-weight:800;color:var(--text);margin-top:4px">Add Stock API</div>
+      <div class="sys-sub" style="margin-top:2px">Pexels (4K Video), Pixabay &amp; Unsplash (Free)</div>
+    </div>`;
+}
+
+function _onStockPicked(pid) {
+  renderAddStockForm(pid);
+}
+
+async function openAddStockModal(preselectPid = "") {
+  if (!STOCK_LAST_CONFIG) {
+    try { STOCK_LAST_CONFIG = await apiFetch("/api/stock/config"); } catch (e) { toast(e.message, 4000); return; }
+  }
+  const entries = STOCK_LAST_CONFIG.entries || {};
+  const list = Object.entries(entries);
+  const pick = preselectPid && entries[preselectPid] ? preselectPid : (list.find(([, e]) => !e.has_key)?.[0] || list[0]?.[0] || "pexels");
+  _renderCustomDd("addStockDd", "addStockSel", [{
+    label: "Free Stock Photo & Video APIs",
+    items: list.map(([pid, ent]) => ({
+      value: pid,
+      label: ent.name,
+      badge: ent.has_key ? "Connected" : "Free",
+      badgeCls: ent.has_key ? "ok" : "blue",
+    })),
+  }], pick, "_onStockPicked", { disabled: Boolean(preselectPid) });
+  document.getElementById("addStockTitle").textContent = preselectPid ? `Edit ${entries[preselectPid]?.name || preselectPid}` : "Add Stock Media API";
+  document.getElementById("addStockStatus").className = "sys-status hide";
+  renderAddStockForm(pick);
+  openModal("modalAddStock");
+}
+
+function renderAddStockForm(pid) {
+  const box = document.getElementById("addStockFormBody");
+  const ent = STOCK_LAST_CONFIG?.entries?.[pid];
+  if (!box || !ent) return;
+  box.innerHTML = `
+    <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:4px">
+      <label class="fl" style="margin:0">Paste API Key (${esc(ent.free_limit)})</label>
+      <a class="btn ghost sm" style="border:1px solid var(--border);text-decoration:none" href="${esc(ent.key_url)}" target="_blank" rel="noopener">Get Free Key ↗</a>
+    </div>
+    <input id="addStockApiKey" type="password" autocomplete="off" placeholder="${ent.has_key ? `Saved (${ent.api_key_masked}) — paste to replace` : 'Paste your free stock API key'}" />
+    <details class="ai-steps" open style="margin-top:10px">
+      <summary>How to generate key</summary>
+      <ol>${(ent.key_steps || []).map((s) => `<li>${esc(s)}</li>`).join("")}</ol>
+    </details>`;
+}
+
+async function submitAddStock() {
+  const pid = document.getElementById("addStockSel")?.value;
+  const api_key = (document.getElementById("addStockApiKey")?.value || "").trim();
+  const st = document.getElementById("addStockStatus");
+  if (!pid || !api_key) {
+    st.textContent = "Please paste your API key first.";
+    st.className = "sys-status err";
+    return;
+  }
+  st.textContent = "Saving & testing connection...";
+  st.className = "sys-status ok";
+  try {
+    const saved = await apiFetch("/api/stock/config", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ entries: { [pid]: { enabled: true, api_key } } }),
+    });
+    _applyStockConfigToUi(saved.config);
+    try {
+      const tr = await apiFetch("/api/stock/test", {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ provider: pid }),
+      });
+      closeModal("modalAddStock");
+      toast(tr.message || `${pid}: Connected!`);
+    } catch (te) {
+      st.textContent = `Saved, but test failed: ${te.message}`;
+      st.className = "sys-status err";
+    }
+  } catch (e) {
+    st.textContent = e.message;
+    st.className = "sys-status err";
+  }
+}
+
+async function testStockProvider(pid) {
+  const sb = document.getElementById("stockStatusBox");
+  if (sb) { sb.textContent = `Testing ${pid}...`; sb.className = "sys-status ok"; }
+  try {
+    const d = await apiFetch("/api/stock/test", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ provider: pid }) });
+    if (sb) { sb.textContent = d.message || `${pid}: Connected!`; sb.className = "sys-status ok"; }
+    toast(d.message || `${pid}: Connected!`);
+  } catch (e) {
+    if (sb) { sb.textContent = `${pid}: ${e.message}`; sb.className = "sys-status err"; }
+    toast(`${pid}: ${e.message}`, 4500);
+  }
+}
+
+async function clearStockKey(pid) {
+  try {
+    const d = await apiFetch("/api/stock/clear-key", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ provider: pid }) });
+    _applyStockConfigToUi(d.config);
+    toast(`Removed ${pid}.`);
+  } catch (e) { toast(e.message, 4000); }
 }
 
 async function loadToolchainStatus() {
@@ -2752,7 +2891,7 @@ document.addEventListener("keydown", (e) => {
   if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") { e.preventDefault(); openPalette(); return; }
   if (e.key === "Escape") {
     closePalette(); closePlayer(); closeCompare();
-    ["modalNewClient", "modalNewEpisode", "modalQuickUpload", "modalRename", "modalMove", "modalDelete", "modalStartEdit", "modalFinalize", "modalThumbs", "modalClientStyle", "modalDeleteClient", "modalScore", "modalReopen", "modalHistory", "modalScenes", "modalAddAiModel"].forEach(closeModal);
+    ["modalNewClient", "modalNewEpisode", "modalQuickUpload", "modalRename", "modalMove", "modalDelete", "modalStartEdit", "modalFinalize", "modalThumbs", "modalClientStyle", "modalDeleteClient", "modalScore", "modalReopen", "modalHistory", "modalScenes", "modalAddAiModel", "modalAddStock"].forEach(closeModal);
     return;
   }
   const pv = document.getElementById("plVid");

@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Open Video Studio v6.9 — Clients &amp; 4K Studio</title>
+  <title>Open Video Studio v6.10 — Clients &amp; 4K Studio</title>
   <link rel="stylesheet" href="styles.css" />
 </head>
 <body>
@@ -12,7 +12,7 @@
   <header class="topbar">
     <div class="brand">
       <div class="brand-mark"><svg class="ico" viewBox="0 0 24 24"><polygon points="6 4 20 12 6 20 6 4" fill="currentColor" stroke="none"/></svg></div>
-      Open Video Studio <span class="ver">v6.9</span>
+      Open Video Studio <span class="ver">v6.10</span>
     </div>
     <button class="btn sec sm" onclick="openModal('modalNewClient')">+ New Client</button>
     <button class="btn sm" onclick="openAddVideoModal()">+ Add Video</button>
@@ -407,6 +407,22 @@
               <div class="sys-sub" style="padding:18px;text-align:center;grid-column:1/-1">Loading connected AI models...</div>
             </div>
             <p class="sys-note" style="margin-top:12px">Keys stay <strong>100% local on this PC</strong> inside gitignored <code>clients/.ovs_ai_config.json</code> and are never uploaded or committed.</p>
+          </div>
+          <div class="card" style="margin-top:14px">
+            <div class="card-title" style="align-items:center;gap:10px;flex-wrap:wrap">
+              <div>
+                <div style="font-size:15px;font-weight:800;color:var(--text)">Stock Media APIs (Photos &amp; B-Roll Videos)</div>
+                <div class="sys-sub" style="margin-top:2px">Free commercial-safe stock clips downloaded automatically when your script needs extra B-roll.</div>
+              </div>
+              <div style="display:flex;align-items:center;gap:8px;margin-left:auto">
+                <button class="btn sm" onclick="openAddStockModal()">+ Add Stock API</button>
+                <span id="stockCountBadge" class="badge">0 Active</span>
+              </div>
+            </div>
+            <div id="stockStatusBox" class="sys-status hide" style="margin:8px 0"></div>
+            <div id="stockGrid" class="ai-grid-2">
+              <div class="sys-sub" style="padding:12px">Loading stock media APIs...</div>
+            </div>
           </div>
         </div>
 
@@ -915,6 +931,25 @@
     <div class="btn-row" style="margin-top:16px;justify-content:flex-end">
       <button class="btn sec" onclick="closeModal('modalAddAiModel')">Cancel</button>
       <button class="btn" id="addAiSaveBtn" onclick="submitAddAiModel()">Save &amp; Connect</button>
+    </div>
+  </div>
+</div>
+
+<!-- Modal: Add / Configure Stock Media API -->
+<div id="modalAddStock" class="modal-bg hide" onclick="if(event.target===this) closeModal('modalAddStock')">
+  <div class="modal" style="overflow:visible">
+    <div class="modal-head">
+      <h3 id="addStockTitle">Add Stock Media API</h3>
+      <button class="btn ghost sm" onclick="closeModal('modalAddStock')">Close</button>
+    </div>
+    <label class="fl">Select Stock Provider</label>
+    <div id="addStockDd"></div>
+    <input type="hidden" id="addStockSel" value="" />
+    <div id="addStockFormBody" style="margin-top:12px"></div>
+    <div id="addStockStatus" class="sys-status hide" style="margin-top:10px"></div>
+    <div class="btn-row" style="margin-top:16px;justify-content:flex-end">
+      <button class="btn sec" onclick="closeModal('modalAddStock')">Cancel</button>
+      <button class="btn" onclick="submitAddStock()">Save &amp; Connect</button>
     </div>
   </div>
 </div>
