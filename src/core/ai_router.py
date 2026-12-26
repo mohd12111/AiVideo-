@@ -579,6 +579,7 @@ def call_provider(
     max_tokens: int = 180,
     timeout: int = 16,
     model_override: str = "",
+    json_mode: bool = False,
 ) -> dict[str, Any]:
     if pid == "local_builtin":
         return {"ok": True, "provider": pid, "model": "builtin-cv-v5", "text": "Built-in Local Engine active (OpenCV YuNet, RNNoise, Story/Director Brain — 100% offline)."}
@@ -591,36 +592,42 @@ def call_provider(
     model = str(model_override or ent.get("model") or meta["default_model"]).strip()
     key = str(ent.get("api_key") or "")
     if meta["needs_key"] and not key:
-        return {"ok": False, "provider": pid, "model": model, "error": "Missing API key (paste key in System & Updates)."}
+        return {"ok": False, "provider": pid, "model": model, "error": "Missing API key — paste your key and click Save Key."}
     try:
         if pid == "ollama":
             data = _http_json(f"{base}/api/generate", {"model": model, "prompt": f"{system}\n\n{prompt}", "stream": False}, timeout=timeout)
             return {"ok": True, "provider": pid, "model": model, "text": str(data.get("response") or "").strip()}
         if pid == "gemini_free":
             url = f"{base}/models/{model}:generateContent?key={key}"
+            gen_cfg: dict[str, Any] = {"maxOutputTokens": max_tokens, "temperature": 0.25}
+            if json_mode:
+                gen_cfg["responseMimeType"] = "application/json"
             data = _http_json(
                 url,
                 {
                     "contents": [{"parts": [{"text": f"{system}\n\n{prompt}"}]}],
-                    "generationConfig": {"maxOutputTokens": max_tokens, "temperature": 0.25},
+                    "generationConfig": gen_cfg,
                 },
                 timeout=timeout,
             )
             cands = data.get("candidates") or []
-            txt = cands[0]["content"]["parts"][0]["text"] if cands else ""
+            parts = ((cands[0].get("content") or {}).get("parts") or []) if cands else []
+            # Skip any thought parts if present on thinking models
+            txt = "".join(str(p.get("text") or "") for p in parts if not p.get("thought"))
             return {"ok": True, "provider": pid, "model": model, "text": txt.strip()}
         hdrs = {"Authorization": f"Bearer {key}"} if key else {}
-        data = _http_json(
-            f"{base}/chat/completions",
-            {"model": model, "messages": [{"role": "system", "content": system}, {"role": "user", "content": prompt}], "max_tokens": max_tokens, "temperature": 0.25},
-            headers=hdrs,
-            timeout=timeout,
-        )
+        body: dict[str, Any] = {
+            "model": model,
+            "messages": [{"role": "system", "content": system}, {"role": "user", "content": prompt}],
+            "max_tokens": max_tokens,
+            "temperature": 0.25,
+        }
+        data = _http_json(f"{base}/chat/completions", body, headers=hdrs, timeout=timeout)
         choices = data.get("choices") or []
         txt = choices[0]["message"]["content"] if choices else ""
         return {"ok": True, "provider": pid, "model": model, "text": str(txt).strip()}
     except urllib.error.HTTPError as exc:
-        msg = exc.read().decode("utf-8", errors="ignore")[:180]
+        msg = exc.read().decode("utf-8", errors="ignore")[:200]
         err = f"HTTP {exc.code}: {msg}"
         _mark_cooldown(pid, model, err)
         return {"ok": False, "provider": pid, "model": model, "error": err}
@@ -726,7 +733,7 @@ def generate_script_edl(
     )
     sys_msg = "Return ONLY valid JSON with no markdown fences or explanation."
     for pid, model in candidates[:10]:
-        res = call_provider(pid, usr_msg, system=sys_msg, max_tokens=1400, timeout=28, model_override=model)
+        res = call_provider(pid, usr_msg, system=sys_msg, max_tokens=4096, timeout=30, model_override=model, json_mode=True)
         if not res.get("ok") or not res.get("text"):
             continue
         try:
@@ -771,25 +778,49 @@ def generate_text(prompt: str, system: str = "You are a concise video director a
 
 def test_connection(provider_id: str | None = None) -> dict[str, Any]:
     if provider_id:
-        r = call_provider(provider_id, "Reply with only: OK", system="Reply strictly with the word OK.")
-        return {
-            "ok": bool(r.get("ok")),
-            "provider": provider_id,
-            "message": f"{provider_id} ({r.get('model','')}): Connected!" if r.get("ok") else "",
-            "error": r.get("error", ""),
-        }
+        cfg = load_config()
+        meta = PROVIDERS.get(provider_id)
+        if not meta:
+            return {"ok": False, "provider": provider_id, "error": "Unknown provider"}
+        ent = cfg["entries"].get(provider_id, {})
+        if meta["needs_key"] and not str(ent.get("api_key") or "").strip():
+            return {"ok": False, "provider": provider_id, "error": "Missing API key — paste your key and click Save Key."}
+        chain = _provider_model_chain(provider_id, ent)
+        last_err = ""
+        for idx, mdl in enumerate(chain[:6]):
+            r = call_provider(provider_id, "Reply with only: OK", system="Reply strictly with the word OK.", max_tokens=20, timeout=14, model_override=mdl)
+            if r.get("ok"):
+                # Auto-promote working model to primary if configured primary failed!
+                if idx > 0:
+                    cfg["entries"][provider_id]["model"] = mdl
+                    CONFIG_PATH.parent.mkdir(parents=True, exist_ok=True)
+                    CONFIG_PATH.write_text(json.dumps(cfg, indent=2) + "\n", encoding="utf-8")
+                _LAST_USED.update({"provider": provider_id, "model": mdl, "at": time.strftime("%H:%M:%S")})
+                note = f" (auto-switched to working model!)" if idx > 0 else ""
+                return {
+                    "ok": True,
+                    "provider": provider_id,
+                    "model": mdl,
+                    "message": f"{provider_id} ({mdl}): Connected!{note}",
+                    "config": get_public_config(),
+                }
+            last_err = str(r.get("error") or "failed")
+            # Stop immediately on invalid API key (no point retrying more models!)
+            if "401" in last_err or "API_KEY_INVALID" in last_err or "invalid api key" in last_err.lower() or "unauthorized" in last_err.lower():
+                break
+        return {"ok": False, "provider": provider_id, "error": last_err}
     enabled = get_enabled_providers()
     lines = []
     all_ok = True
     with ThreadPoolExecutor(max_workers=min(4, len(enabled))) as pool:
-        futs = {pool.submit(call_provider, pid, "Reply with only: OK", "Reply strictly OK."): pid for pid in enabled}
+        futs = {pool.submit(test_connection, pid): pid for pid in enabled if pid != "local_builtin"}
+        lines.append("local_builtin: OK")
         for fut in as_completed(futs):
             pid = futs[fut]
             r = fut.result()
             if r.get("ok"):
-                lines.append(f"{pid}: OK")
+                lines.append(f"{pid} ({r.get('model','')}): OK")
             else:
-                if pid != "local_builtin":
-                    all_ok = False
-                lines.append(f"{pid}: {r.get('error', 'failed')}")
-    return {"ok": all_ok, "enabled": enabled, "message": " | ".join(sorted(lines))}
+                all_ok = False
+                lines.append(f"{pid}: {str(r.get('error', 'failed'))[:90]}")
+    return {"ok": all_ok, "enabled": enabled, "message": " | ".join(sorted(lines)), "config": get_public_config()}

@@ -2189,9 +2189,10 @@ async function testSingleAi(pid) {
   _setCardAiStatus(pid, "Testing...", true);
   try {
     const d = await apiFetch("/api/ai/test", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ provider: pid }) });
+    if (d.config) _applyAiConfigToUi(d.config);
     const msg = d.message || `${pid}: OK`;
     _setAiStatus(msg, true);
-    _setCardAiStatus(pid, "Connected!", true);
+    _setCardAiStatus(pid, `Connected (${d.model || 'OK'})`, true);
     toast(msg);
   } catch (e) {
     _setAiStatus(`${pid}: ${e.message}`, false);

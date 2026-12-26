@@ -1737,6 +1737,7 @@ class StudioHandler(BaseHTTPRequestHandler):
                     JM.update(
                         jid_,
                         log=(
+                            f"PLAN_ENGINE: {scene_manifest.get('creative_applied', {}).get('plan_engine', 'local_script_matcher')}\n"
                             f"CREATIVE_BUILT: {scene_manifest.get('scene_count', 1)} scenes | "
                             f"music={ca.get('music_track') or 'none'} sfx={ca.get('sfx_count', 0)} "
                             f"broll={len(ca.get('broll_used') or [])} elements={len(ca.get('elements_added') or [])} "
@@ -1809,7 +1810,7 @@ class StudioHandler(BaseHTTPRequestHandler):
                         extras.append(f"{ca['captions_groups']} captions")
                     extras_txt = (", " + ", ".join(extras)) if extras else ""
                     edit_desc = (
-                        f"Edit v{version_num} — \"{prompt_txt}\" "
+                        f"Edit v{version_num} [{ca.get('plan_engine', 'local')}] — \"{prompt_txt}\" "
                         f"({sc_count} scenes, tx: {tx_label}, LUT: {meta_payload['lut'] or 'auto'}{extras_txt})"
                     )
                     _log_video_change(prev_rel_norm, "edit" if version_num == 1 else "changes", edit_desc, inherit_from=src_rel_norm)
