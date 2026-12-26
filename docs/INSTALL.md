@@ -1,4 +1,11 @@
-# Installation Guide (v5.6.0)
+# Installation Guide (`v8.0.0` — Agent-First, Zero Browser UI)
+
+> [!IMPORTANT]
+> **AI Connection Is Important (After Installing Local Tools):**
+> Local setup installs `FFmpeg`, `Python`, `Node`, `HyperFrames`, `YuNet`, `RNNoise`, etc. — **to get agency-level editing decisions, script-matched B-roll, vision frame critique, and style learning, connect an AI**:
+> - **Recommended:** Open this folder inside **Antigravity**, Claude Code, Cursor, or VS Code Copilot and edit via `python ovs.py produce` + direct frame inspection (see `.agents/skills/open-video-studio/SKILL.md`).
+> - **For headless CLI runs:** Add free AI API keys locally in gitignored **`clients/.ovs_ai_config.json`** (e.g. **Google Gemini Free**, **NVIDIA NIM Free**, **Groq Free**, **OpenRouter `:free`**, or offline **Ollama**). Never commit API keys!
+> - **Optional Free Stock Media:** Add **Coverr** (`coverr.co/developers`, HD/4K videos) and **Unsplash** (`unsplash.com/developers`, demo tier needs no verification) in gitignored **`clients/.ovs_stock_config.json`**. Built-in **Openverse**, **Wikimedia Commons**, and **NASA** work with zero keys.
 
 ## One-Click Setup (Easiest)
 - **Windows:** Double-click **`Setup_Open_Video_Studio.bat`** (right in the repo root).

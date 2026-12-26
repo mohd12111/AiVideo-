@@ -1,4 +1,8 @@
-# Paid-Client Agency Workflow (`v3.0`)
+# Paid-Client Agency Workflow (`v8.0.0`)
+
+> [!IMPORTANT]
+> **AI Connection Required for Best Client Quality:**
+> Before producing client videos, connect either an **AI coding agent** (**Antigravity** recommended) **or** free AI API keys in gitignored `clients/.ovs_ai_config.json` (**Google Gemini Free** for script + Vision QA, **NVIDIA NIM** / **Groq** / **OpenRouter `:free`** fallback). Client videos, logos, brand profiles, and keys stay strictly local inside gitignored `clients/`.
 
 Use this repeatable checklist for every paying business video — keeping all client files strictly private inside gitignored `clients/`, `01_raw_uploads/`, and `deliveries/`.
 

@@ -1,6 +1,16 @@
 # Open Video Studio v8.0.0 — Agent-First 4K Video Engine
 
-**Zero browser UI. Zero web server. Zero paid APIs.** Built to run directly inside **Antigravity**, **Claude Code**, **Cursor**, **VS Code**, or any **Terminal** (Windows, macOS & Linux) with real local `FFmpeg`, `OpenCV YuNet`, `rembg (ONNX)`, `RNNoise`, `faster-whisper`, `librosa`, `HyperFrames`, and `Blender 5.3`.
+**Zero browser UI. Zero web server. Zero paid APIs required.** Built to run directly inside **Antigravity**, **Claude Code**, **Cursor**, **VS Code**, or any **Terminal** (Windows, macOS & Linux) with real local `FFmpeg`, `OpenCV YuNet`, `rembg (ONNX)`, `RNNoise`, `faster-whisper`, `librosa`, `HyperFrames`, and `Blender 5.3`.
+
+> [!IMPORTANT]
+> **AI Connection Is Important for Best Quality:**
+> The local FFmpeg / OpenCV / RNNoise engines handle rendering, audio repair, color, and captions offline — **but connecting an AI is strongly recommended** for smart script-to-scene planning, B-roll relevance matching, visual frame critique, style learning, and self-healing QA:
+> 1. **Best Option — Run Directly Inside an AI Coding Agent:** Open this repo in **Antigravity** *(recommended)*, Claude Code, Cursor, or VS Code Copilot. The agent reads your `*_QA_SHEET.jpg` frames directly, spots visual issues, writes bespoke `HyperFrames` / `Blender` / `FFmpeg` edits, and iterates across `v1 → v2 → v3`.
+> 2. **Headless CLI AI Models (Free Cloud APIs or Local Ollama):** When running `python ovs.py produce` outside an AI agent, configure at least one free model key inside gitignored **`clients/.ovs_ai_config.json`** (never committed!):
+>    - **Google Gemini Free Tier** (`https://aistudio.google.com/apikey`) — best script planner **+ Vision QA**
+>    - **NVIDIA NIM Free** (`https://build.nvidia.com/`) — strong Nemotron / reasoning fallback
+>    - **Groq / OpenRouter Free** (`:free` models) or **Ollama Local** (offline)
+>    - Without any AI connected, `produce` still works via local transcript/keyword fallbacks — but editing decisions, B-roll matching, and self-critique quality will be noticeably simpler.
 
 > *(The retired browser UI from earlier releases is permanently preserved in Git history at tag **`v7.5.0-last-ui`**.)*
 

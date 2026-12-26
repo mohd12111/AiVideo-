@@ -1,6 +1,10 @@
-# Director & Autonomous Film Crew Guide (`v4.0.0`)
+# Director & Agentic Film Crew Guide (`v8.0.0`)
 
-Every tool auto-detects what your clip needs and runs **100% locally, zero AI tokens, zero cloud APIs**.
+> [!IMPORTANT]
+> **AI Connection Is Important:**
+> While every local tool (`FFmpeg`, `YuNet`, `RNNoise`, `librosa`, `rembg`, `cinematography_qa.py`) runs offline with zero tokens, **connecting an AI makes a major quality difference** in script-to-scene planning, B-roll selection, Vision QA critique, and style learning.
+> - **Best results:** Run inside **Antigravity** (direct visual inspection of `*_QA_SHEET.jpg` + bespoke `HyperFrames`/`Blender` graphics).
+> - **Headless CLI (`python ovs.py produce`):** Configure a free **Gemini** / **NVIDIA NIM** / **Groq** / **OpenRouter `:free`** key in gitignored `clients/.ovs_ai_config.json` so the 7-Agent Self-Healing Crew uses real LLM + Vision reasoning instead of simpler local keyword fallbacks.
 
 | Tool | Command | What It Auto-Detects & Does |
 | --- | --- | --- |
