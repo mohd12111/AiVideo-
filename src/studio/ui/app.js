@@ -2165,82 +2165,214 @@ function _applyAiConfigToUi(ai) {
 
   const grid = document.getElementById("aiModelsGrid");
   if (!grid) return;
+  // Show ONLY connected / enabled models (plus Built-in Local Engine)!
   const rows = Object.entries(entries).filter(([pid, ent]) => {
-    if (AI_FILTER === "recommended") return AI_RECOMMENDED.has(pid);
-    if (AI_FILTER === "active") return Boolean(ent.enabled);
-    if (AI_FILTER === "free_api") return ent.kind === "free_api";
-    if (AI_FILTER === "local") return ent.kind === "local";
-    return true;
+    if (ent.always_on) return true;
+    return Boolean(ent.enabled || ent.has_key);
   });
-  if (!rows.length) {
-    grid.innerHTML = `<div class="sys-sub" style="padding:20px;text-align:center;grid-column:1/-1">No providers match this filter.</div>`;
-    return;
+  if (rows.length <= 1) {
+    // Only Built-in Local Engine connected — prompt user cleanly to click + Add Model
   }
   grid.innerHTML = rows.map(([pid, ent]) => {
-    const dis = ent.always_on ? "checked disabled" : (ent.enabled ? "checked" : "");
     const isRec = AI_RECOMMENDED.has(pid) && !ent.always_on;
     const statusTag = ent.always_on
       ? `<span class="badge ok">ALWAYS ON</span>`
-      : (ent.has_key ? `<span class="badge ok">Ready · ${esc(ent.api_key_masked)}</span>` : (ent.kind === "local" ? `<span class="badge">Offline</span>` : `<span class="badge miss">No Key</span>`));
-    const tierTag = isRec ? `<span class="ai-tier-pill">Recommended</span>` : (ent.kind === "byok" ? `<span class="ai-tier-pill byok">BYO</span>` : "");
+      : (ent.has_key ? `<span class="badge ok">Ready · ${esc(ent.api_key_masked)}</span>` : (ent.kind === "local" ? `<span class="badge ok">Local</span>` : `<span class="badge miss">No Key</span>`));
     const chain = (ent.fallback_models || []).filter(Boolean);
     const cooled = ent.cooldowns || {};
-    const dlId = `aiModelList_${pid}`;
     const cooledTxt = Object.keys(cooled).length
       ? ` · Cooldown: ${Object.entries(cooled).map(([m, s]) => `${esc(m)} (${Math.ceil(s/60)}m)`).join(", ")}`
-      : "";
-    const keyLink = ent.key_url
-      ? `<a class="btn ghost sm" style="border:1px solid var(--border);text-decoration:none" href="${esc(ent.key_url)}" target="_blank" rel="noopener">Get Key ↗</a>`
-      : "";
-    const extrasMeta = [];
-    if (chain.length > 1) {
-      extrasMeta.push(`<div class="ai-chain-line"><strong>Failover (${chain.length}):</strong> ${chain.map((m) => `<code>${esc(m)}</code>`).join(" → ")}${cooledTxt}</div>`);
-    }
-    if (ent.key_steps && ent.key_steps.length) {
-      extrasMeta.push(`<ol>${ent.key_steps.map((st) => `<li>${esc(st)}</li>`).join("")}</ol>`);
-    }
-    const detailsHtml = extrasMeta.length
-      ? `<details class="ai-steps"><summary>${ent.key_steps?.length ? 'How to get key' : 'Failover models'}${chain.length > 1 ? ` · ${chain.length} models` : ''}</summary>${extrasMeta.join("")}</details>`
       : "";
     const curModel = ent.model || "";
     const allModels = Array.from(new Set([curModel, ...chain].filter(Boolean)));
     const modelOpts = allModels.map((m) => `<option value="${esc(m)}"${m === curModel ? " selected" : ""}>${esc(m)}</option>`).join("") + `<option value="__custom__">Custom model ID...</option>`;
-    const fields = ent.always_on ? `<div class="sys-sub" style="margin-top:6px">OpenCV YuNet, RNNoise, Story/Director Brain — always active offline as final fallback.</div>` : `
-      <div class="ai-fields-2">
-        <div>
-          <label class="fl">Model (${allModels.length} available)</label>
-          <div style="display:flex;gap:5px">
-            <select id="aim_mod_${pid}" onchange="handleAiModelSelect('${pid}', this.value)">${modelOpts}</select>
-            ${ent.refreshable ? `<button class="btn sec sm" style="flex-shrink:0" onclick="refreshLatestAiModels('${pid}')" title="Fetch latest free models">Latest</button>` : ''}
-          </div>
-          <input id="aim_mod_custom_${pid}" class="hide" style="margin-top:5px" placeholder="Enter custom model ID" />
+    const detailsHtml = chain.length > 1
+      ? `<details class="ai-steps"><summary>Auto-failover chain · ${chain.length} models</summary><div class="ai-chain-line">${chain.map((m) => `<code>${esc(m)}</code>`).join(" → ")}${cooledTxt}</div></details>`
+      : "";
+    const fields = ent.always_on
+      ? `<div class="sys-sub" style="margin-top:6px">OpenCV YuNet, RNNoise, PySceneDetect, Whisper &amp; Story Brain — always active offline as your final fallback.</div>`
+      : `
+      <div>
+        <label class="fl">Primary Model (${allModels.length} available)</label>
+        <div style="display:flex;gap:5px">
+          <select id="aim_mod_${pid}" onchange="handleAiModelSelect('${pid}', this.value);saveSingleAi('${pid}', true)">${modelOpts}</select>
+          ${ent.refreshable ? `<button class="btn sec sm" style="flex-shrink:0" onclick="refreshLatestAiModels('${pid}')" title="Fetch latest free models">Latest</button>` : ''}
         </div>
-        <div>
-          <label class="fl">${ent.needs_key ? 'API Key' : 'Optional Key'}</label>
-          <input id="aim_key_${pid}" type="password" autocomplete="off" placeholder="${ent.has_key ? 'Saved (paste to replace)' : 'Paste free key'}" />
-        </div>
-        ${ent.needs_url ? `<div style="grid-column:1/-1"><label class="fl">Base URL</label><input id="aim_url_${pid}" value="${esc(ent.base_url||'')}" /></div>` : ""}
+        <input id="aim_mod_custom_${pid}" class="hide" style="margin-top:5px" placeholder="Enter custom model ID" />
       </div>
       <div class="ai-card-foot">
-        <button class="btn sm" onclick="saveSingleAi('${pid}')">Save Key</button>
         <button class="btn sec sm" onclick="testSingleAi('${pid}')">Test</button>
-        ${keyLink}
-        ${ent.has_key ? `<button class="btn danger sm" onclick="clearSingleAiKey('${pid}')">Clear</button>` : ""}
+        <button class="btn sec sm" onclick="openAddAiModelModal('${pid}')">Edit Key</button>
+        <button class="btn danger sm" onclick="clearSingleAiKey('${pid}')">Remove</button>
         <span id="aist_${pid}" class="ai-inline-st"></span>
       </div>
       ${_renderUsageHtml(ent)}
       ${detailsHtml}`;
-    return `<div class="ai-card${ent.enabled ? ' active' : ''}${isRec ? ' rec' : ''}" id="airow_${pid}">
+    return `<div class="ai-card active" id="airow_${pid}">
       <div class="ai-card-head">
         <label class="chk" style="margin:0;min-width:0;flex:1">
-          <input type="checkbox" id="aim_en_${pid}" ${dis} onchange="document.getElementById('airow_${pid}').classList.toggle('active',this.checked)" />
+          <input type="checkbox" id="aim_en_${pid}" checked ${ent.always_on ? "disabled" : ""} onchange="toggleAiEnabled('${pid}', this.checked)" />
           <span class="ai-card-title">${esc(ent.name)}</span>
         </label>
-        <div style="display:flex;align-items:center;gap:5px;flex-shrink:0">${tierTag}${statusTag}</div>
+        <div style="display:flex;align-items:center;gap:5px;flex-shrink:0">${statusTag}</div>
       </div>
       ${fields}
     </div>`;
-  }).join("");
+  }).join("") + `<div class="ai-add-tile" onclick="openAddAiModelModal()">
+    <div style="font-size:22px;font-weight:700;color:var(--primary);line-height:1">+</div>
+    <div style="font-size:13px;font-weight:800;color:var(--text);margin-top:4px">Add AI Model</div>
+    <div class="sys-sub" style="margin-top:2px">Gemini, Groq, NVIDIA, OpenRouter, Ollama &amp; more</div>
+  </div>`;
+}
+
+async function toggleAiEnabled(pid, enabled) {
+  if (!LIVE || pid === "local_builtin") return;
+  try {
+    const d = await apiFetch("/api/ai/config", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ entries: { [pid]: { enabled } } }),
+    });
+    _applyAiConfigToUi(d.config);
+    toast(enabled ? `${pid} enabled` : `${pid} paused`);
+  } catch (e) { toast(e.message, 4000); }
+}
+
+async function openAddAiModelModal(preselectPid = "") {
+  if (!AI_LAST_CONFIG) {
+    try { AI_LAST_CONFIG = await apiFetch("/api/ai/config"); } catch (e) { toast(e.message, 4000); return; }
+  }
+  const entries = AI_LAST_CONFIG.entries || {};
+  const configurable = Object.entries(entries).filter(([pid, ent]) => !ent.always_on);
+  const sel = document.getElementById("addAiProviderSel");
+  const groups = [
+    ["Recommended Free", configurable.filter(([p]) => AI_RECOMMENDED.has(p))],
+    ["More Free Cloud APIs", configurable.filter(([p, e]) => !AI_RECOMMENDED.has(p) && e.kind === "free_api")],
+    ["Local / Offline", configurable.filter(([p, e]) => e.kind === "local")],
+    ["Paid / BYO Credits", configurable.filter(([p, e]) => e.kind === "byok")],
+  ];
+  sel.innerHTML = groups.filter(([, list]) => list.length).map(([label, list]) =>
+    `<optgroup label="${esc(label)}">${list.map(([pid, ent]) =>
+      `<option value="${esc(pid)}">${esc(ent.name)}${ent.has_key ? " (Connected)" : ""}</option>`
+    ).join("")}</optgroup>`
+  ).join("");
+  const pick = preselectPid && entries[preselectPid] ? preselectPid : (configurable.find(([, e]) => !e.has_key)?.[0] || configurable[0]?.[0] || "");
+  sel.value = pick;
+  sel.disabled = Boolean(preselectPid);
+  document.getElementById("addAiTitle").textContent = preselectPid ? `Edit ${entries[preselectPid]?.name || preselectPid}` : "Add AI Model";
+  const st = document.getElementById("addAiStatus");
+  st.className = "sys-status hide";
+  renderAddAiProviderForm(pick);
+  openModal("modalAddAiModel");
+}
+
+function renderAddAiProviderForm(pid) {
+  const box = document.getElementById("addAiFormBody");
+  const ent = AI_LAST_CONFIG?.entries?.[pid];
+  if (!box || !ent) return;
+  const chain = (ent.fallback_models || []).filter(Boolean);
+  const curModel = ent.model || "";
+  const allModels = Array.from(new Set([curModel, ...chain].filter(Boolean)));
+  const modelOpts = allModels.map((m) => `<option value="${esc(m)}"${m === curModel ? " selected" : ""}>${esc(m)}</option>`).join("") + `<option value="__custom__">Custom model ID...</option>`;
+  const keyLink = ent.key_url
+    ? `<a class="btn ghost sm" style="border:1px solid var(--border);text-decoration:none" href="${esc(ent.key_url)}" target="_blank" rel="noopener">Get Free Key ↗</a>`
+    : "";
+  const stepsHtml = ent.key_steps?.length
+    ? `<details class="ai-steps" open style="margin-top:10px"><summary>How to generate key</summary><ol>${ent.key_steps.map((s) => `<li>${esc(s)}</li>`).join("")}</ol></details>`
+    : "";
+  box.innerHTML = `
+    <div style="display:flex;flex-direction:column;gap:10px">
+      <div>
+        <label class="fl">Model (${allModels.length} available)</label>
+        <div style="display:flex;gap:6px">
+          <select id="addAiModelSel" onchange="document.getElementById('addAiModelCustom').classList.toggle('hide', this.value!=='__custom__')">${modelOpts}</select>
+          ${ent.refreshable ? `<button type="button" class="btn sec sm" onclick="refreshAddAiLatest()">Latest</button>` : ""}
+        </div>
+        <input id="addAiModelCustom" class="hide" style="margin-top:6px" placeholder="Enter custom model ID" />
+      </div>
+      ${ent.needs_url ? `<div><label class="fl">Base URL</label><input id="addAiBaseUrl" value="${esc(ent.base_url || "")}" /></div>` : ""}
+      <div>
+        <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:4px">
+          <label class="fl" style="margin:0">${ent.needs_key ? "Paste API Key" : "Optional API Key"}</label>
+          ${keyLink}
+        </div>
+        <input id="addAiApiKey" type="password" autocomplete="off" placeholder="${ent.has_key ? `Saved (${ent.api_key_masked}) — paste to replace` : "Paste your key here"}" />
+      </div>
+    </div>
+    ${stepsHtml}`;
+}
+
+async function refreshAddAiLatest() {
+  const pid = document.getElementById("addAiProviderSel")?.value;
+  if (!pid) return;
+  const st = document.getElementById("addAiStatus");
+  st.textContent = "Fetching latest models...";
+  st.className = "sys-status ok";
+  const key = (document.getElementById("addAiApiKey")?.value || "").trim();
+  if (key) {
+    await apiFetch("/api/ai/config", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ entries: { [pid]: { enabled: true, api_key: key } } }),
+    });
+  }
+  const d = await apiFetch("/api/ai/refresh-models", {
+    method: "POST", headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ provider: pid, auto_select: true }),
+  });
+  _applyAiConfigToUi(d.config);
+  renderAddAiProviderForm(pid);
+  const cnt = (d.updated?.[pid] || []).length;
+  st.textContent = cnt ? `Updated! ${cnt} latest models loaded.` : (d.errors?.[pid] || "Using latest default models.");
+  st.className = "sys-status " + (cnt ? "ok" : "err");
+}
+
+async function submitAddAiModel() {
+  const pid = document.getElementById("addAiProviderSel")?.value;
+  if (!pid) return;
+  const entMeta = AI_LAST_CONFIG?.entries?.[pid] || {};
+  const mSel = document.getElementById("addAiModelSel")?.value || "";
+  const mCus = (document.getElementById("addAiModelCustom")?.value || "").trim();
+  const model = mSel === "__custom__" ? mCus : mSel;
+  const base_url = document.getElementById("addAiBaseUrl")?.value?.trim();
+  const api_key = (document.getElementById("addAiApiKey")?.value || "").trim();
+  const st = document.getElementById("addAiStatus");
+
+  if (entMeta.needs_key && !api_key && !entMeta.has_key) {
+    st.textContent = "Please paste your API key first.";
+    st.className = "sys-status err";
+    return;
+  }
+  const entry = { enabled: true };
+  if (model) entry.model = model;
+  if (base_url) entry.base_url = base_url;
+  if (api_key) entry.api_key = api_key;
+
+  st.textContent = "Saving & testing connection...";
+  st.className = "sys-status ok";
+  try {
+    const saved = await apiFetch("/api/ai/config", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ entries: { [pid]: entry } }),
+    });
+    _applyAiConfigToUi(saved.config);
+    // Immediately test connection so user sees instant confirmation!
+    try {
+      const tr = await apiFetch("/api/ai/test", {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ provider: pid }),
+      });
+      if (tr.config) _applyAiConfigToUi(tr.config);
+      closeModal("modalAddAiModel");
+      _setAiStatus(tr.message || `${pid}: Connected!`, true);
+      toast(tr.message || `${pid}: Connected!`);
+    } catch (te) {
+      st.textContent = `Saved, but test returned: ${te.message}`;
+      st.className = "sys-status err";
+      _setAiStatus(`${pid} saved (${te.message})`, false);
+    }
+  } catch (e) {
+    st.textContent = e.message;
+    st.className = "sys-status err";
+  }
 }
 
 function _setAiStatus(msg, ok = true) {
@@ -2492,7 +2624,7 @@ document.addEventListener("keydown", (e) => {
   if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") { e.preventDefault(); openPalette(); return; }
   if (e.key === "Escape") {
     closePalette(); closePlayer(); closeCompare();
-    ["modalNewClient", "modalNewEpisode", "modalQuickUpload", "modalRename", "modalMove", "modalDelete", "modalStartEdit", "modalFinalize", "modalThumbs", "modalClientStyle", "modalDeleteClient", "modalScore", "modalReopen", "modalHistory", "modalScenes"].forEach(closeModal);
+    ["modalNewClient", "modalNewEpisode", "modalQuickUpload", "modalRename", "modalMove", "modalDelete", "modalStartEdit", "modalFinalize", "modalThumbs", "modalClientStyle", "modalDeleteClient", "modalScore", "modalReopen", "modalHistory", "modalScenes", "modalAddAiModel"].forEach(closeModal);
     return;
   }
   const pv = document.getElementById("plVid");

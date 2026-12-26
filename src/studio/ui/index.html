@@ -384,36 +384,27 @@
           <div class="card">
             <div class="card-title" style="align-items:center;gap:10px;flex-wrap:wrap">
               <div>
-                <div style="font-size:15px;font-weight:800;color:var(--text)">AI Models &amp; Auto-Failover</div>
-                <div class="sys-sub" style="margin-top:2px">Connect multiple free providers — if one hits quota (429), Studio switches automatically.</div>
+                <div style="font-size:15px;font-weight:800;color:var(--text)">Connected AI Models</div>
+                <div class="sys-sub" style="margin-top:2px">Only your added models are shown here. Studio auto-switches to the next one if a model hits quota.</div>
               </div>
               <div style="display:flex;align-items:center;gap:8px;margin-left:auto;flex-wrap:wrap">
                 <span id="aiTodayUsageBadge" class="badge">Today: 0 calls</span>
-                <span id="aiLastUsedBadge" class="badge">Last used: —</span>
+                <span id="aiLastUsedBadge" class="badge">Last: —</span>
                 <span id="aiSavedBadge" class="badge ok">1 Active</span>
               </div>
             </div>
 
             <div class="ai-toolbar">
-              <div class="chips" id="aiFilterChips">
-                <button type="button" class="chip sm-chip active" data-aif="all" onclick="setAiFilter('all', this)">All</button>
-                <button type="button" class="chip sm-chip" data-aif="recommended" onclick="setAiFilter('recommended', this)">Recommended</button>
-                <button type="button" class="chip sm-chip" data-aif="active" onclick="setAiFilter('active', this)">Active</button>
-                <button type="button" class="chip sm-chip" data-aif="free_api" onclick="setAiFilter('free_api', this)">Cloud Free</button>
-                <button type="button" class="chip sm-chip" data-aif="local" onclick="setAiFilter('local', this)">Local</button>
-              </div>
-              <div class="btn-row" style="margin-left:auto">
-                <button class="btn sm" onclick="saveAllAiModels()">Save All</button>
-                <button class="btn sec sm" onclick="refreshLatestAiModels()">Fetch Latest</button>
-                <button class="btn sec sm" onclick="refreshAiUsageQuota()">Refresh Quota</button>
-                <button class="btn sec sm" onclick="testAllAiModels()">Test Active</button>
-                <button class="btn ghost sm" style="border:1px solid var(--border)" onclick="resetAiUsageStats()" title="Reset local usage counters">Reset Stats</button>
-              </div>
+              <button class="btn sm" onclick="openAddAiModelModal()">+ Add Model</button>
+              <button class="btn sec sm" onclick="testAllAiModels()">Test Connected</button>
+              <button class="btn sec sm" onclick="refreshLatestAiModels()">Fetch Latest</button>
+              <button class="btn sec sm" onclick="refreshAiUsageQuota()">Refresh Quota</button>
+              <button class="btn ghost sm" style="border:1px solid var(--border);margin-left:auto" onclick="resetAiUsageStats()" title="Reset local usage counters">Reset Stats</button>
             </div>
 
             <div id="aiStatusBox" class="sys-status hide" style="margin-bottom:12px"></div>
             <div id="aiModelsGrid" class="ai-grid-2">
-              <div class="sys-sub" style="padding:18px;text-align:center;grid-column:1/-1">Loading AI providers...</div>
+              <div class="sys-sub" style="padding:18px;text-align:center;grid-column:1/-1">Loading connected AI models...</div>
             </div>
             <p class="sys-note" style="margin-top:12px">Keys stay <strong>100% local on this PC</strong> inside gitignored <code>clients/.ovs_ai_config.json</code> and are never uploaded or committed.</p>
           </div>
@@ -905,6 +896,24 @@
         <strong>Move to Preview</strong>
         <span style="font-size:11.5px;color:var(--warn);font-weight:500">Review again or request Changes</span>
       </button>
+    </div>
+  </div>
+</div>
+
+<!-- Modal: Add / Configure AI Model -->
+<div id="modalAddAiModel" class="modal-bg hide" onclick="if(event.target===this) closeModal('modalAddAiModel')">
+  <div class="modal">
+    <div class="modal-head">
+      <h3 id="addAiTitle">Add AI Model</h3>
+      <button class="btn ghost sm" onclick="closeModal('modalAddAiModel')">Close</button>
+    </div>
+    <label class="fl">Select AI Provider</label>
+    <select id="addAiProviderSel" onchange="renderAddAiProviderForm(this.value)"></select>
+    <div id="addAiFormBody" style="margin-top:12px"></div>
+    <div id="addAiStatus" class="sys-status hide" style="margin-top:10px"></div>
+    <div class="btn-row" style="margin-top:16px;justify-content:flex-end">
+      <button class="btn sec" onclick="closeModal('modalAddAiModel')">Cancel</button>
+      <button class="btn" id="addAiSaveBtn" onclick="submitAddAiModel()">Save &amp; Connect</button>
     </div>
   </div>
 </div>
