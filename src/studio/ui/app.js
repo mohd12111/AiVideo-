@@ -2142,6 +2142,105 @@ function _renderUsageHtml(ent) {
   </div>`;
 }
 
+/* Custom SaaS Dropdown Widget (replaces ugly native Windows <select> popups) */
+function _renderCustomDd(hostId, inputId, groups, curVal, onPickFnName, { disabled = false, placeholder = "Select..." } = {}) {
+  const host = document.getElementById(hostId);
+  if (!host) return;
+  let curLabel = placeholder;
+  let curBadge = "";
+  for (const g of groups) {
+    for (const it of g.items) {
+      if (it.value === curVal) {
+        curLabel = it.label;
+        curBadge = it.badge || "";
+      }
+    }
+  }
+  const menuHtml = groups.filter((g) => g.items.length).map((g) => `
+    ${g.label ? `<div class="cdd-group">${esc(g.label)}</div>` : ""}
+    ${g.items.map((it) => {
+      const sel = it.value === curVal;
+      const bCls = it.badgeCls || "";
+      return `<button type="button" class="cdd-opt${sel ? " sel" : ""}" data-val="${esc(it.value)}" onclick="_pickCustomDd('${esc(hostId)}','${esc(inputId)}',this.dataset.val,'${esc(onPickFnName)}')">
+        <span class="cdd-opt-main">
+          <span class="cdd-chk">${sel ? '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>' : ""}</span>
+          <span class="cdd-opt-txt">${esc(it.label)}</span>
+        </span>
+        ${it.badge ? `<span class="cdd-badge ${esc(bCls)}">${esc(it.badge)}</span>` : ""}
+      </button>`;
+    }).join("")}
+  `).join("");
+  host.innerHTML = `
+    <div class="cdd${disabled ? " dis" : ""}" id="${hostId}_wrap">
+      <button type="button" class="cdd-btn" ${disabled ? "disabled" : ""} onclick="event.stopPropagation();_toggleCustomDd('${esc(hostId)}_wrap')">
+        <span class="cdd-btn-txt">${esc(curLabel)}</span>
+        ${curBadge ? `<span class="cdd-badge">${esc(curBadge)}</span>` : ""}
+        <svg class="cdd-chev" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg>
+      </button>
+      <div class="cdd-menu hide">${menuHtml}</div>
+    </div>`;
+  const hid = document.getElementById(inputId);
+  if (hid) hid.value = curVal;
+}
+
+function _toggleCustomDd(wrapId) {
+  const wrap = document.getElementById(wrapId);
+  if (!wrap || wrap.classList.contains("dis")) return;
+  const menu = wrap.querySelector(".cdd-menu");
+  const isOpen = !menu.classList.contains("hide");
+  document.querySelectorAll(".cdd-menu").forEach((m) => m.classList.add("hide"));
+  document.querySelectorAll(".cdd.open").forEach((w) => w.classList.remove("open"));
+  if (!isOpen) {
+    menu.classList.remove("hide");
+    wrap.classList.add("open");
+  }
+}
+
+function _pickCustomDd(hostId, inputId, val, onPickFnName) {
+  const hid = document.getElementById(inputId);
+  if (hid) hid.value = val;
+  document.querySelectorAll(".cdd-menu").forEach((m) => m.classList.add("hide"));
+  document.querySelectorAll(".cdd.open").forEach((w) => w.classList.remove("open"));
+  // Update button label immediately
+  const wrap = document.getElementById(`${hostId}_wrap`);
+  if (wrap) {
+    const opt = Array.from(wrap.querySelectorAll(".cdd-opt")).find((b) => b.dataset.val === val);
+    if (opt) {
+      wrap.querySelectorAll(".cdd-opt").forEach((b) => {
+        const isMe = b === opt;
+        b.classList.toggle("sel", isMe);
+        const chk = b.querySelector(".cdd-chk");
+        if (chk) chk.innerHTML = isMe ? '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>' : "";
+      });
+      const txt = opt.querySelector(".cdd-opt-txt")?.textContent || val;
+      const bt = wrap.querySelector(".cdd-btn-txt");
+      if (bt) bt.textContent = txt;
+    }
+  }
+  if (onPickFnName && typeof window[onPickFnName] === "function") window[onPickFnName](val, inputId);
+}
+
+document.addEventListener("click", (e) => {
+  if (!e.target?.closest?.(".cdd")) {
+    document.querySelectorAll(".cdd-menu").forEach((m) => m.classList.add("hide"));
+    document.querySelectorAll(".cdd.open").forEach((w) => w.classList.remove("open"));
+  }
+});
+
+function _onCardModelPicked(val, inputId) {
+  const pid = inputId.replace("aim_mod_", "");
+  handleAiModelSelect(pid, val);
+  if (val !== "__custom__") saveSingleAi(pid, true);
+}
+
+function _onAddProviderPicked(pid) {
+  renderAddAiProviderForm(pid);
+}
+
+function _onAddModelPicked(val) {
+  document.getElementById("addAiModelCustom")?.classList.toggle("hide", val !== "__custom__");
+}
+
 function _applyAiConfigToUi(ai) {
   AI_LAST_CONFIG = ai;
   const entries = ai.entries || {};
@@ -2185,7 +2284,6 @@ function _applyAiConfigToUi(ai) {
       : "";
     const curModel = ent.model || "";
     const allModels = Array.from(new Set([curModel, ...chain].filter(Boolean)));
-    const modelOpts = allModels.map((m) => `<option value="${esc(m)}"${m === curModel ? " selected" : ""}>${esc(m)}</option>`).join("") + `<option value="__custom__">Custom model ID...</option>`;
     const detailsHtml = chain.length > 1
       ? `<details class="ai-steps"><summary>Auto-failover chain · ${chain.length} models</summary><div class="ai-chain-line">${chain.map((m) => `<code>${esc(m)}</code>`).join(" → ")}${cooledTxt}</div></details>`
       : "";
@@ -2194,11 +2292,12 @@ function _applyAiConfigToUi(ai) {
       : `
       <div>
         <label class="fl">Primary Model (${allModels.length} available)</label>
-        <div style="display:flex;gap:5px">
-          <select id="aim_mod_${pid}" onchange="handleAiModelSelect('${pid}', this.value);saveSingleAi('${pid}', true)">${modelOpts}</select>
+        <div style="display:flex;gap:6px;align-items:center">
+          <div id="aim_mod_dd_${pid}" style="flex:1;min-width:0"></div>
+          <input type="hidden" id="aim_mod_${pid}" value="${esc(curModel)}" />
           ${ent.refreshable ? `<button class="btn sec sm" style="flex-shrink:0" onclick="refreshLatestAiModels('${pid}')" title="Fetch latest free models">Latest</button>` : ''}
         </div>
-        <input id="aim_mod_custom_${pid}" class="hide" style="margin-top:5px" placeholder="Enter custom model ID" />
+        <input id="aim_mod_custom_${pid}" class="hide" style="margin-top:6px" placeholder="Enter custom model ID" />
       </div>
       <div class="ai-card-foot">
         <button class="btn sec sm" onclick="testSingleAi('${pid}')">Test</button>
@@ -2223,6 +2322,26 @@ function _applyAiConfigToUi(ai) {
     <div style="font-size:13px;font-weight:800;color:var(--text);margin-top:4px">Add AI Model</div>
     <div class="sys-sub" style="margin-top:2px">Gemini, Groq, NVIDIA, OpenRouter, Ollama &amp; more</div>
   </div>`;
+  // Hydrate gorgeous custom dropdowns on every connected card
+  rows.forEach(([pid, ent]) => {
+    if (ent.always_on) return;
+    const ch = (ent.fallback_models || []).filter(Boolean);
+    const cur = ent.model || "";
+    const allM = Array.from(new Set([cur, ...ch].filter(Boolean)));
+    const cooledM = ent.cooldowns || {};
+    _renderCustomDd(`aim_mod_dd_${pid}`, `aim_mod_${pid}`, [
+      {
+        label: `Available Models (${allM.length})`,
+        items: allM.map((m, idx) => ({
+          value: m,
+          label: m,
+          badge: cooledM[m] ? "Cooldown" : (idx === 0 ? "Primary" : ""),
+          badgeCls: cooledM[m] ? "warn" : "ok",
+        })),
+      },
+      { label: "Other", items: [{ value: "__custom__", label: "Custom model ID..." }] },
+    ], cur, "_onCardModelPicked");
+  });
 }
 
 async function toggleAiEnabled(pid, enabled) {
@@ -2243,21 +2362,23 @@ async function openAddAiModelModal(preselectPid = "") {
   }
   const entries = AI_LAST_CONFIG.entries || {};
   const configurable = Object.entries(entries).filter(([pid, ent]) => !ent.always_on);
-  const sel = document.getElementById("addAiProviderSel");
-  const groups = [
-    ["Recommended Free", configurable.filter(([p]) => AI_RECOMMENDED.has(p))],
-    ["More Free Cloud APIs", configurable.filter(([p, e]) => !AI_RECOMMENDED.has(p) && e.kind === "free_api")],
-    ["Local / Offline", configurable.filter(([p, e]) => e.kind === "local")],
-    ["Paid / BYO Credits", configurable.filter(([p, e]) => e.kind === "byok")],
-  ];
-  sel.innerHTML = groups.filter(([, list]) => list.length).map(([label, list]) =>
-    `<optgroup label="${esc(label)}">${list.map(([pid, ent]) =>
-      `<option value="${esc(pid)}">${esc(ent.name)}${ent.has_key ? " (Connected)" : ""}</option>`
-    ).join("")}</optgroup>`
-  ).join("");
   const pick = preselectPid && entries[preselectPid] ? preselectPid : (configurable.find(([, e]) => !e.has_key)?.[0] || configurable[0]?.[0] || "");
-  sel.value = pick;
-  sel.disabled = Boolean(preselectPid);
+  const toGroup = (label, list, defBadge, defCls) => ({
+    label,
+    items: list.map(([pid, ent]) => ({
+      value: pid,
+      label: ent.name,
+      badge: ent.has_key ? "Connected" : defBadge,
+      badgeCls: ent.has_key ? "ok" : defCls,
+    })),
+  });
+  const groups = [
+    toGroup("Recommended Free", configurable.filter(([p]) => AI_RECOMMENDED.has(p)), "Free", "blue"),
+    toGroup("More Free Cloud APIs", configurable.filter(([p, e]) => !AI_RECOMMENDED.has(p) && e.kind === "free_api"), "Free", "blue"),
+    toGroup("Local / Offline", configurable.filter(([p, e]) => e.kind === "local"), "Offline", ""),
+    toGroup("Paid / BYO Credits", configurable.filter(([p, e]) => e.kind === "byok"), "Paid", "warn"),
+  ];
+  _renderCustomDd("addAiProviderDd", "addAiProviderSel", groups, pick, "_onAddProviderPicked", { disabled: Boolean(preselectPid) });
   document.getElementById("addAiTitle").textContent = preselectPid ? `Edit ${entries[preselectPid]?.name || preselectPid}` : "Add AI Model";
   const st = document.getElementById("addAiStatus");
   st.className = "sys-status hide";
@@ -2272,7 +2393,6 @@ function renderAddAiProviderForm(pid) {
   const chain = (ent.fallback_models || []).filter(Boolean);
   const curModel = ent.model || "";
   const allModels = Array.from(new Set([curModel, ...chain].filter(Boolean)));
-  const modelOpts = allModels.map((m) => `<option value="${esc(m)}"${m === curModel ? " selected" : ""}>${esc(m)}</option>`).join("") + `<option value="__custom__">Custom model ID...</option>`;
   const keyLink = ent.key_url
     ? `<a class="btn ghost sm" style="border:1px solid var(--border);text-decoration:none" href="${esc(ent.key_url)}" target="_blank" rel="noopener">Get Free Key ↗</a>`
     : "";
@@ -2283,8 +2403,9 @@ function renderAddAiProviderForm(pid) {
     <div style="display:flex;flex-direction:column;gap:10px">
       <div>
         <label class="fl">Model (${allModels.length} available)</label>
-        <div style="display:flex;gap:6px">
-          <select id="addAiModelSel" onchange="document.getElementById('addAiModelCustom').classList.toggle('hide', this.value!=='__custom__')">${modelOpts}</select>
+        <div style="display:flex;gap:6px;align-items:center">
+          <div id="addAiModelDd" style="flex:1;min-width:0"></div>
+          <input type="hidden" id="addAiModelSel" value="${esc(curModel)}" />
           ${ent.refreshable ? `<button type="button" class="btn sec sm" onclick="refreshAddAiLatest()">Latest</button>` : ""}
         </div>
         <input id="addAiModelCustom" class="hide" style="margin-top:6px" placeholder="Enter custom model ID" />
@@ -2299,6 +2420,13 @@ function renderAddAiProviderForm(pid) {
       </div>
     </div>
     ${stepsHtml}`;
+  _renderCustomDd("addAiModelDd", "addAiModelSel", [
+    {
+      label: `Available Models (${allModels.length})`,
+      items: allModels.map((m, idx) => ({ value: m, label: m, badge: idx === 0 ? "Best" : "", badgeCls: "ok" })),
+    },
+    { label: "Other", items: [{ value: "__custom__", label: "Custom model ID..." }] },
+  ], curModel, "_onAddModelPicked");
 }
 
 async function refreshAddAiLatest() {

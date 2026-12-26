@@ -908,7 +908,8 @@
       <button class="btn ghost sm" onclick="closeModal('modalAddAiModel')">Close</button>
     </div>
     <label class="fl">Select AI Provider</label>
-    <select id="addAiProviderSel" onchange="renderAddAiProviderForm(this.value)"></select>
+    <div id="addAiProviderDd"></div>
+    <input type="hidden" id="addAiProviderSel" value="" />
     <div id="addAiFormBody" style="margin-top:12px"></div>
     <div id="addAiStatus" class="sys-status hide" style="margin-top:10px"></div>
     <div class="btn-row" style="margin-top:16px;justify-content:flex-end">
