@@ -359,3 +359,31 @@ def composite_behind_actor_hook(
     if r.returncode == 0 and out_video.exists() and out_video.stat().st_size > 10_000:
         return True, "rembg (behind-actor 3D text)"
     return False, (r.stderr or "behind-actor mux failed")[:140]
+
+
+def main() -> None:
+    import argparse
+    ap = argparse.ArgumentParser(description="Render 4K curved arc or behind-actor 3D spatial text.")
+    ap.add_argument("--mode", choices=["curved_arc", "curved_under", "behind_actor"], required=True)
+    ap.add_argument("--text", required=True)
+    ap.add_argument("--out", required=True)
+    ap.add_argument("--video", default="", help="Source video (required for behind_actor)")
+    ap.add_argument("--width", type=int, default=1080)
+    ap.add_argument("--height", type=int, default=1920)
+    ap.add_argument("--accent", default="#facc15")
+    ap.add_argument("--outline", action="store_true")
+    ap.add_argument("--hook-sec", type=float, default=3.2)
+    args = ap.parse_args()
+    out_p = Path(args.out)
+    if args.mode in ("curved_arc", "curved_under"):
+        res = render_curved_arc_png(args.text, out_p, args.width, args.height, accent_hex=args.accent, invert=(args.mode == "curved_under"), outline_only=args.outline)
+        print("CURVED_OK:" if res else "CURVED_FAIL:", out_p)
+    else:
+        if not args.video:
+            raise SystemExit("--video is required for --mode behind_actor")
+        ok, msg = composite_behind_actor_hook(Path(args.video), out_p, args.text, out_p.parent / "_ba_tmp", accent_hex=args.accent, outline_only=args.outline, hook_sec=args.hook_sec)
+        print(f"BEHIND_ACTOR_{'OK' if ok else 'FAIL'}: {msg} -> {out_p}")
+
+
+if __name__ == "__main__":
+    main()
