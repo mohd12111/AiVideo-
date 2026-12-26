@@ -1927,15 +1927,97 @@ function _renderSeStyleDropdowns(capPick = "auto", camPick = "auto", txPick = "a
     if (!capGroups.has(g)) capGroups.set(g, []);
     capGroups.get(g).push({ value: x.id, label: x.label, badge: x.badge || "", badgeCls: x.badge === "HOT" ? "warn" : (x.badge === "NEW" ? "blue" : (x.badge === "AUTO" ? "ok" : "")) });
   }
-  _renderCustomDd("seCapDd", "seCapStyle", Array.from(capGroups.entries()).map(([label, items]) => ({ label, items })), capPick, "");
+  _renderCustomDd("seCapDd", "seCapStyle", Array.from(capGroups.entries()).map(([label, items]) => ({ label, items })), capPick, "_refreshSeStylePreviews");
   _renderCustomDd("seCamDd", "seCamStyle", [{
     label: "Camera Movement",
     items: (cp.camera_styles || []).map((x) => ({ value: x.id, label: x.label, badge: x.id === "auto" ? "AUTO" : "", badgeCls: "ok" })),
-  }], camPick, "");
+  }], camPick, "_refreshSeStylePreviews");
   _renderCustomDd("seTxDd", "seTxStyle", [{
     label: "Optical Transitions",
     items: (cp.transition_styles || []).map((x) => ({ value: x.id, label: x.label, badge: x.id === "auto" ? "AUTO" : "", badgeCls: "ok" })),
-  }], txPick, "");
+  }], txPick, "_refreshSeStylePreviews");
+  _refreshSeStylePreviews();
+}
+function _capDemoHtml(id) {
+  const s = id || "editorial_frameless";
+  if (s === "stacked_punch") return `<div class="cap-demo ${esc(s)}"><span>MAKE IT</span><b>VIRAL</b></div>`;
+  if (s === "beast_bold") return `<div class="cap-demo ${esc(s)}"><b>WIN</b> BIG</div>`;
+  if (s === "typewriter_doc") return `<div class="cap-demo ${esc(s)}">Case file #04</div>`;
+  if (s === "minimal_mono") return `<div class="cap-demo ${esc(s)}">&gt; precision_4k</div>`;
+  return `<div class="cap-demo ${esc(s)}">Edit <b>Smarter</b></div>`;
+}
+function _refreshSeStylePreviews() {
+  const row = document.getElementById("seLivePreviewRow");
+  if (!row) return;
+  const cap = document.getElementById("seCapStyle")?.value || "auto";
+  const cam = document.getElementById("seCamStyle")?.value || "auto";
+  const tx = document.getElementById("seTxStyle")?.value || "auto";
+  row.innerHTML = `
+    <div class="sp-mini-card" onclick="openStylePreviewModal('caption')" title="Click to browse all 14 live caption previews">
+      <div class="sp-mini-stage">${_capDemoHtml(cap)}</div>
+      <div class="sp-mini-foot"><span>Live Caption</span><b>See all 14 ↗</b></div>
+    </div>
+    <div class="sp-mini-card" onclick="openStylePreviewModal('camera')" title="Click to browse all 6 live camera motion previews">
+      <div class="sp-mini-stage"><div class="cam-scene ${esc(cam)}"></div></div>
+      <div class="sp-mini-foot"><span>Live Camera</span><b>See all 6 ↗</b></div>
+    </div>
+    <div class="sp-mini-card" onclick="openStylePreviewModal('tx')" title="Click to browse all 18 live transition previews">
+      <div class="sp-mini-stage"><div class="tx-stage"><div class="tx-a">A</div><div class="tx-b ${esc(tx)}">B</div></div></div>
+      <div class="sp-mini-foot"><span>Live Transition</span><b>See all 18 ↗</b></div>
+    </div>`;
+}
+let SP_TAB = "caption";
+async function openStylePreviewModal(tab = "caption") {
+  await ensureCreativePresets();
+  SP_TAB = tab;
+  openModal("modalStylePreview");
+  setStylePreviewTab(tab);
+}
+function setStylePreviewTab(tab) {
+  SP_TAB = tab;
+  document.querySelectorAll("[data-sp-tab]").forEach((b) => b.classList.toggle("active", b.dataset.spTab === tab));
+  const grid = document.getElementById("spGalleryGrid");
+  const cp = CREATIVE_PRESETS || { caption_styles: [], camera_styles: [], transition_styles: [] };
+  if (!grid) return;
+  const curCap = document.getElementById("seCapStyle")?.value || "auto";
+  const curCam = document.getElementById("seCamStyle")?.value || "auto";
+  const curTx = document.getElementById("seTxStyle")?.value || "auto";
+  if (tab === "caption") {
+    grid.innerHTML = (cp.caption_styles || []).map((x) => `
+      <button type="button" class="sp-card${curCap === x.id ? ' sel' : ''}" onclick="pickStyleFromGallery('caption','${esc(x.id)}')">
+        <div class="sp-mini-stage">${_capDemoHtml(x.id)}</div>
+        <div class="sp-card-meta">
+          <div class="sp-card-title"><span>${esc(x.label)}</span>${x.badge ? `<span class="badge ${x.badge==='HOT'?'miss':'ok'}">${esc(x.badge)}</span>` : ""}</div>
+          <div class="sp-card-desc">${esc(x.group || '')}</div>
+        </div>
+      </button>`).join("");
+  } else if (tab === "camera") {
+    grid.innerHTML = (cp.camera_styles || []).map((x) => `
+      <button type="button" class="sp-card${curCam === x.id ? ' sel' : ''}" onclick="pickStyleFromGallery('camera','${esc(x.id)}')">
+        <div class="sp-mini-stage"><div class="cam-scene ${esc(x.id)}"></div></div>
+        <div class="sp-card-meta">
+          <div class="sp-card-title"><span>${esc(x.label)}</span></div>
+          <div class="sp-card-desc">${esc(x.desc || '')}</div>
+        </div>
+      </button>`).join("");
+  } else {
+    grid.innerHTML = (cp.transition_styles || []).map((x) => `
+      <button type="button" class="sp-card${curTx === x.id ? ' sel' : ''}" onclick="pickStyleFromGallery('tx','${esc(x.id)}')">
+        <div class="sp-mini-stage"><div class="tx-stage"><div class="tx-a">SCENE A</div><div class="tx-b ${esc(x.id)}">SCENE B</div></div></div>
+        <div class="sp-card-meta">
+          <div class="sp-card-title"><span>${esc(x.label)}</span></div>
+          <div class="sp-card-desc">${x.xfade ? `Optical xfade: ${esc(x.xfade)}` : 'Smart rhythm / crisp cut'}</div>
+        </div>
+      </button>`).join("");
+  }
+}
+function pickStyleFromGallery(tab, id) {
+  const cap = tab === "caption" ? id : (document.getElementById("seCapStyle")?.value || "auto");
+  const cam = tab === "camera" ? id : (document.getElementById("seCamStyle")?.value || "auto");
+  const tx = tab === "tx" ? id : (document.getElementById("seTxStyle")?.value || "auto");
+  _renderSeStyleDropdowns(cap, cam, tx);
+  closeModal("modalStylePreview");
+  toast(`Selected: ${id.replace(/_/g, " ")}`);
 }
 function applySeBlueprint(bpId) {
   const bp = (CREATIVE_PRESETS?.blueprints || []).find((x) => x.id === bpId);
@@ -3103,7 +3185,7 @@ document.addEventListener("keydown", (e) => {
   if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") { e.preventDefault(); openPalette(); return; }
   if (e.key === "Escape") {
     closePalette(); closePlayer(); closeCompare();
-    ["modalNewClient", "modalNewEpisode", "modalQuickUpload", "modalRename", "modalMove", "modalDelete", "modalStartEdit", "modalFinalize", "modalThumbs", "modalClientStyle", "modalDeleteClient", "modalScore", "modalReopen", "modalHistory", "modalScenes", "modalAddAiModel", "modalAddStock"].forEach(closeModal);
+    ["modalNewClient", "modalNewEpisode", "modalQuickUpload", "modalRename", "modalMove", "modalDelete", "modalStartEdit", "modalFinalize", "modalThumbs", "modalClientStyle", "modalDeleteClient", "modalScore", "modalReopen", "modalHistory", "modalScenes", "modalAddAiModel", "modalAddStock", "modalStylePreview"].forEach(closeModal);
     return;
   }
   const pv = document.getElementById("plVid");
