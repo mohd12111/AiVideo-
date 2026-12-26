@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Open Video Studio v7.4 — Clients &amp; 4K Studio</title>
+  <title>Open Video Studio v7.5 — Clients &amp; 4K Studio</title>
   <link rel="stylesheet" href="styles.css" />
 </head>
 <body>
@@ -12,7 +12,7 @@
   <header class="topbar">
     <div class="brand">
       <div class="brand-mark"><svg class="ico" viewBox="0 0 24 24"><polygon points="6 4 20 12 6 20 6 4" fill="currentColor" stroke="none"/></svg></div>
-      Open Video Studio <span class="ver">v7.4</span>
+      Open Video Studio <span class="ver">v7.5</span>
     </div>
     <button class="btn sec sm" onclick="openModal('modalNewClient')">+ New Client</button>
     <button class="btn sm" onclick="openAddVideoModal()">+ Add Video</button>
@@ -634,9 +634,9 @@
 <!-- Modal: Enhanced Media Lightbox Player -->
 <div id="modalPlayer" class="modal-bg hide" onclick="if(event.target===this) closePlayer()">
   <div class="modal wide">
-    <div class="modal-head">
-      <h3 id="playerTitle" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:65%">Preview</h3>
-      <div class="btn-row">
+    <div class="modal-head pl-head">
+      <h3 id="playerTitle" class="pl-title">Preview</h3>
+      <div class="btn-row pl-head-btns">
         <button class="btn sec sm" id="plScenesBtn" onclick="openScenesModal(PLAYER_REL, PLAYER_TITLE)">Scenes</button>
         <button class="btn sec sm" id="plHistBtn" onclick="openHistoryModal(PLAYER_REL, PLAYER_TITLE)">History</button>
         <button class="btn sec sm" id="plProxyBtn" onclick="togglePlayerProxy()">720p Proxy</button>

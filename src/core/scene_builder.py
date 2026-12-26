@@ -633,11 +633,11 @@ def _render_pill_png(
         s_box = dr.textbbox((0, 0), subtext.upper(), font=f_sub)
         sw, sh = s_box[2] - s_box[0], s_box[3] - s_box[1]
 
-    pad_x = int((28 if style == "hook" else 20) * s)
-    pad_y = int((18 if style == "hook" else 11) * s)
+    pad_x = int((32 if style == "hook" else 22) * s)
+    pad_y = int((22 if style == "hook" else 14) * s)
     bar_w = max(4, int((7 if style == "hook" else 5) * s))
-    gap = int(6 * s) if subtext else 0
-    cw = max(tw, sw) + pad_x * 2 + bar_w + int(12 * s)
+    gap = int(12 * s) if subtext else 0
+    cw = max(tw, sw) + pad_x * 2 + bar_w + int(14 * s)
     ch = th + sh + gap + pad_y * 2
     rad = int((16 if style == "hook" else 12) * s)
 
@@ -647,17 +647,18 @@ def _render_pill_png(
     # Soft drop shadow
     d.rounded_rectangle([ox + int(3 * s), oy + int(5 * s), ox + cw + int(3 * s), oy + ch + int(5 * s)], radius=rad, fill=(0, 0, 0, 115))
     # Dark glass body
-    d.rounded_rectangle([ox, oy, ox + cw, oy + ch], radius=rad, fill=(10, 14, 22, 212), outline=(255, 255, 255, 48), width=max(1, int(1.5 * s)))
+    d.rounded_rectangle([ox, oy, ox + cw, oy + ch], radius=rad, fill=(10, 14, 22, 220), outline=(255, 255, 255, 56), width=max(1, int(1.5 * s)))
     # Crisp brand accent stripe
     ar, ag, ab = _hex_to_rgb(accent_hex)
     d.rounded_rectangle([ox + int(10 * s), oy + int(10 * s), ox + int(10 * s) + bar_w, oy + ch - int(10 * s)], radius=max(2, bar_w // 2), fill=(ar, ag, ab, 255))
 
     tx = ox + pad_x + bar_w + int(6 * s)
-    ty = oy + pad_y - int(2 * s)
+    ty = oy + pad_y
     if subtext:
-        d.text((tx, ty), subtext.upper(), font=f_sub, fill=(ar, ag, ab, 255))
+        s_off = s_box[1]
+        d.text((tx, ty - s_off), subtext.upper(), font=f_sub, fill=(ar, ag, ab, 255))
         ty += sh + gap
-    d.text((tx, ty), text, font=f_main, fill=(255, 255, 255, 255))
+    d.text((tx, ty - t_box[1]), text, font=f_main, fill=(255, 255, 255, 255))
 
     out_png.parent.mkdir(parents=True, exist_ok=True)
     img.save(out_png, "PNG")
@@ -1273,11 +1274,37 @@ def build_multi_scene_edit(
         except Exception:
             pass
 
+    # Dynamic Auto Multi-Mix Director: per-scene caption style, placement, camera & transition!
+    auto_mix_on = (caption_style == "auto") or (caption_placement == "auto") or (camera_style == "auto")
+    pre_scenes_info = [
+        {"script_text": _script_for_range(sa, sb), "has_broll": (i in broll_slot_map)}
+        for i, (sa, sb) in enumerate(ranges)
+    ]
+    dynamic_mix = creative_presets.build_dynamic_auto_mix(
+        pre_scenes_info,
+        prompt,
+        requested_cap=caption_style,
+        requested_place=caption_placement,
+        requested_cam=camera_style,
+        requested_tx=eff_tx,
+    )
+    scene_mix_timed: list[dict[str, Any]] = []
+
     for idx, (s_start, s_end) in enumerate(ranges):
         s_dur = max(0.5, s_end - s_start)
         num = idx + 1
         sc_script = _script_for_range(s_start, s_end)
         ai_sc = ai_scene_map.get(idx) or {}
+        dm = dynamic_mix[idx] if idx < len(dynamic_mix) else {}
+        sc_cap_style = dm.get("caption_style") or eff_cap_style
+        sc_cap_place = dm.get("caption_placement") or eff_cap_place
+        sc_cam_style = dm.get("camera_style") or eff_cam_style
+        scene_mix_timed.append({
+            "start": s_start, "end": s_end,
+            "caption_style": sc_cap_style,
+            "caption_placement": sc_cap_place,
+            "camera_style": sc_cam_style,
+        })
         fallback_role = _role_for(idx, total_n)
         local_title, local_callout = _extract_script_headline(sc_script, fallback_role)
         role = str(ai_sc.get("title") or local_title or fallback_role)[:30]
@@ -1287,23 +1314,25 @@ def build_multi_scene_edit(
             tx_in = "none"
         elif ai_tx in XFADE_TRANSITIONS and eff_tx in ("auto", "auto_cinema"):
             tx_in = ai_tx
+        elif auto_mix_on and eff_tx in ("auto", "auto_cinema") and dm.get("transition_in"):
+            tx_in = dm["transition_in"]
         else:
             tx_in = _resolve_tx(eff_tx, idx, total_n)
         tx_list.append(tx_in)
 
-        if not allow_zoom or eff_cam_style == "calm_tripod":
+        if not allow_zoom or sc_cam_style == "calm_tripod":
             zoom = 1.0
             framing = "Locked Tripod (1.00x)"
-        elif eff_cam_style == "snap_hook_zoom":
+        elif sc_cam_style == "snap_hook_zoom":
             zoom = 1.14 if idx == 0 else (1.06 if idx % 2 == 1 else 1.0)
             framing = "Snap Hook Zoom" if idx == 0 else f"Follow Zoom ({zoom:.2f}x)"
-        elif eff_cam_style == "punch_zoom":
+        elif sc_cam_style == "punch_zoom":
             zoom = 1.11 if (idx == 0 or idx % 2 == 1) else 1.02
             framing = f"Punch Zoom ({zoom:.2f}x)"
-        elif eff_cam_style == "handheld_doc":
+        elif sc_cam_style == "handheld_doc":
             zoom = 1.05
             framing = "Handheld Doc (1.05x)"
-        elif eff_cam_style == "orbit_drift":
+        elif sc_cam_style == "orbit_drift":
             zoom = 1.06
             framing = "Gentle Drift (1.06x)"
         elif idx == 0:
@@ -1325,12 +1354,11 @@ def build_multi_scene_edit(
             ch = max(2, (int(round(even_h / zoom)) // 2) * 2)
             base_cx = max(0.0, min(float(even_w - cw), anchor_x * even_w - cw / 2.0))
             base_cy = max(0.0, min(float(even_h - ch), anchor_y * even_h - ch * 0.42))
-            if eff_cam_style == "handheld_doc" and even_w - cw >= 12 and even_h - ch >= 12:
-                # Subtle organic breathing motion (keeps sharpness, zero harsh shake!)
+            if sc_cam_style == "handheld_doc" and even_w - cw >= 12 and even_h - ch >= 12:
                 mx = min(8.0, (even_w - cw) * 0.35)
                 my = min(6.0, (even_h - ch) * 0.35)
                 vf_base.append(f"crop={cw}:{ch}:'{base_cx:.1f}+{mx:.1f}*sin(t*1.9)':'{base_cy:.1f}+{my:.1f}*cos(t*1.4)'")
-            elif eff_cam_style == "orbit_drift" and even_w - cw >= 16:
+            elif sc_cam_style == "orbit_drift" and even_w - cw >= 16:
                 span = min(float(even_w - cw), max(12.0, (even_w - cw) * 0.85))
                 start_x = max(0.0, min(float(even_w - cw) - span, base_cx - span / 2.0))
                 direction = 1 if idx % 2 == 0 else -1
@@ -1510,6 +1538,9 @@ def build_multi_scene_edit(
             "duration_sec": round(s_dur, 2),
             "zoom": round(zoom, 2),
             "framing": framing,
+            "cap_style": sc_cap_style,
+            "cap_place": sc_cap_place,
+            "cam_style": sc_cam_style,
             "transition_in": tx_in,
             "broll": sc_broll,
             "broll_reason": broll_reason,
@@ -1596,19 +1627,25 @@ def build_multi_scene_edit(
         if cached_tr_json and cached_tr_json.exists():
             try:
                 sys.path.insert(0, str(SRC / "graphics"))
-                from captions_builder import build_html
+                from captions_builder import build_html, write_dynamic_ass
                 aspect = "9:16" if even_h > even_w else ("1:1" if abs(even_h - even_w) < 100 else "16:9")
                 res = "4k" if max(even_w, even_h) >= 2500 else "1080p"
                 ass_out = ov_dir / "captions_auto.ass"
                 html_out = ov_dir / "captions_auto.html"
-                c_info = build_html(
-                    str(cached_tr_json), str(html_out), "captions-auto",
-                    accent_hex, "#60a5fa", [], None, eff_cap_style, res, aspect, None, ass_out,
-                    placement_cfg=placement_cfg,
-                )
-                if ass_out.exists() and c_info.get("groups", 0) > 0:
-                    ass_path = ass_out
-                    cap_groups = int(c_info.get("groups", 0))
+                if auto_mix_on and len(scene_mix_timed) >= 2:
+                    cap_groups = write_dynamic_ass(cached_tr_json, ass_out, scene_mix_timed, even_w, even_h, accent_hex, face_box)
+                    if ass_out.exists() and cap_groups > 0:
+                        ass_path = ass_out
+                        tools_used.append("Dynamic Auto Multi-Mix")
+                else:
+                    c_info = build_html(
+                        str(cached_tr_json), str(html_out), "captions-auto",
+                        accent_hex, "#60a5fa", [], None, eff_cap_style, res, aspect, None, ass_out,
+                        placement_cfg=placement_cfg,
+                    )
+                    if ass_out.exists() and c_info.get("groups", 0) > 0:
+                        ass_path = ass_out
+                        cap_groups = int(c_info.get("groups", 0))
             except Exception:
                 ass_path, cap_groups = None, 0
         else:
@@ -1754,6 +1791,9 @@ def build_multi_scene_edit(
     if shutil.which("hyperframes") and "hyperframes" not in (prompt or "").lower():
         tools_skipped.append("HyperFrames (only on 'motion graphics' prompts)")
 
+    mix_caps = sorted({m["caption_style"] for m in scene_mix_timed})
+    mix_places = sorted({m["caption_placement"] for m in scene_mix_timed})
+    mix_cams = sorted({m["camera_style"] for m in scene_mix_timed})
     creative_applied = {
         "plan_engine": plan_engine,
         "tools_used": tools_used,
@@ -1764,10 +1804,11 @@ def build_multi_scene_edit(
         "sfx_count": sfx_count if audio_master else 0,
         "broll_used": broll_used,
         "elements_added": elements_added,
-        "captions_style": eff_cap_style if (ass_path and cap_groups > 0) else "",
-        "captions_placement": eff_cap_place,
+        "captions_style": (", ".join(mix_caps) if (auto_mix_on and len(mix_caps) > 1) else (eff_cap_style if (ass_path and cap_groups > 0) else "")),
+        "captions_placement": (", ".join(mix_places) if (auto_mix_on and len(mix_places) > 1) else eff_cap_place),
         "captions_groups": cap_groups,
-        "camera_style": eff_cam_style,
+        "camera_style": (", ".join(mix_cams) if (auto_mix_on and len(mix_cams) > 1) else eff_cam_style),
+        "dynamic_auto_mix": bool(auto_mix_on),
         "progress_bar": use_bar,
         "lut": eff_lut.name if eff_lut else "",
         "transitions_used": txs_used,

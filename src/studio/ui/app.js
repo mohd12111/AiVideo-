@@ -2382,6 +2382,8 @@ async function openScenesModal(rel, name) {
     else pills.push(`Script B-Roll: 0 unrelated skipped`);
     if (ca.elements_added?.length) pills.push(`Elements: ${ca.elements_added.length} animated`);
     if (ca.captions_groups) pills.push(`Captions: ${ca.captions_groups} (${ca.captions_style || 'auto'})`);
+    if (ca.captions_placement) pills.push(`Placement: ${ca.captions_placement.replace(/_/g, ' ')}`);
+    if (ca.dynamic_auto_mix) pills.push(`Dynamic Auto Multi-Mix`);
     if (ca.camera_style) pills.push(`Camera: ${ca.camera_style.replace(/_/g, ' ')}`);
     if (ca.progress_bar) pills.push(`Progress Bar: ON`);
     if (ca.lut) pills.push(`LUT: ${ca.lut}`);
@@ -2418,6 +2420,10 @@ async function openScenesModal(rel, name) {
         <div class="scene-body">
           <div class="scene-role">${esc(sc.role || `Scene ${sc.index}`)}</div>
           <div class="scene-detail">${esc(sc.framing || "Wide")} · ${Number(sc.duration_sec || 0).toFixed(1)}s</div>
+          ${(sc.cap_style || sc.cap_place) ? `<div style="display:flex;gap:4px;flex-wrap:wrap;margin:3px 0">
+            ${sc.cap_style ? `<span class="mpill" style="font-size:9.5px;padding:1px 5px">${esc(sc.cap_style.replace(/_/g,' '))}</span>` : ""}
+            ${sc.cap_place ? `<span class="mpill cuts" style="font-size:9.5px;padding:1px 5px">${esc(sc.cap_place.replace(/_/g,' '))}</span>` : ""}
+          </div>` : ""}
           ${sc.script_text ? `<div class="scene-script" title="${esc(sc.script_text)}">"${esc(sc.script_text.slice(0, 58))}${sc.script_text.length > 58 ? '…' : ''}"</div>` : ""}
           <div class="scene-tx">${sc.transition_in && sc.transition_in !== "none" ? `In: ${esc(sc.transition_in.replace(/_/g, " "))}` : "Opening shot"}${sc.broll ? ` · + ${esc(sc.broll)}` : (sc.callout ? ` · ${esc(sc.callout)}` : "")}</div>
         </div>

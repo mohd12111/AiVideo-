@@ -45,7 +45,7 @@ import versioning  # noqa: E402
 import agent_crew  # noqa: E402
 import creative_presets  # noqa: E402
 
-STUDIO_VERSION = "7.4.0"
+STUDIO_VERSION = "7.5.0"
 INSTALL_STAMP = CLIENTS_DIR / ".ovs_installed.ok"
 SCORES_FILE = CLIENTS_DIR / ".ovs_scores.json"
 HISTORY_FILE = CLIENTS_DIR / ".ovs_history.json"

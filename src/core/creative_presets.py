@@ -203,6 +203,86 @@ def detect_placement_from_prompt(prompt: str, requested: str = "auto") -> str:
     return "safe_bottom"
 
 
+def build_dynamic_auto_mix(
+    scenes_info: list[dict[str, Any]],
+    prompt: str = "",
+    *,
+    requested_cap: str = "auto",
+    requested_place: str = "auto",
+    requested_cam: str = "auto",
+    requested_tx: str = "auto",
+) -> list[dict[str, str]]:
+    """
+    True Agentic Auto Director: assigns a tailored per-scene combination of
+    caption_style, caption_placement, camera_style & transition_in matching each
+    scene's narrative role & spoken content (Hook, Stat/Number, Question, Product,
+    Explanation, Closing/CTA) — while respecting any explicit user selection!
+    """
+    pl = (prompt or "").lower()
+    is_reel = any(k in pl for k in ("reel", "short", "tiktok", "instagram", "viral", "fast", "hormozi", "beast"))
+    is_doc = any(k in pl for k in ("documentary", "netflix", "calm", "story", "cinema"))
+    is_lux = any(k in pl for k in ("luxury", "premium", "gold", "editorial", "apple"))
+
+    fixed_cap = "" if requested_cap in ("", "auto") else requested_cap
+    fixed_place = "" if requested_place in ("", "auto") else requested_place
+    fixed_cam = "" if requested_cam in ("", "auto") else requested_cam
+    fixed_tx = "" if requested_tx in ("", "auto", "auto_cinema") else requested_tx
+
+    total = max(1, len(scenes_info))
+    tx_pool_reel = ["whip_left", "zoom_in", "whip_right", "circle_open", "film_burn", "slide_left"]
+    tx_pool_calm = ["dissolve", "luma_fade", "dissolve", "circle_open", "orbit_drift" if False else "slide_right"]
+    tx_pool = tx_pool_reel if is_reel else (tx_pool_calm if is_doc else ["dissolve", "whip_left", "zoom_in", "circle_open", "whip_right", "slide_left"])
+
+    out: list[dict[str, str]] = []
+    for i, sc in enumerate(scenes_info):
+        txt = str(sc.get("script_text") or "").lower()
+        has_broll = bool(sc.get("has_broll"))
+        has_num = any(ch.isdigit() for ch in txt) or any(w in txt for w in ("percent", "%", "types", "steps", "top", "best", "reason", "mistake"))
+        is_q = "?" in txt or txt.startswith(("why ", "how ", "what ", "did you"))
+
+        if i == 0:
+            # Opening Hook — scroll-stopping energy!
+            cap = fixed_cap or ("hormozi_pop" if not is_doc else "two_tone_editorial")
+            plc = fixed_place or ("hook_to_bottom" if is_reel else ("above_head" if not is_doc else "safe_bottom"))
+            cam = fixed_cam or ("snap_hook_zoom" if not is_doc else "ken_burns_push")
+            tx = "none"
+        elif i == total - 1:
+            # Closing / CTA
+            cap = fixed_cap or ("beast_bold" if is_reel else ("two_tone_editorial" if is_lux else "bold_creator"))
+            plc = fixed_place or ("above_head" if is_reel else "safe_bottom")
+            cam = fixed_cam or "calm_tripod"
+            tx = fixed_tx or ("film_burn" if is_lux else "luma_fade")
+        elif has_broll:
+            # Product / B-roll scene — crisp editorial contrast!
+            cap = fixed_cap or ("two_tone_editorial" if is_lux else ("glass_pill" if i % 2 == 0 else "minimal_mono"))
+            plc = fixed_place or ("top_banner" if i % 2 == 0 else "curved_under")
+            cam = fixed_cam or "orbit_drift"
+            tx = fixed_tx or tx_pool[(i - 1) % len(tx_pool)]
+        elif has_num or is_q:
+            # Key point, stat, question — dynamic retention shift!
+            cap = fixed_cap or ("hormozi_pop" if is_reel else ("stacked_punch" if i % 2 == 1 else "karaoke_highlight"))
+            plc = fixed_place or ("side_callout" if i % 2 == 1 else "chin_track")
+            cam = fixed_cam or "punch_zoom"
+            tx = fixed_tx or tx_pool[(i - 1) % len(tx_pool)]
+        else:
+            # Explanation / Story beat — readable & breathable!
+            cap_cycle = ["karaoke_highlight", "glass_pill", "editorial_frameless"] if not is_doc else ["cinema_subtitle", "editorial_frameless", "two_tone_editorial"]
+            plc_cycle = ["safe_bottom", "chin_track", "diagonal_tilt"] if is_reel else ["safe_bottom", "chin_track", "safe_bottom"]
+            cam_cycle = ["ken_burns_push", "handheld_doc", "punch_zoom"] if not is_doc else ["ken_burns_push", "calm_tripod", "orbit_drift"]
+            cap = fixed_cap or cap_cycle[i % len(cap_cycle)]
+            plc = fixed_place or plc_cycle[i % len(plc_cycle)]
+            cam = fixed_cam or cam_cycle[i % len(cam_cycle)]
+            tx = fixed_tx or tx_pool[(i - 1) % len(tx_pool)]
+
+        out.append({
+            "caption_style": cap,
+            "caption_placement": plc,
+            "camera_style": cam,
+            "transition_in": tx,
+        })
+    return out
+
+
 def get_public_presets() -> dict[str, Any]:
     return {
         "caption_styles": CAPTION_STYLES,

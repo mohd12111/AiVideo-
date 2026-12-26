@@ -188,6 +188,152 @@ def _resolve_safe_y(height: int, aspect: str, safe_zones_path: Path | None) -> i
     return int(round(height * default_ratio))
 
 
+def _ass_style_row(
+    style_name: str,
+    style: str,
+    w: int,
+    h: int,
+    accent: str,
+    safe_y: int,
+    pc: dict | None = None,
+) -> tuple[str, str]:
+    cfg = STYLE_CSS.get(style) or STYLE_CSS["editorial_frameless"]
+    scale = min(w, h) / 1080.0
+    fs = int(round(54 * cfg["font_mul"] * scale))
+    outline = (
+        round(4.6 * scale, 1) if style in ("beast_bold", "hormozi_pop", "outline_ghost")
+        else (round(2.8 * scale, 1) if style in ("bold_creator", "stacked_punch", "reel_bounce", "neon_glow") else round(1.8 * scale, 1))
+    )
+    shadow = round(3.0 * scale, 1) if style in ("hormozi_pop", "beast_bold") else (0.0 if style == "outline_ghost" else round(2.2 * scale, 1))
+    border_style = 3 if style in ("minimal_mono", "glass_pill") else 1
+    pc = pc or {}
+    align = int(pc.get("alignment", 2))
+    margin_v = int(pc.get("margin_v", max(int(56 * scale), h - safe_y - fs)))
+    margin_l = int(pc.get("margin_l", int(70 * scale)))
+    margin_r = int(pc.get("margin_r", int(70 * scale)))
+    angle = int(pc.get("angle", 0))
+    font_name = (
+        "Consolas" if style == "minimal_mono"
+        else ("Georgia" if style in ("cinema_subtitle", "two_tone_editorial")
+              else ("Impact" if style in ("hormozi_pop", "beast_bold", "outline_ghost") else "Arial"))
+    )
+    prim = (
+        "&HF0FFFFFF" if style == "outline_ghost"
+        else ("&H00EAF2F5" if style == "cinema_subtitle" else ("&H00ECF4FA" if style == "two_tone_editorial" else "&H00FFFFFF"))
+    )
+    out_col = (
+        "&H00FFFFFF" if style == "outline_ghost"
+        else ("&H00FFCC38" if style == "neon_glow" else ("&H00000000" if style in ("hormozi_pop", "beast_bold") else "&H00090C11"))
+    )
+    back_col = "&H900D1119" if style == "glass_pill" else "&H80090C11"
+    bold = -1 if cfg["weight"] >= 700 else 0
+    row = f"Style: {style_name},{font_name},{fs},{prim},{hex_to_ass_bgr(accent)},{out_col},{back_col},{bold},0,0,0,100,100,0,{angle},{border_style},{outline},{shadow},{align},{margin_l},{margin_r},{margin_v},1"
+    acc_tag = hex_to_ass_bgr("#facc15" if style == "hormozi_pop" else ("#4ade80" if style == "beast_bold" else accent))
+    return row, acc_tag
+
+
+def _format_ass_dialogue(grp: list[dict], style: str, acc_tag: str, align: int, hook_center: bool, start_s: float) -> str:
+    pos_prefix = "{\\an5\\fscx122\\fscy122}" if (hook_center and start_s < 3.2) else ""
+    if style == "karaoke_highlight":
+        parts = [f"{{\\k{max(8, int(round((wd['end'] - wd['start']) * 100)))}}}{wd['text']}" for wd in grp]
+        txt = pos_prefix + " ".join(parts)
+    elif style in ("hormozi_pop", "beast_bold"):
+        anim = "{\\fscx82\\fscy82\\t(0,95,\\fscx112\\fscy112)\\t(95,180,\\fscx100\\fscy100)}"
+        words_up = [wd["text"].upper() for wd in grp]
+        hi_idx = max(range(len(words_up)), key=lambda idx: len(words_up[idx]))
+        parts = [f"{{\\c{acc_tag}}}{w_txt}{{\\c&H00FFFFFF}}" if i == hi_idx else w_txt for i, w_txt in enumerate(words_up)]
+        txt = pos_prefix + anim + " ".join(parts)
+    elif style == "outline_ghost":
+        txt = pos_prefix + "{\\fad(70,70)\\fscx92\\fscy92\\t(0,120,\\fscx100\\fscy100)}" + " ".join(wd["text"].upper() for wd in grp)
+    elif style == "reel_bounce":
+        parts = [f"{{\\c{acc_tag}}}{wd['text']}{{\\c&H00FFFFFF}}" if i == len(grp) - 1 else wd["text"] for i, wd in enumerate(grp)]
+        txt = pos_prefix + "{\\fad(45,65)\\fscx88\\fscy88\\t(0,110,\\fscx106\\fscy106)\\t(110,190,\\fscx100\\fscy100)}" + " ".join(parts)
+    elif style == "neon_glow":
+        txt = pos_prefix + "{\\fad(90,90)\\blur2}" + " ".join(wd["text"].upper() for wd in grp)
+    elif style == "glass_pill":
+        txt = pos_prefix + "{\\fad(75,75)}" + " ".join(wd["text"] for wd in grp)
+    elif style == "two_tone_editorial":
+        parts = [f"{{\\b1\\c{acc_tag}}}{wd['text']}{{\\b0\\c&H00ECF4FA}}" if i == len(grp) - 1 else wd["text"] for i, wd in enumerate(grp)]
+        txt = pos_prefix + "{\\fad(80,80)}" + " ".join(parts)
+    elif style in ("bold_creator", "stacked_punch"):
+        txt = " ".join(wd["text"].upper() for wd in grp)
+        if len(grp) >= 2:
+            parts = [f"{{\\c{acc_tag}}}{wd['text'].upper()}{{\\c}}" if i == len(grp) - 1 else wd["text"].upper() for i, wd in enumerate(grp)]
+            txt = ("\\N" if style == "stacked_punch" else " ").join(parts)
+        txt = pos_prefix + txt
+    else:
+        txt = pos_prefix + " ".join(wd["text"] for wd in grp)
+    if align in (4, 6) and "\\N" not in txt and len(grp) >= 2:
+        txt = txt.replace(" ", "\\N", 1)
+    return txt.replace("\n", " ")
+
+
+def write_dynamic_ass(
+    transcript_path: str | Path,
+    out_ass: Path,
+    scene_mix: list[dict],
+    w: int,
+    h: int,
+    accent: str,
+    face_box: dict | None = None,
+) -> int:
+    """Emit ONE multi-style `.ass` switching caption style & placement dynamically per scene!"""
+    import spatial_captions
+    data = json.loads(Path(transcript_path).read_text(encoding="utf-8-sig"))
+    words = []
+    for seg in data.get("segments", []):
+        words.extend(seg.get("words", []))
+    if not words:
+        return 0
+    aspect = "9:16" if h > w else ("1:1" if abs(h - w) < 100 else "16:9")
+    safe_y = _resolve_safe_y(h, aspect, None)
+    groups = chunk_words(words, max_words=3)
+    if not groups:
+        return 0
+
+    style_rows: list[str] = []
+    meta_by_idx: list[tuple[str, str, str, int, bool]] = []
+    for idx, sm in enumerate(scene_mix or [{"caption_style": "editorial_frameless", "caption_placement": "safe_bottom"}]):
+        st = str(sm.get("caption_style") or "editorial_frameless")
+        if st not in STYLE_CSS:
+            st = "editorial_frameless"
+        pl = str(sm.get("caption_placement") or "safe_bottom")
+        pcfg = spatial_captions.resolve_ass_placement(pl, w, h, face_box)
+        sname = f"S{idx}"
+        row, acc_tag = _ass_style_row(sname, st, w, h, accent, safe_y, pcfg)
+        style_rows.append(row)
+        meta_by_idx.append((sname, st, acc_tag, int(pcfg.get("alignment", 2)), bool(pcfg.get("hook_center", False))))
+
+    header = f"""[Script Info]
+Title: Open Video Studio (Dynamic Auto Multi-Mix)
+ScriptType: v4.00+
+PlayResX: {w}
+PlayResY: {h}
+WrapStyle: 0
+ScaledBorderAndShadow: yes
+
+[V4+ Styles]
+Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding
+""" + "\n".join(style_rows) + "\n\n[Events]\nFormat: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text"
+
+    lines = [header]
+    for grp in groups:
+        s, e = grp[0]["start"], max(grp[0]["start"] + 0.35, grp[-1]["end"] + 0.1)
+        mid = (s + e) * 0.5
+        # Pick matching scene slot by time range
+        chosen = 0
+        for idx, sm in enumerate(scene_mix):
+            if float(sm.get("start", 0.0)) <= mid <= float(sm.get("end", 99999.0)):
+                chosen = idx
+                break
+        sname, st, acc_tag, align, hc = meta_by_idx[min(chosen, len(meta_by_idx) - 1)]
+        txt = _format_ass_dialogue(grp, st, acc_tag, align, hc, s)
+        lines.append(f"Dialogue: 0,{fmt_ass_time(s)},{fmt_ass_time(e)},{sname},,0,0,0,,{txt}")
+    out_ass.parent.mkdir(parents=True, exist_ok=True)
+    out_ass.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    return len(groups)
+
+
 def write_styled_ass(
     groups: list[list[dict]],
     out_ass: Path,
