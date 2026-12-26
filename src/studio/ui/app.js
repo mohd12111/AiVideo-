@@ -1539,23 +1539,32 @@ function _applyStockConfigToUi(cfg) {
   }
   const grid = document.getElementById("stockGrid");
   if (!grid) return;
-  const connected = Object.entries(entries).filter(([, e]) => e.enabled && e.has_key);
-  grid.innerHTML = connected.map(([pid, ent]) => `
+  const activeList = Object.entries(entries).filter(([, e]) => e.enabled && (e.has_key || !e.requires_key));
+  grid.innerHTML = activeList.map(([pid, ent]) => {
+    const noKey = !ent.requires_key;
+    const statusTxt = ent.cooldown_sec > 0
+      ? `Cooldown ${ent.cooldown_sec}s`
+      : (noKey ? "Built-in · No Key" : `Ready · ${ent.api_key_masked}`);
+    const statusCls = ent.cooldown_sec > 0 ? "badge miss" : "badge ok";
+    return `
     <div class="ai-card active">
       <div class="ai-card-head">
         <span class="ai-card-title">${esc(ent.name)}</span>
-        <span class="badge ok">Ready · ${esc(ent.api_key_masked)}</span>
+        <span class="${statusCls}">${esc(statusTxt)}</span>
       </div>
-      <div class="sys-sub">Limit: ${esc(ent.free_limit)} · Auto-downloads script-matched B-roll to <code>assets/broll/</code></div>
+      <div class="sys-sub">Limit: ${esc(ent.free_limit)} · Auto-cached in <code>assets/broll/</code></div>
       <div class="ai-card-foot">
         <button class="btn sec sm" onclick="testStockProvider('${pid}')">Test</button>
-        <button class="btn sec sm" onclick="openAddStockModal('${pid}')">Edit Key</button>
-        <button class="btn danger sm" onclick="clearStockKey('${pid}')">Remove</button>
+        ${noKey
+          ? `<span class="badge">Auto-Enabled</span>`
+          : `<button class="btn sec sm" onclick="openAddStockModal('${pid}')">Edit Key</button>
+             <button class="btn danger sm" onclick="clearStockKey('${pid}')">Remove</button>`}
       </div>
-    </div>`).join("") + `<div class="ai-add-tile" onclick="openAddStockModal()">
+    </div>`;
+  }).join("") + `<div class="ai-add-tile" onclick="openAddStockModal()">
       <div style="font-size:22px;font-weight:700;color:var(--primary);line-height:1">+</div>
       <div style="font-size:13px;font-weight:800;color:var(--text);margin-top:4px">Add Stock API</div>
-      <div class="sys-sub" style="margin-top:2px">Pexels (4K Video), Pixabay &amp; Unsplash (Free)</div>
+      <div class="sys-sub" style="margin-top:2px">Coverr (4K Video), Unsplash &amp; Existing Keys</div>
     </div>`;
 }
 
@@ -1569,16 +1578,22 @@ async function openAddStockModal(preselectPid = "") {
   }
   const entries = STOCK_LAST_CONFIG.entries || {};
   const list = Object.entries(entries);
-  const pick = preselectPid && entries[preselectPid] ? preselectPid : (list.find(([, e]) => !e.has_key)?.[0] || list[0]?.[0] || "pexels");
-  _renderCustomDd("addStockDd", "addStockSel", [{
-    label: "Free Stock Photo & Video APIs",
-    items: list.map(([pid, ent]) => ({
-      value: pid,
-      label: ent.name,
-      badge: ent.has_key ? "Connected" : "Free",
-      badgeCls: ent.has_key ? "ok" : "blue",
-    })),
-  }], pick, "_onStockPicked", { disabled: Boolean(preselectPid) });
+  const pick = preselectPid && entries[preselectPid]
+    ? preselectPid
+    : (entries.coverr && !entries.coverr.has_key ? "coverr" : (list.find(([, e]) => e.requires_key && !e.has_key && !e.paused)?.[0] || list[0]?.[0] || "coverr"));
+
+  const groupsMap = new Map();
+  for (const [pid, ent] of list) {
+    const g = ent.group || "Optional Free API Keys";
+    if (!groupsMap.has(g)) groupsMap.set(g, []);
+    let badge = "Free", badgeCls = "blue";
+    if (!ent.requires_key) { badge = "No Key"; badgeCls = "ok"; }
+    else if (ent.has_key) { badge = "Connected"; badgeCls = "ok"; }
+    else if (ent.paused) { badge = "Paused"; badgeCls = "warn"; }
+    groupsMap.get(g).push({ value: pid, label: ent.name, badge, badgeCls });
+  }
+  const ddGroups = Array.from(groupsMap.entries()).map(([label, items]) => ({ label, items }));
+  _renderCustomDd("addStockDd", "addStockSel", ddGroups, pick, "_onStockPicked", { disabled: Boolean(preselectPid) });
   document.getElementById("addStockTitle").textContent = preselectPid ? `Edit ${entries[preselectPid]?.name || preselectPid}` : "Add Stock Media API";
   document.getElementById("addStockStatus").className = "sys-status hide";
   renderAddStockForm(pick);
@@ -1588,8 +1603,24 @@ async function openAddStockModal(preselectPid = "") {
 function renderAddStockForm(pid) {
   const box = document.getElementById("addStockFormBody");
   const ent = STOCK_LAST_CONFIG?.entries?.[pid];
+  const btn = document.getElementById("addStockSubmitBtn");
   if (!box || !ent) return;
-  box.innerHTML = `
+  if (btn) btn.textContent = ent.requires_key ? "Save & Connect" : "Test Built-In Source";
+  const pausedWarn = ent.paused ? `<div class="sys-status err" style="margin-bottom:10px">Pexels has currently paused new API key signups. Only paste an older existing key here — or pick <strong>Coverr</strong> (free HD/4K video) or built-in <strong>Openverse / Wikimedia / NASA</strong> (no key).</div>` : "";
+  if (!ent.requires_key) {
+    box.innerHTML = `
+      <div class="sys-status ok" style="margin-bottom:10px">No API key required — <strong>${esc(ent.name)}</strong> is built in and enabled by default.</div>
+      <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:6px">
+        <span class="sys-sub">Limit: ${esc(ent.free_limit)}</span>
+        <a class="btn ghost sm" style="border:1px solid var(--border);text-decoration:none" href="${esc(ent.key_url)}" target="_blank" rel="noopener">Visit Site ↗</a>
+      </div>
+      <details class="ai-steps" open>
+        <summary>How it works</summary>
+        <ol>${(ent.key_steps || []).map((s) => `<li>${esc(s)}</li>`).join("")}</ol>
+      </details>`;
+    return;
+  }
+  box.innerHTML = `${pausedWarn}
     <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:4px">
       <label class="fl" style="margin:0">Paste API Key (${esc(ent.free_limit)})</label>
       <a class="btn ghost sm" style="border:1px solid var(--border);text-decoration:none" href="${esc(ent.key_url)}" target="_blank" rel="noopener">Get Free Key ↗</a>
@@ -1603,10 +1634,30 @@ function renderAddStockForm(pid) {
 
 async function submitAddStock() {
   const pid = document.getElementById("addStockSel")?.value;
-  const api_key = (document.getElementById("addStockApiKey")?.value || "").trim();
+  const ent = STOCK_LAST_CONFIG?.entries?.[pid];
   const st = document.getElementById("addStockStatus");
-  if (!pid || !api_key) {
-    st.textContent = "Please paste your API key first.";
+  if (!pid || !ent) return;
+  if (!ent.requires_key) {
+    st.textContent = `Testing built-in ${ent.name}...`;
+    st.className = "sys-status ok";
+    try {
+      const tr = await apiFetch("/api/stock/test", {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ provider: pid }),
+      });
+      closeModal("modalAddStock");
+      toast(tr.message || `${pid}: Connected!`);
+    } catch (te) {
+      st.textContent = te.message;
+      st.className = "sys-status err";
+    }
+    return;
+  }
+  const api_key = (document.getElementById("addStockApiKey")?.value || "").trim();
+  if (!api_key) {
+    st.textContent = ent.paused
+      ? "Pexels paused new API keys. Paste an existing key, or switch to Coverr / Openverse / Wikimedia / NASA."
+      : "Please paste your API key first.";
     st.className = "sys-status err";
     return;
   }

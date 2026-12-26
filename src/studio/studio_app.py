@@ -42,7 +42,7 @@ import ai_usage  # noqa: E402
 import toolchain_runner  # noqa: E402
 import stock_media  # noqa: E402
 
-STUDIO_VERSION = "6.10.0"
+STUDIO_VERSION = "6.11.0"
 INSTALL_STAMP = CLIENTS_DIR / ".ovs_installed.ok"
 SCORES_FILE = CLIENTS_DIR / ".ovs_scores.json"
 HISTORY_FILE = CLIENTS_DIR / ".ovs_history.json"

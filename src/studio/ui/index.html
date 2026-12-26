@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Open Video Studio v6.10 — Clients &amp; 4K Studio</title>
+  <title>Open Video Studio v6.11 — Clients &amp; 4K Studio</title>
   <link rel="stylesheet" href="styles.css" />
 </head>
 <body>
@@ -12,7 +12,7 @@
   <header class="topbar">
     <div class="brand">
       <div class="brand-mark"><svg class="ico" viewBox="0 0 24 24"><polygon points="6 4 20 12 6 20 6 4" fill="currentColor" stroke="none"/></svg></div>
-      Open Video Studio <span class="ver">v6.10</span>
+      Open Video Studio <span class="ver">v6.11</span>
     </div>
     <button class="btn sec sm" onclick="openModal('modalNewClient')">+ New Client</button>
     <button class="btn sm" onclick="openAddVideoModal()">+ Add Video</button>
@@ -412,7 +412,7 @@
             <div class="card-title" style="align-items:center;gap:10px;flex-wrap:wrap">
               <div>
                 <div style="font-size:15px;font-weight:800;color:var(--text)">Stock Media APIs (Photos &amp; B-Roll Videos)</div>
-                <div class="sys-sub" style="margin-top:2px">Free commercial-safe stock clips downloaded automatically when your script needs extra B-roll.</div>
+                <div class="sys-sub" style="margin-top:2px">Built-in zero-key sources (Openverse, Wikimedia, NASA) work instantly. Add Coverr for free HD/4K stock videos.</div>
               </div>
               <div style="display:flex;align-items:center;gap:8px;margin-left:auto">
                 <button class="btn sm" onclick="openAddStockModal()">+ Add Stock API</button>
@@ -949,7 +949,7 @@
     <div id="addStockStatus" class="sys-status hide" style="margin-top:10px"></div>
     <div class="btn-row" style="margin-top:16px;justify-content:flex-end">
       <button class="btn sec" onclick="closeModal('modalAddStock')">Cancel</button>
-      <button class="btn" onclick="submitAddStock()">Save &amp; Connect</button>
+      <button id="addStockSubmitBtn" class="btn" onclick="submitAddStock()">Save &amp; Connect</button>
     </div>
   </div>
 </div>

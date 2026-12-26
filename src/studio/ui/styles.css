@@ -989,7 +989,7 @@ input:focus, select:focus, textarea:focus { outline: none; border-color: var(--p
 .cdd-badge.blue { background: #dbeafe; color: #1d4ed8; }
 .cdd-badge.warn { background: #fef3c7; color: #b45309; }
 #modalAddAiModel .modal { overflow: visible; }
-#modalAddAiModel .cdd-menu { z-index: 120; }
+#modalAddAiModel .cdd-menu, #modalAddStock .cdd-menu { z-index: 120; }
 .hist-dot.scenes { background: #0ea5e9; }
 .se-layer-grid {
   display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px 12px;
