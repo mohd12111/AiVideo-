@@ -2064,6 +2064,9 @@ function _applyAiConfigToUi(ai) {
     const keyLink = ent.key_url
       ? `<a class="btn ghost sm" style="border:1px solid var(--border);text-decoration:none" href="${esc(ent.key_url)}" target="_blank" rel="noopener">Get Free Key ↗</a>`
       : "";
+    const stepsHtml = (ent.key_steps && ent.key_steps.length)
+      ? `<details class="ai-steps"><summary>How to generate key</summary><ol>${ent.key_steps.map((st) => `<li>${esc(st)}</li>`).join("")}</ol></details>`
+      : "";
     const fields = ent.always_on ? `<div class="sys-sub">OpenCV YuNet, RNNoise, Story/Director Brain — always active offline (final fallback).</div>` : `
       <div class="ai-fields">
         <div><label class="fl">Primary Model (auto-switches on quota)</label><div style="display:flex;gap:5px"><input id="aim_mod_${pid}" value="${esc(ent.model||'')}" list="${dlId}" />${ent.refreshable?`<button class="btn sec sm" onclick="refreshLatestAiModels('${pid}')">Latest</button>`:''}</div></div>
@@ -2072,11 +2075,12 @@ function _applyAiConfigToUi(ai) {
       </div>
       ${chain.length > 1 ? `<div class="sys-sub" style="margin-top:6px">Auto-failover chain: ${chain.map((m) => `<code>${esc(m)}</code>`).join(" → ")}${cooledTxt}</div>` : cooledTxt}
       <datalist id="${dlId}">${chain.map((m) => `<option value="${esc(m)}"></option>`).join("")}</datalist>
-      <div class="btn-row" style="margin-top:6px">
+      <div class="btn-row" style="margin-top:6px;align-items:center">
         <button class="btn sec sm" onclick="testSingleAi('${pid}')">Test</button>
         ${keyLink}
         ${ent.has_key ? `<button class="btn danger sm" onclick="clearSingleAiKey('${pid}')">Clear Key</button>` : ""}
-      </div>`;
+      </div>
+      ${stepsHtml}`;
     return `<div class="ai-row${ent.enabled ? ' active' : ''}" id="airow_${pid}">
       <div class="ai-head">
         <label class="chk" style="margin:0"><input type="checkbox" id="aim_en_${pid}" ${dis} onchange="document.getElementById('airow_${pid}').classList.toggle('active',this.checked)" /> <strong>${esc(ent.name)}</strong></label>
