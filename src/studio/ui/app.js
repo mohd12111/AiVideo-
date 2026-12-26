@@ -2002,13 +2002,21 @@ function _applyAiConfigToUi(ai) {
     const statusTag = ent.always_on
       ? `<span class="badge ok">ALWAYS ON · PRIMARY</span>`
       : (ent.has_key ? `<span class="badge ok">Key: ${esc(ent.api_key_masked)}</span>` : (ent.kind === "local" ? `<span class="badge">Local</span>` : `<span class="badge miss">No Key</span>`));
-    const fields = ent.always_on ? `<div class="sys-sub">OpenCV YuNet, RNNoise, Story/Director Brain — always active offline.</div>` : `
+    const chain = (ent.fallback_models || []).filter(Boolean);
+    const cooled = ent.cooldowns || {};
+    const dlId = `aiModelList_${pid}`;
+    const cooledTxt = Object.keys(cooled).length
+      ? ` <span class="badge miss">Cooldown: ${Object.entries(cooled).map(([m, s]) => `${esc(m)} (${Math.ceil(s/60)}m)`).join(", ")}</span>`
+      : "";
+    const fields = ent.always_on ? `<div class="sys-sub">OpenCV YuNet, RNNoise, Story/Director Brain — always active offline (final fallback).</div>` : `
       <div class="ai-fields">
-        <div><label class="fl">Model</label><div style="display:flex;gap:5px"><input id="aim_mod_${pid}" value="${esc(ent.model||'')}" ${pid==='ollama'?'list="aiModelList"':''} />${pid==='ollama'?'<button class="btn sec sm" onclick="detectOllamaModels()">Detect</button>':''}</div></div>
+        <div><label class="fl">Primary Model (auto-switches on quota)</label><div style="display:flex;gap:5px"><input id="aim_mod_${pid}" value="${esc(ent.model||'')}" list="${dlId}" />${['ollama','gemini_free','groq_free','openrouter_free'].includes(pid)?`<button class="btn sec sm" onclick="refreshLatestAiModels('${pid}')">Latest</button>`:''}</div></div>
         ${ent.needs_url ? `<div><label class="fl">Base URL</label><input id="aim_url_${pid}" value="${esc(ent.base_url||'')}" /></div>` : ""}
         <div><label class="fl">${ent.needs_key ? 'Paste API Key' : 'Optional Key'}</label><input id="aim_key_${pid}" type="password" autocomplete="off" placeholder="${ent.has_key ? 'Saved (paste to replace)' : 'Paste free-tier key'}" /></div>
       </div>
-      <div class="btn-row">
+      ${chain.length > 1 ? `<div class="sys-sub" style="margin-top:6px">Auto-failover chain: ${chain.map((m) => `<code>${esc(m)}</code>`).join(" → ")}${cooledTxt}</div>` : cooledTxt}
+      <datalist id="${dlId}">${chain.map((m) => `<option value="${esc(m)}"></option>`).join("")}</datalist>
+      <div class="btn-row" style="margin-top:6px">
         <button class="btn sec sm" onclick="testSingleAi('${pid}')">Test</button>
         ${ent.has_key ? `<button class="btn danger sm" onclick="clearSingleAiKey('${pid}')">Clear Key</button>` : ""}
       </div>`;
@@ -2019,7 +2027,7 @@ function _applyAiConfigToUi(ai) {
       </div>
       ${fields}
     </div>`;
-  }).join("") + `<datalist id="aiModelList"></datalist>`;
+  }).join("");
 }
 
 function _setAiStatus(msg, ok = true) {
@@ -2074,6 +2082,25 @@ async function testAllAiModels() {
   try {
     const d = await apiFetch("/api/ai/test", { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" });
     _setAiStatus(d.message || "All active models ready!", true);
+  } catch (e) { _setAiStatus(e.message, false); }
+}
+
+async function refreshLatestAiModels(pid = "") {
+  if (!LIVE) { toast("Backend offline"); return; }
+  _setAiStatus(pid ? `Fetching latest free models for ${pid}...` : "Fetching latest free models from live APIs...", true);
+  try {
+    const d = await apiFetch("/api/ai/refresh-models", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ provider: pid, auto_select: true }),
+    });
+    _applyAiConfigToUi(d.config);
+    const updKeys = Object.keys(d.updated || {});
+    const errKeys = Object.entries(d.errors || {}).map(([k, v]) => `${k}: ${v}`);
+    const parts = [];
+    if (updKeys.length) parts.push(`Updated: ${updKeys.map((k) => `${k} (${d.updated[k][0]}, ${d.updated[k].length} models)`).join(" | ")}`);
+    if (errKeys.length) parts.push(errKeys.join(" | "));
+    _setAiStatus(parts.join(" · ") || "Already using latest default free models.", updKeys.length > 0 || !errKeys.length);
+    if (updKeys.length) toast(`Refreshed latest models for ${updKeys.join(", ")}!`);
   } catch (e) { _setAiStatus(e.message, false); }
 }
 

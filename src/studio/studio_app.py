@@ -39,7 +39,7 @@ import style_learner  # noqa: E402
 import brand_kit  # noqa: E402
 import scene_builder  # noqa: E402
 
-STUDIO_VERSION = "6.6.0"
+STUDIO_VERSION = "6.7.0"
 INSTALL_STAMP = CLIENTS_DIR / ".ovs_installed.ok"
 SCORES_FILE = CLIENTS_DIR / ".ovs_scores.json"
 HISTORY_FILE = CLIENTS_DIR / ".ovs_history.json"
@@ -1902,6 +1902,12 @@ class StudioHandler(BaseHTTPRequestHandler):
         if parsed.path == "/api/ai/ollama-models":
             url = str(data.get("base_url") or "http://127.0.0.1:11434")
             self._send_json(ai_router.list_ollama_models(url))
+            return
+
+        if parsed.path == "/api/ai/refresh-models":
+            pid = str(data.get("provider") or "").strip() or None
+            auto_sel = bool(data.get("auto_select", True))
+            self._send_json(ai_router.refresh_latest_models(pid, auto_select=auto_sel))
             return
 
         if parsed.path == "/api/system/update":
