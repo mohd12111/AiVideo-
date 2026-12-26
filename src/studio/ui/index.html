@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Open Video Studio v7.1 — Clients &amp; 4K Studio</title>
+  <title>Open Video Studio v7.2 — Clients &amp; 4K Studio</title>
   <link rel="stylesheet" href="styles.css" />
 </head>
 <body>
@@ -12,7 +12,7 @@
   <header class="topbar">
     <div class="brand">
       <div class="brand-mark"><svg class="ico" viewBox="0 0 24 24"><polygon points="6 4 20 12 6 20 6 4" fill="currentColor" stroke="none"/></svg></div>
-      Open Video Studio <span class="ver">v7.1</span>
+      Open Video Studio <span class="ver">v7.2</span>
     </div>
     <button class="btn sec sm" onclick="openModal('modalNewClient')">+ New Client</button>
     <button class="btn sm" onclick="openAddVideoModal()">+ Add Video</button>
@@ -732,68 +732,84 @@
       <h3 id="seHeading">Prompt Director — Start Edit</h3>
       <button class="btn ghost sm" onclick="closeModal('modalStartEdit')">Close</button>
     </div>
-    <div class="se-src-row">
-      <div class="se-thumb" id="seThumb"></div>
-      <div style="flex:1;min-width:0">
-        <div id="seVideoName" style="font-weight:800;font-size:14.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis"></div>
-        <div id="seVideoMeta" style="font-size:12px;color:var(--subtle);margin-top:2px"></div>
-        <div id="sePrevNote" class="sys-sub hide" style="margin-top:4px;color:var(--warn)"></div>
+    <div class="se-top-strip">
+      <div class="se-src-row" style="flex:1;min-width:0;margin:0;border:none;background:transparent;padding:0">
+        <div class="se-thumb" id="seThumb"></div>
+        <div style="flex:1;min-width:0">
+          <div id="seVideoName" style="font-weight:800;font-size:14.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis"></div>
+          <div id="seVideoMeta" style="font-size:12px;color:var(--subtle);margin-top:2px"></div>
+          <div id="sePrevNote" class="sys-sub hide" style="margin-top:3px;color:var(--warn)"></div>
+        </div>
+      </div>
+      <div class="se-crew-pill" title="Every edit runs Director → Script → Visual Scout → Motion/3D → Audio → Color → Critic/QA (max 2 self-healing passes)">
+        <span class="badge ok">Agentic ALWAYS ON</span>
+        <span class="sys-sub">7-Agent Crew · Vision QA · New <code>v2/v3</code></span>
       </div>
     </div>
-    <label class="fl" style="margin-top:12px">Explain the Edit / Changes You Want</label>
-    <textarea id="sePrompt" rows="3" placeholder="e.g. Clean modern explainer, crisp clarity, warm cinematic look, balanced voice, remove harshness"></textarea>
-    <div class="chips" style="margin-top:8px;align-items:center">
-      <button class="chip sm-chip" onclick="applySeBlueprint('hormozi_reel')">Hormozi Reel</button>
-      <button class="chip sm-chip" onclick="applySeBlueprint('apple_glass')">Apple Glass</button>
-      <button class="chip sm-chip" onclick="applySeBlueprint('netflix_doc')">Netflix Doc</button>
-      <button class="chip sm-chip" onclick="applySeBlueprint('neon_tech')">Tech Neon</button>
-      <button class="chip sm-chip" onclick="applySeBlueprint('luxury_editorial')">Luxury Serif</button>
-      <button class="chip sm-chip" onclick="applySeBlueprint('beast_viral')">MrBeast Energy</button>
-      <button type="button" class="btn sec sm" style="margin-left:auto" onclick="document.getElementById('seAttachInput').click()">Attach Files</button>
+
+    <div style="display:flex;align-items:center;justify-content:space-between;margin-top:12px;margin-bottom:4px">
+      <label class="fl" style="margin:0">What should the Agentic Crew edit or change?</label>
+      <button type="button" class="btn sec sm" onclick="document.getElementById('seAttachInput').click()">+ Attach B-Roll / Audio / Brief</button>
       <input id="seAttachInput" type="file" multiple accept=".jpg,.jpeg,.png,.webp,.mp4,.mov,.mkv,.webm,.mp3,.wav,.m4a,.txt,.md,.json" class="hide" />
     </div>
+    <textarea id="sePrompt" class="se-prompt-pro" rows="3" placeholder="Describe the vibe, pacing, hook, or exact changes (e.g. 'Tighten the intro, Hormozi captions, add factory B-roll when talking about bearings, warm clean look, louder clear voice')"></textarea>
     <div id="seAttachChips" class="se-attach-row hide"></div>
-    <div class="se-styles-grid" style="margin-top:9px">
-      <div>
-        <label class="fl" style="margin-bottom:3px">Caption Style (14 Viral Styles)</label>
-        <div id="seCapDd"></div>
-        <input type="hidden" id="seCapStyle" value="auto" />
+
+    <div class="se-bp-row">
+      <span class="se-bp-lbl">1-Click Style:</span>
+      <button type="button" class="chip sm-chip" onclick="applySeBlueprint('hormozi_reel')">Hormozi Reel</button>
+      <button type="button" class="chip sm-chip" onclick="applySeBlueprint('apple_glass')">Apple Glass</button>
+      <button type="button" class="chip sm-chip" onclick="applySeBlueprint('netflix_doc')">Netflix Doc</button>
+      <button type="button" class="chip sm-chip" onclick="applySeBlueprint('neon_tech')">Tech Neon</button>
+      <button type="button" class="chip sm-chip" onclick="applySeBlueprint('luxury_editorial')">Luxury Serif</button>
+      <button type="button" class="chip sm-chip" onclick="applySeBlueprint('beast_viral')">MrBeast Energy</button>
+    </div>
+
+    <div class="se-styles-card">
+      <div class="se-styles-grid">
+        <div>
+          <label class="fl" style="margin-bottom:3px">Caption Style (14)</label>
+          <div id="seCapDd"></div>
+          <input type="hidden" id="seCapStyle" value="auto" />
+        </div>
+        <div>
+          <label class="fl" style="margin-bottom:3px">Camera Motion (6)</label>
+          <div id="seCamDd"></div>
+          <input type="hidden" id="seCamStyle" value="auto" />
+        </div>
+        <div>
+          <label class="fl" style="margin-bottom:3px">Transitions (18)</label>
+          <div id="seTxDd"></div>
+          <input type="hidden" id="seTxStyle" value="auto" />
+        </div>
       </div>
-      <div>
-        <label class="fl" style="margin-bottom:3px">Camera Motion (6 Styles)</label>
-        <div id="seCamDd"></div>
-        <input type="hidden" id="seCamStyle" value="auto" />
-      </div>
-      <div>
-        <label class="fl" style="margin-bottom:3px">Transitions (18 Optical)</label>
-        <div id="seTxDd"></div>
-        <input type="hidden" id="seTxStyle" value="auto" />
-      </div>
     </div>
-    <p style="font-size:11.5px;color:var(--subtle);margin:8px 0 0">Attach images, B-roll clips, music, or brief notes (`.txt`/`.md`/`.json`) directly — everything is controlled automatically from your prompt, attachments &amp; script.</p>
-    <div id="seAiBrainBox" class="se-hist-box" style="margin-top:8px;display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap">
-      <span id="seAiBrainTxt">Script Engine: Checking AI models...</span>
-      <button type="button" class="btn ghost sm" style="padding:3px 9px;border:1px solid var(--border)" onclick="closeModal('modalStartEdit');nav('system');setTimeout(()=>setSystemTab('ai'),60)">Connect Free AI</button>
-    </div>
-    <div class="agent-mode-bar" style="margin-top:8px">
-      <span style="display:inline-flex;align-items:center;gap:6px">
-        <strong>Agentic Mode</strong>
-        <span class="badge ok">ALWAYS ON · 7-Agent Crew</span>
-      </span>
-      <span class="sys-sub" style="margin-left:auto">Vision QA · Self-healing (2 passes) · Always saves as new <code>v2/v3</code></span>
-    </div>
-    <div id="seHistPreview" class="se-hist-box hide" style="margin-top:8px"></div>
-    <div id="seBizBox" class="biz-pill-box hide" style="margin-top:8px">
-      <strong>Business context:</strong> <span id="seBizTxt"></span>
-    </div>
+
     <div id="seLearnedBox" class="style-pill-box hide" style="margin-top:8px">
-      <label class="chk" style="margin:0"><input type="checkbox" id="seApplyStyle" checked /> <strong>Follow client's learned style:</strong></label>
-      <div id="seLearnedTxt" style="font-size:12px;color:var(--ok);margin-top:3px"></div>
+      <label class="chk" style="margin:0"><input type="checkbox" id="seApplyStyle" checked /> <strong>Apply Client Learned Style</strong></label>
+      <div id="seLearnedTxt" style="font-size:11.8px;color:var(--ok);margin-top:2px;line-height:1.4"></div>
     </div>
-    <div id="sePlanBox" class="job-logs hide" style="margin-top:10px;max-height:160px"></div>
-    <div class="btn-row" style="margin-top:16px;justify-content:flex-end">
-      <button class="btn sec" onclick="previewStartEditPlan()">Preview Plan (AI Ensemble)</button>
-      <button class="btn" onclick="submitStartEdit()">Start Produce → Preview</button>
+
+    <details class="se-more-details" style="margin-top:8px">
+      <summary>
+        <span>AI Engine, Business Context &amp; Revision History</span>
+        <span id="seAiBrainTxt" class="sys-sub" style="margin-left:auto">Checking AI...</span>
+      </summary>
+      <div style="display:flex;flex-direction:column;gap:7px;margin-top:8px">
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap">
+          <span class="sys-sub">7-Agent Crew uses your connected AI models + 5 stock sources + 19/20 local tools.</span>
+          <button type="button" class="btn ghost sm" style="padding:3px 9px;border:1px solid var(--border)" onclick="closeModal('modalStartEdit');nav('system');setTimeout(()=>setSystemTab('ai'),60)">AI &amp; Stock Settings</button>
+        </div>
+        <div id="seHistPreview" class="se-hist-box hide"></div>
+        <div id="seBizBox" class="biz-pill-box hide">
+          <strong>Business context:</strong> <span id="seBizTxt"></span>
+        </div>
+      </div>
+    </details>
+    <div id="sePlanBox" class="job-logs hide" style="margin-top:8px;max-height:150px"></div>
+    <div class="btn-row" style="margin-top:14px;justify-content:flex-end">
+      <button class="btn sec" onclick="previewStartEditPlan()">Preview Plan</button>
+      <button class="btn" onclick="submitStartEdit()">Run Agentic Crew → Preview</button>
     </div>
   </div>
 </div>

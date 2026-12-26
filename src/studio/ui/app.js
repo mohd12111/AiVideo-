@@ -651,6 +651,7 @@ function _mediaCardHtml(item, badgeCls, badgeTxt, epClient, epName, withActions 
       ${item.kind === "video" ? `<button class="act-btn" ${SCORING_RELS.has(item.rel) ? 'disabled' : ''} onclick="scoreOrOpenVideo('${esc(item.rel)}','${esc(item.name)}','${esc(epClient)}','${esc(epName)}')" title="Score video quality (0-100)">${SCORING_RELS.has(item.rel) ? 'Scoring…' : (item.score ? `${item.score.score_100}` : 'Score')}</button>` : ""}
       ${item.kind === "video" ? `<button class="act-btn" onclick="openInDesktopEditor('${esc(item.rel)}','audacity')" title="Open audio in Audacity 4.0">Audacity</button>` : ""}
       ${item.kind === "video" ? `<button class="act-btn" onclick="openInDesktopEditor('${esc(item.rel)}','kdenlive')" title="Open clip in Kdenlive">Kdenlive</button>` : ""}
+      ${item.kind === "video" && CH_FOLDER !== "final" ? `<button class="act-btn" onclick="learnStyleFromVideo('${esc(item.rel)}','${esc(epClient)}')" title="Learn this video's style (color, captions, camera, transitions)">Style</button>` : ""}
       <button class="act-btn" onclick="openHistoryModal('${esc(item.rel)}','${esc(item.name)}')" title="View all changes made">${item.history_count ? `Log(${item.history_count})` : 'Log'}</button>
       <button class="act-btn" onclick="openRenameModal('${esc(item.rel)}','${esc(item.name)}')" title="Rename">Rename</button>
       <button class="act-btn" onclick="openMoveModal('${esc(item.rel)}','${esc(epClient)}','${esc(epName)}','${esc(CH_FOLDER||'raw')}')" title="Move">Move</button>
@@ -1955,7 +1956,13 @@ function openStartEditModal(rel, name, cli, ep, isChange = false, prevPrompt = "
   SE_CTX = { rel, name, cli, ep, isChange };
   SE_ATTACHMENTS = [];
   renderSeAttachments();
-  ensureCreativePresets().then(() => _renderSeStyleDropdowns("auto", "auto", "auto"));
+  const _card = (META.client_cards || []).find((c) => c.slug === cli);
+  const _ls = _card?.learned_style;
+  const _txNorm = { crisp_hard_cut: "hard_cut", clean_cut: "hard_cut", smooth_dissolve: "dissolve" };
+  const preCap = (_ls?.has_style && _ls.caption_style) ? _ls.caption_style : "auto";
+  const preCam = (_ls?.has_style && _ls.camera_style) ? _ls.camera_style : "auto";
+  const preTx = (_ls?.has_style && _ls.transition_style) ? (_txNorm[_ls.transition_style] || _ls.transition_style) : "auto";
+  ensureCreativePresets().then(() => _renderSeStyleDropdowns(preCap, preCam, preTx));
   document.getElementById("seHeading").textContent = isChange ? "Prompt Director — Request Changes" : "Prompt Director — Start Edit";
   document.getElementById("seThumb").innerHTML = `<img src="${thumbUrl(rel)}" alt="" />`;
   document.getElementById("seVideoName").textContent = name;
@@ -2134,9 +2141,12 @@ async function refreshClientStyleModal() {
       document.getElementById("csUpdatedAt").textContent = d.style.updated_at || "Learned";
       document.getElementById("csSummary").textContent = prefs.auto_summary || "Style profile ready.";
       document.getElementById("csChips").innerHTML = [
+        prefs.vision_used ? `<span class="mpill style-on">Vision AI (${esc(prefs.vision_model || 'Gemini')})</span>` : "",
         prefs.lut ? `<span class="mpill style-on">LUT: ${esc(prefs.lut.replace('.cube',''))}</span>` : "",
-        prefs.pacing ? `<span class="mpill raw">Pacing: ${esc(prefs.pacing.replace('_',' '))} (${prefs.avg_shot_sec}s/shot)</span>` : "",
-        prefs.transition_style ? `<span class="mpill cuts">TX: ${esc(prefs.transition_style.replace('_',' '))}</span>` : "",
+        prefs.caption_style ? `<span class="mpill preview">Captions: ${esc(prefs.caption_style.replace(/_/g,' '))}</span>` : "",
+        prefs.camera_style ? `<span class="mpill cuts">Camera: ${esc(prefs.camera_style.replace(/_/g,' '))}</span>` : "",
+        prefs.transition_style ? `<span class="mpill cuts">TX: ${esc(prefs.transition_style.replace(/_/g,' '))}</span>` : "",
+        prefs.pacing ? `<span class="mpill raw">Pacing: ${esc(prefs.pacing.replace(/_/g,' '))} (${prefs.avg_shot_sec}s/shot)</span>` : "",
         prefs.clarity ? `<span class="mpill">Clarity: ${prefs.clarity}</span>` : "",
         prefs.target_lufs ? `<span class="mpill preview">${prefs.target_lufs} LUFS</span>` : "",
         prefs.bpm ? `<span class="mpill final">${prefs.bpm} BPM</span>` : "",

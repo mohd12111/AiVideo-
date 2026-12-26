@@ -129,9 +129,9 @@ def _analyze_one_video(video: Path) -> dict[str, Any]:
     if total_frames > 0:
         step = max(step, total_frames // 160)
 
-    warmths, sats, brights, contrasts, sharps = [], [], [], [], []
+    warmths, sats, brights, contrasts, sharps, cam_shifts = [], [], [], [], [], []
     prev_hist = None
-    diffs: list[tuple[float, float]] = []
+    prev_gray_small = None
     cut_times: list[float] = []
     soft_cuts = 0
     hard_cuts = 0
@@ -152,17 +152,26 @@ def _analyze_one_video(video: Path) -> dict[str, Any]:
         contrasts.append(float(np.std(gray)))
         sharps.append(float(cv2.Laplacian(gray, cv2.CV_64F).var()))
 
+        # Estimate subtle camera motion between sampled frames
+        if prev_gray_small is not None:
+            try:
+                shift, resp = cv2.phaseCorrelate(np.float32(prev_gray_small), np.float32(gray))
+                if resp > 0.25:
+                    cam_shifts.append(float(np.hypot(shift[0], shift[1])))
+            except Exception:
+                pass
+        prev_gray_small = gray
+
         hist = cv2.calcHist([hsv], [0, 1], None, [16, 16], [0, 180, 0, 256])
         cv2.normalize(hist, hist)
         t_sec = idx / fps
         if prev_hist is not None:
             corr = float(cv2.compareHist(prev_hist, hist, cv2.HISTCMP_CORREL))
             dist = 1.0 - max(0.0, min(1.0, corr))
-            diffs.append((t_sec, dist))
-            if dist > 0.34:
-                if not cut_times or (t_sec - cut_times[-1]) > 0.8:
+            if dist > 0.28:
+                if not cut_times or (t_sec - cut_times[-1]) > 0.7:
                     cut_times.append(t_sec)
-                    if dist > 0.58:
+                    if dist > 0.56:
                         hard_cuts += 1
                     else:
                         soft_cuts += 1
@@ -177,6 +186,7 @@ def _analyze_one_video(video: Path) -> dict[str, Any]:
     dur_eff = max(duration, (idx / fps) if fps else 1.0, 1.0)
     avg_shot = dur_eff / max(1, n_cuts + 1)
     cuts_per_min = (n_cuts / dur_eff) * 60.0
+    avg_cam_shift = round(float(np.median(cam_shifts)) if cam_shifts else 0.0, 2)
     lufs, peak = _probe_audio_lufs(video)
     bpm = _probe_bpm(video)
 
@@ -193,10 +203,53 @@ def _analyze_one_video(video: Path) -> dict[str, Any]:
         "soft_cuts": soft_cuts,
         "avg_shot_sec": round(avg_shot, 2),
         "cuts_per_min": round(cuts_per_min, 1),
+        "avg_cam_shift": avg_cam_shift,
         "lufs": lufs,
         "peak_dbfs": peak,
         "bpm": bpm,
     }
+
+
+def _vision_learn_style(video: Path, work_dir: Path) -> dict[str, Any]:
+    """Use connected Gemini Vision (1 compact contact sheet) to learn real visual editing style."""
+    try:
+        import creative_presets
+        import vision_reviewer
+        sheet = vision_reviewer.build_video_contact_sheet(video, work_dir / "style_learn_sheet.jpg", num_frames=6)
+        if not sheet:
+            return {}
+        cap_ids = [x["id"] for x in creative_presets.CAPTION_STYLES if x["id"] != "auto"]
+        cam_ids = [x["id"] for x in creative_presets.CAMERA_STYLES if x["id"] != "auto"]
+        tx_ids = [x["id"] for x in creative_presets.TRANSITION_STYLES if x["id"] != "auto"]
+        prompt = (
+            "You are a senior video style analyst. Inspect this 6-frame contact sheet from a client's reference video.\n"
+            f"Choose the closest matching IDs strictly from:\n"
+            f"- caption_style: {cap_ids}\n"
+            f"- camera_style: {cam_ids}\n"
+            f"- transition_style: {tx_ids}\n"
+            'Reply strictly as JSON: {"caption_style": "...", "camera_style": "...", "transition_style": "...", '
+            '"color_mood": "short 2-4 words", "visual_notes": "1 concise sentence describing typography, framing, graphics & vibe"}'
+        )
+        res = vision_reviewer._call_gemini_vision(prompt, sheet, max_tokens=300, timeout=22)
+        if not res.get("ok"):
+            return {}
+        parsed = vision_reviewer._extract_json(str(res.get("text") or ""))
+        if not parsed:
+            return {}
+        out: dict[str, Any] = {"vision_used": True, "vision_model": str(res.get("model") or "")}
+        if str(parsed.get("caption_style") or "") in cap_ids:
+            out["caption_style"] = str(parsed["caption_style"])
+        if str(parsed.get("camera_style") or "") in cam_ids:
+            out["camera_style"] = str(parsed["camera_style"])
+        if str(parsed.get("transition_style") or "") in tx_ids:
+            out["transition_style"] = str(parsed["transition_style"])
+        if parsed.get("color_mood"):
+            out["color_mood"] = str(parsed["color_mood"])[:50]
+        if parsed.get("visual_notes"):
+            out["visual_notes"] = str(parsed["visual_notes"])[:180]
+        return out
+    except Exception:
+        return {}
 
 
 def learn_client_style(client: str, video_paths: list[Path] | None = None, custom_notes: str | None = None) -> dict[str, Any]:
@@ -205,7 +258,17 @@ def learn_client_style(client: str, video_paths: list[Path] | None = None, custo
         rdir = style_ref_dir(slug)
         video_paths = sorted(p for p in rdir.iterdir() if p.is_file() and p.suffix.lower() in VIDEO_EXTS) if rdir.exists() else []
     if not video_paths:
-        raise FileNotFoundError(f"No reference videos found in clients/{slug}/assets/style_references/.")
+        # Auto-discover an existing final/preview video for this client if style_references/ is empty!
+        cdir = CLIENTS_DIR / slug
+        for sub in ("03_final_deliveries", "02_auto_workspace/previews", "01_raw_uploads"):
+            sd = cdir / sub
+            if sd.exists():
+                found = sorted(p for p in sd.rglob("*") if p.is_file() and p.suffix.lower() in VIDEO_EXTS)
+                if found:
+                    video_paths = [found[0]]
+                    break
+    if not video_paths:
+        raise FileNotFoundError(f"No reference videos found in clients/{slug}/assets/style_references/ (or episodes).")
 
     stats = [_analyze_one_video(vp) for vp in video_paths]
     warmth = round(float(np.mean([s["warmth"] for s in stats])), 1)
@@ -221,12 +284,13 @@ def learn_client_style(client: str, video_paths: list[Path] | None = None, custo
 
     hard_tot = sum(s["hard_cuts"] for s in stats)
     soft_tot = sum(s["soft_cuts"] for s in stats)
+    avg_cam = float(np.mean([s.get("avg_cam_shift", 0.0) for s in stats]))
     if hard_tot + soft_tot == 0:
-        transition_style = "clean_cut"
-    elif soft_tot > hard_tot:
-        transition_style = "smooth_dissolve"
+        transition_style = "dissolve"
+    elif soft_tot >= hard_tot:
+        transition_style = "dissolve"
     else:
-        transition_style = "crisp_hard_cut"
+        transition_style = "hard_cut"
 
     if avg_shot < 2.2:
         pacing = "fast_reel"
@@ -234,6 +298,19 @@ def learn_client_style(client: str, video_paths: list[Path] | None = None, custo
         pacing = "dynamic"
     else:
         pacing = "calm_documentary"
+
+    camera_style = "handheld_doc" if avg_cam > 4.5 else ("punch_zoom" if pacing == "fast_reel" else ("orbit_drift" if avg_cam > 1.8 else "ken_burns_push"))
+    caption_style = "hormozi_pop" if pacing == "fast_reel" else ("cinema_subtitle" if pacing == "calm_documentary" else "editorial_frameless")
+
+    # Enrich with Vision AI style analysis on the primary reference video!
+    vis_dir = CLIENTS_DIR / slug / "02_auto_workspace" / "style_learn"
+    vis = _vision_learn_style(video_paths[0], vis_dir)
+    if vis.get("caption_style"):
+        caption_style = vis["caption_style"]
+    if vis.get("camera_style"):
+        camera_style = vis["camera_style"]
+    if vis.get("transition_style"):
+        transition_style = vis["transition_style"]
 
     lut = _pick_lut(warmth, contrast, sat, bright)
     # Gentle clarity scaled to reference crispness (never over-sharpen already sharp 4K!)
@@ -243,11 +320,16 @@ def learn_client_style(client: str, video_paths: list[Path] | None = None, custo
 
     existing = load_learned_style(slug)
     notes = custom_notes if custom_notes is not None else str(existing.get("custom_notes") or "")
+    vis_notes = str(vis.get("visual_notes") or "")
     auto_summary = (
-        f"Match client reference: {lut.replace('.cube', '').replace('_', ' ')} look, "
-        f"{pacing.replace('_', ' ')} pacing (~{avg_shot}s/shot), "
-        f"{transition_style.replace('_', ' ')} transitions, clarity {clarity:.2f}, "
-        f"loudness {target_lufs:.0f} LUFS" + (f", music ~{bpm:.0f} BPM" if bpm else "") + "."
+        f"Look: {lut.replace('.cube', '').replace('_', ' ')}"
+        f" · Captions: {caption_style.replace('_', ' ')}"
+        f" · Camera: {camera_style.replace('_', ' ')}"
+        f" · Transitions: {transition_style.replace('_', ' ')}"
+        f" · {pacing.replace('_', ' ')} (~{avg_shot}s/shot)"
+        f" · {target_lufs:.0f} LUFS"
+        + (f" · ~{bpm:.0f} BPM" if bpm else "")
+        + (f" · {vis_notes}" if vis_notes else "")
     )
 
     prefs = {
@@ -259,6 +341,12 @@ def learn_client_style(client: str, video_paths: list[Path] | None = None, custo
         "avg_shot_sec": avg_shot,
         "cuts_per_min": cpm,
         "transition_style": transition_style,
+        "caption_style": caption_style,
+        "camera_style": camera_style,
+        "color_mood": str(vis.get("color_mood") or ""),
+        "visual_notes": vis_notes,
+        "vision_used": bool(vis.get("vision_used")),
+        "vision_model": str(vis.get("vision_model") or ""),
         "target_lufs": target_lufs,
         "bpm": bpm,
         "color_profile": {
@@ -267,6 +355,7 @@ def learn_client_style(client: str, video_paths: list[Path] | None = None, custo
             "brightness": bright,
             "contrast": contrast,
             "sharpness": sharp,
+            "avg_cam_shift": round(avg_cam, 2),
         },
         "auto_summary": auto_summary,
     }

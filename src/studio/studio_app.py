@@ -45,7 +45,7 @@ import versioning  # noqa: E402
 import agent_crew  # noqa: E402
 import creative_presets  # noqa: E402
 
-STUDIO_VERSION = "7.1.0"
+STUDIO_VERSION = "7.2.0"
 INSTALL_STAMP = CLIENTS_DIR / ".ovs_installed.ok"
 SCORES_FILE = CLIENTS_DIR / ".ovs_scores.json"
 HISTORY_FILE = CLIENTS_DIR / ".ovs_history.json"
@@ -712,6 +712,11 @@ def list_meta() -> dict[str, Any]:
                 "lut": ls_prefs.get("lut", ""),
                 "pacing": ls_prefs.get("pacing", ""),
                 "transition_style": ls_prefs.get("transition_style", ""),
+                "caption_style": ls_prefs.get("caption_style", ""),
+                "camera_style": ls_prefs.get("camera_style", ""),
+                "color_mood": ls_prefs.get("color_mood", ""),
+                "visual_notes": ls_prefs.get("visual_notes", ""),
+                "vision_used": bool(ls_prefs.get("vision_used")),
                 "target_lufs": ls_prefs.get("target_lufs"),
                 "clarity": ls_prefs.get("clarity"),
                 "bpm": ls_prefs.get("bpm"),
@@ -1786,10 +1791,16 @@ class StudioHandler(BaseHTTPRequestHandler):
             pacing_pref = str(data.get("pacing") or "auto").strip().lower()
             if pacing_pref == "auto":
                 pacing_pref = str(l_prefs.get("pacing") or plan.get("edit_style") or "auto")
-            # Keep "auto" as true Auto Cinema Rhythm (prompt overrides defaults — never force hard_cut silently!)
-            tx_pref = str(data.get("transition_style") or "auto").strip().lower()
-            cap_pref = str(data.get("caption_style") or "auto").strip().lower()
-            cam_pref = str(data.get("camera_style") or "auto").strip().lower()
+            # Keep "auto" smart — inherit client's learned style (normalized) when enabled!
+            tx_raw = str(data.get("transition_style") or "auto").strip().lower()
+            cap_raw = str(data.get("caption_style") or "auto").strip().lower()
+            cam_raw = str(data.get("camera_style") or "auto").strip().lower()
+            _tx_norm = {"crisp_hard_cut": "hard_cut", "clean_cut": "hard_cut", "smooth_dissolve": "dissolve"}
+            tx_pref = _tx_norm.get(tx_raw, tx_raw)
+            if tx_pref == "auto" and l_prefs.get("transition_style"):
+                tx_pref = _tx_norm.get(str(l_prefs["transition_style"]).lower(), str(l_prefs["transition_style"]).lower())
+            cap_pref = cap_raw if cap_raw != "auto" else str(l_prefs.get("caption_style") or "auto").strip().lower()
+            cam_pref = cam_raw if cam_raw != "auto" else str(l_prefs.get("camera_style") or "auto").strip().lower()
             style_note = str(l_prefs.get("auto_summary") or "")
             if learned.get("custom_notes"):
                 style_note = (style_note + " " + str(learned["custom_notes"])).strip()
