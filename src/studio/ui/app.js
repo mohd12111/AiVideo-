@@ -649,6 +649,8 @@ function _mediaCardHtml(item, badgeCls, badgeTxt, epClient, epName, withActions 
   const actionsHtml = withActions ? `
     <div class="media-actions" style="flex-wrap:wrap;row-gap:4px">
       ${item.kind === "video" ? `<button class="act-btn" ${SCORING_RELS.has(item.rel) ? 'disabled' : ''} onclick="scoreOrOpenVideo('${esc(item.rel)}','${esc(item.name)}','${esc(epClient)}','${esc(epName)}')" title="Score video quality (0-100)">${SCORING_RELS.has(item.rel) ? 'Scoring…' : (item.score ? `${item.score.score_100}` : 'Score')}</button>` : ""}
+      ${item.kind === "video" ? `<button class="act-btn" onclick="openInDesktopEditor('${esc(item.rel)}','audacity')" title="Open audio in Audacity 4.0">Audacity</button>` : ""}
+      ${item.kind === "video" ? `<button class="act-btn" onclick="openInDesktopEditor('${esc(item.rel)}','kdenlive')" title="Open clip in Kdenlive">Kdenlive</button>` : ""}
       <button class="act-btn" onclick="openHistoryModal('${esc(item.rel)}','${esc(item.name)}')" title="View all changes made">${item.history_count ? `Log(${item.history_count})` : 'Log'}</button>
       <button class="act-btn" onclick="openRenameModal('${esc(item.rel)}','${esc(item.name)}')" title="Rename">Rename</button>
       <button class="act-btn" onclick="openMoveModal('${esc(item.rel)}','${esc(epClient)}','${esc(epName)}','${esc(CH_FOLDER||'raw')}')" title="Move">Move</button>
@@ -827,21 +829,50 @@ async function snapshotCurrentFrame() {
   } catch (e) { toast(e.message, 4500); }
 }
 
-/* Raw <-> Edited Side-by-Side Compare */
+/* Raw / v1 / v2 / Final Side-by-Side Compare + Diff Summary */
 function openCompareModal(epName) {
   const eps = (META.client_projects || {})[ACTIVE_CLIENT] || [];
   const ep = eps.find((e) => e.name === epName); if (!ep) return;
-  const raws = (ep.files || []).filter((x) => x.kind === "video");
-  const eds = [...(ep.outputs || []), ...(ep.previews || []), ...(ep.cuts || [])].filter((x) => x.kind === "video");
-  fillSelect("cmpRawSel", raws, (x) => x.name, (x) => x.rel);
-  fillSelect("cmpEdSel", eds, (x) => `[${(x.bucket||'final').toUpperCase()}] ${x.name}`, (x) => x.rel);
+  const raws = (ep.files || []).filter((x) => x.kind === "video").map((x) => ({ ...x, _grp: "RAW" }));
+  const cuts = (ep.cuts || []).filter((x) => x.kind === "video").map((x) => ({ ...x, _grp: "CUT" }));
+  const prevs = (ep.previews || []).filter((x) => x.kind === "video").map((x) => ({ ...x, _grp: "PREVIEW" }));
+  const fins = (ep.outputs || []).filter((x) => x.kind === "video").map((x) => ({ ...x, _grp: "FINAL" }));
+  const allA = [...raws, ...cuts, ...prevs, ...fins];
+  const allB = [...fins, ...prevs, ...cuts, ...raws];
+  fillSelect("cmpRawSel", allA, (x) => `[${x._grp}${x.version ? ' v'+x.version : ''}] ${x.name}`, (x) => x.rel);
+  fillSelect("cmpEdSel", allB, (x) => `[${x._grp}${x.version ? ' v'+x.version : ''}] ${x.name}`, (x) => x.rel);
   loadCompareVideos();
   openModal("modalCompare");
 }
-function loadCompareVideos() {
+async function loadCompareVideos() {
   const r = val("cmpRawSel"), e = val("cmpEdSel");
   document.getElementById("cmpRawVid").src = r ? `${mediaUrl(r)}` : "";
   document.getElementById("cmpEdVid").src = e ? `${mediaUrl(e)}` : "";
+  const box = document.getElementById("cmpDiffBox");
+  if (!box) return;
+  if (!LIVE || !r || !e) { box.classList.add("hide"); return; }
+  try {
+    const d = await apiFetch(`/api/video/diff?a=${encodeURIComponent(r)}&b=${encodeURIComponent(e)}`);
+    const a = d.a || {}, b = d.b || {};
+    const rows = [
+      ["Version", a.version ? `v${a.version}` : "Raw", b.version ? `v${b.version}` : "—"],
+      ["Score", a.score_100 != null ? `${a.score_100}/100` : "—", b.score_100 != null ? `${b.score_100}/100${a.score_100 != null ? ` (${b.score_100-a.score_100 >= 0 ? '+' : ''}${b.score_100-a.score_100})` : ''}` : "—"],
+      ["Scenes", a.scenes || "—", b.scenes || "—"],
+      ["Captions", a.captions_style || "—", b.captions_style || "—"],
+      ["Camera", a.camera_style || "—", b.camera_style || "—"],
+      ["Transitions", a.transitions || "—", b.transitions || "—"],
+      ["LUT", a.lut || "—", b.lut || "—"],
+      ["Music", a.music || "—", b.music || "—"],
+      ["Agentic", a.agent_passes ? `${a.agent_passes}p · critic ${a.vision_score ?? '?'}` : "—", b.agent_passes ? `${b.agent_passes}p · critic ${b.vision_score ?? '?'}` : "—"],
+      ["Loudness", a.lufs != null ? `${a.lufs} LUFS` : "—", b.lufs != null ? `${b.lufs} LUFS` : "—"],
+    ].filter(([, av, bv]) => av !== "—" || bv !== "—");
+    box.innerHTML = `<div style="font-weight:800;font-size:12px">Version Diff Summary</div>
+      <div class="cmp-diff-grid">
+        <div class="cmp-diff-k">Setting</div><div class="cmp-diff-k">A: ${esc(a.name || '')}</div><div class="cmp-diff-k">B: ${esc(b.name || '')}</div>
+        ${rows.map(([k, av, bv]) => `<div class="cmp-diff-k">${esc(k)}</div><div>${esc(String(av))}</div><div class="${String(av)!==String(bv)?'cmp-diff-changed':''}">${esc(String(bv))}</div>`).join("")}
+      </div>`;
+    box.classList.remove("hide");
+  } catch { box.classList.add("hide"); }
 }
 function compareSyncPlay() {
   const rv = document.getElementById("cmpRawVid"), ev = document.getElementById("cmpEdVid");
@@ -1881,10 +1912,50 @@ let SE_ATTACHMENTS = [];
 let FIN_CTX = null;
 let TH_CTX = null;
 
+let CREATIVE_PRESETS = null;
+async function ensureCreativePresets() {
+  if (CREATIVE_PRESETS || location.protocol === "file:") return CREATIVE_PRESETS;
+  try { CREATIVE_PRESETS = await apiFetch("/api/creative/presets"); } catch {}
+  return CREATIVE_PRESETS;
+}
+function _renderSeStyleDropdowns(capPick = "auto", camPick = "auto", txPick = "auto") {
+  const cp = CREATIVE_PRESETS || { caption_styles: [], camera_styles: [], transition_styles: [] };
+  const capGroups = new Map();
+  for (const x of (cp.caption_styles || [])) {
+    const g = x.group || "Styles";
+    if (!capGroups.has(g)) capGroups.set(g, []);
+    capGroups.get(g).push({ value: x.id, label: x.label, badge: x.badge || "", badgeCls: x.badge === "HOT" ? "warn" : (x.badge === "NEW" ? "blue" : (x.badge === "AUTO" ? "ok" : "")) });
+  }
+  _renderCustomDd("seCapDd", "seCapStyle", Array.from(capGroups.entries()).map(([label, items]) => ({ label, items })), capPick, "");
+  _renderCustomDd("seCamDd", "seCamStyle", [{
+    label: "Camera Movement",
+    items: (cp.camera_styles || []).map((x) => ({ value: x.id, label: x.label, badge: x.id === "auto" ? "AUTO" : "", badgeCls: "ok" })),
+  }], camPick, "");
+  _renderCustomDd("seTxDd", "seTxStyle", [{
+    label: "Optical Transitions",
+    items: (cp.transition_styles || []).map((x) => ({ value: x.id, label: x.label, badge: x.id === "auto" ? "AUTO" : "", badgeCls: "ok" })),
+  }], txPick, "");
+}
+function applySeBlueprint(bpId) {
+  const bp = (CREATIVE_PRESETS?.blueprints || []).find((x) => x.id === bpId);
+  if (!bp) return;
+  document.getElementById("sePrompt").value = bp.prompt;
+  _renderSeStyleDropdowns(bp.caption_style || "auto", bp.camera_style || "auto", bp.transition_style || "auto");
+  toast(`Applied "${bp.name}" blueprint!`);
+}
+async function openInDesktopEditor(rel, editor) {
+  if (!LIVE) { toast("Backend offline"); return; }
+  try {
+    const d = await apiFetch("/api/open-in-editor", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ path: rel, editor }) });
+    toast(`Opened ${d.file} in ${d.editor}`);
+  } catch (e) { toast(e.message, 4500); }
+}
+
 function openStartEditModal(rel, name, cli, ep, isChange = false, prevPrompt = "") {
   SE_CTX = { rel, name, cli, ep, isChange };
   SE_ATTACHMENTS = [];
   renderSeAttachments();
+  ensureCreativePresets().then(() => _renderSeStyleDropdowns("auto", "auto", "auto"));
   document.getElementById("seHeading").textContent = isChange ? "Prompt Director — Request Changes" : "Prompt Director — Start Edit";
   document.getElementById("seThumb").innerHTML = `<img src="${thumbUrl(rel)}" alt="" />`;
   document.getElementById("seVideoName").textContent = name;
@@ -2008,7 +2079,9 @@ async function submitStartEdit() {
         attachments: SE_ATTACHMENTS,
         split_scenes: true,
         pacing: "auto",
-        transition_style: "auto",
+        caption_style: document.getElementById("seCapStyle")?.value || "auto",
+        camera_style: document.getElementById("seCamStyle")?.value || "auto",
+        transition_style: document.getElementById("seTxStyle")?.value || "auto",
         music_track: "auto",
         enable_elements: true,
         enable_broll: true,
@@ -2165,7 +2238,8 @@ async function openScenesModal(rel, name) {
     if (ca.broll_used?.length) pills.push(`Script B-Roll: ${ca.broll_used.join(", ")}`);
     else pills.push(`Script B-Roll: 0 unrelated skipped`);
     if (ca.elements_added?.length) pills.push(`Elements: ${ca.elements_added.length} animated`);
-    if (ca.captions_groups) pills.push(`Captions: ${ca.captions_groups} groups`);
+    if (ca.captions_groups) pills.push(`Captions: ${ca.captions_groups} (${ca.captions_style || 'auto'})`);
+    if (ca.camera_style) pills.push(`Camera: ${ca.camera_style.replace(/_/g, ' ')}`);
     if (ca.progress_bar) pills.push(`Progress Bar: ON`);
     if (ca.lut) pills.push(`LUT: ${ca.lut}`);
     if (ca.tools_used?.length) pills.push(`Tools Used: ${ca.tools_used.join(" · ")}`);
@@ -2174,6 +2248,22 @@ async function openScenesModal(rel, name) {
       cStrip.classList.remove("hide");
     } else {
       cStrip.classList.add("hide");
+    }
+    const agBox = document.getElementById("scenesAgentBox");
+    const ar = d.agent_report;
+    if (agBox && ar && Array.isArray(ar.trace) && ar.trace.length) {
+      agBox.innerHTML = `<div class="agent-trace-head">
+          <span>7-Agent Crew Trace</span>
+          <span class="badge ${ar.passed_all_gates ? 'ok' : 'miss'}">${ar.passed_all_gates ? 'All Gates Passed' : 'Auto-Patched'} · ${ar.passes_run || 1} pass${ar.passes_run === 1 ? '' : 'es'}</span>
+          ${ar.vision_score != null ? `<span class="badge ok">Vision ${ar.vision_score}/100</span>` : ""}
+          ${ar.lufs != null ? `<span class="badge">${ar.lufs} LUFS</span>` : ""}
+          <span class="sys-sub" style="margin-left:auto">${ar.elapsed_sec || 0}s</span>
+        </div>
+        ${ar.vision_summary ? `<div style="margin-bottom:6px;color:#14532d"><strong>Critic:</strong> ${esc(ar.vision_summary)}</div>` : ""}
+        <div class="agent-trace-list">${ar.trace.map((st) => `<div class="agent-step ${esc(st.status || 'ok')}"><span class="agent-role">${esc(st.agent)}</span><span>${esc(st.message)}</span></div>`).join("")}</div>`;
+      agBox.classList.remove("hide");
+    } else if (agBox) {
+      agBox.classList.add("hide");
     }
     grid.innerHTML = d.scenes.map((sc) => `
       <div class="scene-card" onclick="closeModal('modalScenes');openPlayer('${esc(sc.clip_rel)}','Scene ${sc.index}: ${esc(sc.role)}')">

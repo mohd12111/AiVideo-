@@ -50,8 +50,17 @@ XFADE_TRANSITIONS = {
     "film_burn": "fadewhite",
     "whip_left": "smoothleft",
     "whip_right": "smoothright",
+    "whip_up": "smoothup",
+    "whip_down": "smoothdown",
     "zoom_in": "zoomin",
     "slide_left": "slideleft",
+    "slide_right": "slideright",
+    "circle_open": "circleopen",
+    "radial_wipe": "radial",
+    "diag_wipe": "diagtl",
+    "squeeze_h": "squeezeh",
+    "pixelize": "pixelize",
+    "hl_wind": "hlwind",
 }
 
 ROLE_NAMES = [
@@ -184,9 +193,36 @@ def parse_prompt_directives(
         if any(p in pl for p in ("hard cut", "no transition", "jump cut")):
             out["transition_mode"] = "hard_cut"
             out["overrides"].append("transition=hard_cut")
+        elif any(p in pl for p in ("whip up", "swipe up")):
+            out["transition_mode"] = "whip_up"
+            out["overrides"].append("transition=whip_up")
+        elif any(p in pl for p in ("whip down", "swipe down")):
+            out["transition_mode"] = "whip_down"
+            out["overrides"].append("transition=whip_down")
+        elif any(p in pl for p in ("whip right", "swipe right")):
+            out["transition_mode"] = "whip_right"
+            out["overrides"].append("transition=whip_right")
         elif any(p in pl for p in ("whip", "swipe", "slide")):
             out["transition_mode"] = "whip_left"
             out["overrides"].append("transition=whip_left")
+        elif any(p in pl for p in ("circle open", "iris")):
+            out["transition_mode"] = "circle_open"
+            out["overrides"].append("transition=circle_open")
+        elif any(p in pl for p in ("radial", "clock wipe")):
+            out["transition_mode"] = "radial_wipe"
+            out["overrides"].append("transition=radial_wipe")
+        elif any(p in pl for p in ("glitch", "pixelize", "pixel")):
+            out["transition_mode"] = "pixelize"
+            out["overrides"].append("transition=pixelize")
+        elif any(p in pl for p in ("squeeze",)):
+            out["transition_mode"] = "squeeze_h"
+            out["overrides"].append("transition=squeeze_h")
+        elif any(p in pl for p in ("wind", "streak")):
+            out["transition_mode"] = "hl_wind"
+            out["overrides"].append("transition=hl_wind")
+        elif any(p in pl for p in ("diagonal",)):
+            out["transition_mode"] = "diag_wipe"
+            out["overrides"].append("transition=diag_wipe")
         elif any(p in pl for p in ("zoom transition", "zoom in", "punch")):
             out["transition_mode"] = "zoom_in"
             out["overrides"].append("transition=zoom_in")
@@ -878,7 +914,7 @@ def _resolve_tx(tx_pref: str, idx: int, total: int) -> str:
     # Auto Cinema Rhythm — genuine varied optical transitions on every scene!
     if idx == total - 1:
         return "luma_fade"
-    cycle = ["dissolve", "whip_left", "zoom_in", "dissolve", "slide_left"]
+    cycle = ["dissolve", "whip_left", "zoom_in", "circle_open", "whip_right", "slide_left"]
     return cycle[(idx - 1) % len(cycle)]
 
 
@@ -948,6 +984,8 @@ def build_multi_scene_edit(
     prompt: str = "",
     pacing: str = "auto",
     transition_style: str = "auto",
+    caption_style: str = "auto",
+    camera_style: str = "auto",
     lut_path: Path | None = None,
     clarity: float = 0.14,
     fix_exposure: bool = True,
@@ -976,6 +1014,10 @@ def build_multi_scene_edit(
     w, h, fps, dur, has_audio = info["width"], info["height"], info["fps"], info["duration"], info["has_audio"]
     even_w, even_h = (w // 2) * 2, (h // 2) * 2
     scale_base = min(even_w, even_h)
+
+    import creative_presets
+    eff_cap_style = creative_presets.detect_caption_style_from_prompt(prompt, caption_style)
+    eff_cam_style = creative_presets.detect_camera_style_from_prompt(prompt, camera_style)
 
     directives = parse_prompt_directives(
         prompt,
@@ -1243,9 +1285,18 @@ def build_multi_scene_edit(
             tx_in = _resolve_tx(eff_tx, idx, total_n)
         tx_list.append(tx_in)
 
-        if not allow_zoom:
+        if not allow_zoom or eff_cam_style == "calm_tripod":
             zoom = 1.0
-            framing = "Wide (native)"
+            framing = "Locked Tripod (1.00x)"
+        elif eff_cam_style == "punch_zoom":
+            zoom = 1.11 if (idx == 0 or idx % 2 == 1) else 1.02
+            framing = f"Punch Zoom ({zoom:.2f}x)"
+        elif eff_cam_style == "handheld_doc":
+            zoom = 1.05
+            framing = "Handheld Doc (1.05x)"
+        elif eff_cam_style == "orbit_drift":
+            zoom = 1.06
+            framing = "Gentle Drift (1.06x)"
         elif idx == 0:
             zoom = 1.05
             framing = "Tight Hook (1.05x)"
@@ -1263,9 +1314,23 @@ def build_multi_scene_edit(
         if zoom > 1.005:
             cw = max(2, (int(round(even_w / zoom)) // 2) * 2)
             ch = max(2, (int(round(even_h / zoom)) // 2) * 2)
-            cx = int(round(max(0.0, min(float(even_w - cw), anchor_x * even_w - cw / 2.0))))
-            cy = int(round(max(0.0, min(float(even_h - ch), anchor_y * even_h - ch * 0.42))))
-            vf_base.append(f"crop={cw}:{ch}:{cx}:{cy}")
+            base_cx = max(0.0, min(float(even_w - cw), anchor_x * even_w - cw / 2.0))
+            base_cy = max(0.0, min(float(even_h - ch), anchor_y * even_h - ch * 0.42))
+            if eff_cam_style == "handheld_doc" and even_w - cw >= 12 and even_h - ch >= 12:
+                # Subtle organic breathing motion (keeps sharpness, zero harsh shake!)
+                mx = min(8.0, (even_w - cw) * 0.35)
+                my = min(6.0, (even_h - ch) * 0.35)
+                vf_base.append(f"crop={cw}:{ch}:'{base_cx:.1f}+{mx:.1f}*sin(t*1.9)':'{base_cy:.1f}+{my:.1f}*cos(t*1.4)'")
+            elif eff_cam_style == "orbit_drift" and even_w - cw >= 16:
+                span = min(float(even_w - cw), max(12.0, (even_w - cw) * 0.85))
+                start_x = max(0.0, min(float(even_w - cw) - span, base_cx - span / 2.0))
+                direction = 1 if idx % 2 == 0 else -1
+                if direction == 1:
+                    vf_base.append(f"crop={cw}:{ch}:'{start_x:.1f}+{span:.1f}*min(1\\,t/{max(0.5,s_dur):.2f})':{int(round(base_cy))}")
+                else:
+                    vf_base.append(f"crop={cw}:{ch}:'{start_x+span:.1f}-{span:.1f}*min(1\\,t/{max(0.5,s_dur):.2f})':{int(round(base_cy))}")
+            else:
+                vf_base.append(f"crop={cw}:{ch}:{int(round(base_cx))}:{int(round(base_cy))}")
             vf_base.append(f"scale={even_w}:{even_h}:flags=lanczos")
         else:
             vf_base.append(f"scale={even_w}:{even_h}:flags=lanczos")
@@ -1529,7 +1594,7 @@ def build_multi_scene_edit(
                 html_out = ov_dir / "captions_auto.html"
                 c_info = build_html(
                     str(cached_tr_json), str(html_out), "captions-auto",
-                    accent_hex, "#60a5fa", [], None, "editorial_frameless", res, aspect, None, ass_out,
+                    accent_hex, "#60a5fa", [], None, eff_cap_style, res, aspect, None, ass_out,
                 )
                 if ass_out.exists() and c_info.get("groups", 0) > 0:
                     ass_path = ass_out
@@ -1537,7 +1602,7 @@ def build_multi_scene_edit(
             except Exception:
                 ass_path, cap_groups = None, 0
         else:
-            ass_path, cap_groups = _maybe_build_captions_ass(assembled_mp4, analysis_dir, ov_dir, even_w, even_h, accent_hex, "editorial_frameless")
+            ass_path, cap_groups = _maybe_build_captions_ass(assembled_mp4, analysis_dir, ov_dir, even_w, even_h, accent_hex, eff_cap_style)
 
     # Step 5: Real RNNoise neural voice repair FIRST + music & transition foley SFX with sidechain ducking!
     audio_master: Path | None = None
@@ -1648,8 +1713,9 @@ def build_multi_scene_edit(
         "sfx_count": sfx_count if audio_master else 0,
         "broll_used": broll_used,
         "elements_added": elements_added,
-        "captions_style": "editorial_frameless" if (ass_path and cap_groups > 0) else "",
+        "captions_style": eff_cap_style if (ass_path and cap_groups > 0) else "",
         "captions_groups": cap_groups,
+        "camera_style": eff_cam_style,
         "progress_bar": use_bar,
         "lut": eff_lut.name if eff_lut else "",
         "transitions_used": txs_used,

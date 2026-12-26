@@ -990,7 +990,7 @@ input:focus, select:focus, textarea:focus { outline: none; border-color: var(--p
 .cdd-badge.blue { background: #dbeafe; color: #1d4ed8; }
 .cdd-badge.warn { background: #fef3c7; color: #b45309; }
 #modalAddAiModel .modal { overflow: visible; }
-#modalAddAiModel .cdd-menu, #modalAddStock .cdd-menu { z-index: 120; }
+#modalAddAiModel .cdd-menu, #modalAddStock .cdd-menu, #modalStartEdit .cdd-menu { z-index: 120; }
 
 /* 4-Stage Pipeline Workflow Guide (Clear Raw -> Cuts -> Preview -> Final flow) */
 .wf-strip {
@@ -1032,6 +1032,24 @@ input:focus, select:focus, textarea:focus { outline: none; border-color: var(--p
 }
 .ver-chip.old { background: rgba(71, 85, 105, 0.85); }
 .score-chip ~ .ver-chip { left: 42px; }
+.se-styles-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+@media (max-width: 720px) { .se-styles-grid { grid-template-columns: 1fr; } }
+.agent-trace-box {
+  margin: 10px 0; padding: 10px 12px; border-radius: 10px;
+  border: 1px solid #bbf7d0; background: #f0fdf4; font-size: 12px;
+}
+.agent-trace-head { font-weight: 800; color: #166534; margin-bottom: 6px; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.agent-trace-list { display: flex; flex-direction: column; gap: 4px; max-height: 150px; overflow: auto; }
+.agent-step { display: flex; gap: 8px; align-items: baseline; color: #1e293b; }
+.agent-role { font-weight: 800; color: #047857; white-space: nowrap; min-width: 98px; }
+.agent-step.warn .agent-role { color: #b45309; }
+.cmp-diff-box {
+  margin-top: 12px; padding: 10px 12px; border-radius: 10px;
+  border: 1px solid var(--border); background: var(--surface-2); font-size: 12px;
+}
+.cmp-diff-grid { display: grid; grid-template-columns: 120px 1fr 1fr; gap: 5px 10px; margin-top: 6px; }
+.cmp-diff-k { font-weight: 700; color: var(--subtle); text-transform: uppercase; font-size: 10.5px; letter-spacing: 0.04em; }
+.cmp-diff-changed { color: var(--primary); font-weight: 700; }
 .agent-mode-bar {
   display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
   padding: 8px 11px; border-radius: 10px;

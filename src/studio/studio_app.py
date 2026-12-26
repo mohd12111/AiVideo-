@@ -43,8 +43,9 @@ import toolchain_runner  # noqa: E402
 import stock_media  # noqa: E402
 import versioning  # noqa: E402
 import agent_crew  # noqa: E402
+import creative_presets  # noqa: E402
 
-STUDIO_VERSION = "7.0.0"
+STUDIO_VERSION = "7.1.0"
 INSTALL_STAMP = CLIENTS_DIR / ".ovs_installed.ok"
 SCORES_FILE = CLIENTS_DIR / ".ovs_scores.json"
 HISTORY_FILE = CLIENTS_DIR / ".ovs_history.json"
@@ -873,15 +874,63 @@ class StudioHandler(BaseHTTPRequestHandler):
             if target is None:
                 self._send_json({"error": "Forbidden or missing file."}, 403)
                 return
+            agent_rep = None
+            side = target.with_suffix(".meta.json")
+            if side.exists():
+                try:
+                    agent_rep = (json.loads(side.read_text(encoding="utf-8")).get("agent_report") or None)
+                except Exception:
+                    pass
             mf = _find_scenes_manifest(target)
             if mf is None or not mf.exists():
-                self._send_json({"ok": True, "scene_count": 0, "scenes": [], "manifest": None})
+                self._send_json({"ok": True, "scene_count": 0, "scenes": [], "manifest": None, "agent_report": agent_rep})
                 return
             try:
                 sm = json.loads(mf.read_text(encoding="utf-8"))
-                self._send_json({"ok": True, "scene_count": int(sm.get("scene_count") or 0), "scenes": sm.get("scenes") or [], "manifest": sm})
+                self._send_json({"ok": True, "scene_count": int(sm.get("scene_count") or 0), "scenes": sm.get("scenes") or [], "manifest": sm, "agent_report": agent_rep})
             except Exception as exc:
                 self._send_json({"error": f"Failed to read scenes manifest: {exc}"}, 500)
+        elif path == "/api/creative/presets":
+            self._send_json(creative_presets.get_public_presets())
+        elif path == "/api/video/diff":
+            qs = urllib.parse.parse_qs(parsed.query)
+            rel_a = (qs.get("a") or [""])[0]
+            rel_b = (qs.get("b") or [""])[0]
+            scores_map = _load_scores()
+
+            def _snap(r: str) -> dict[str, Any]:
+                tp = resolve_safe_media(r, CLIENT_ONLY_ROOTS)
+                if tp is None:
+                    return {}
+                em: dict[str, Any] = {}
+                sd = tp.with_suffix(".meta.json")
+                if sd.exists():
+                    try:
+                        em = json.loads(sd.read_text(encoding="utf-8"))
+                    except Exception:
+                        pass
+                ca = em.get("creative_applied") or {}
+                ar = em.get("agent_report") or {}
+                nr = _norm_rel(tp.relative_to(ROOT).as_posix())
+                sc = scores_map.get(nr) or {}
+                return {
+                    "name": tp.name,
+                    "rel": nr,
+                    "version": em.get("version") or versioning.extract_version(tp.name),
+                    "prompt": em.get("prompt") or "",
+                    "lut": em.get("lut") or ca.get("lut") or "",
+                    "music": ca.get("music_track") or "",
+                    "scenes": em.get("scene_count") or 0,
+                    "transitions": ", ".join(em.get("transitions_used") or []),
+                    "captions_style": ca.get("captions_style") or em.get("caption_style") or "",
+                    "camera_style": ca.get("camera_style") or em.get("camera_style") or "",
+                    "agent_passes": ar.get("passes_run") or 0,
+                    "vision_score": ar.get("vision_score"),
+                    "lufs": ar.get("lufs"),
+                    "score_100": sc.get("score_100"),
+                }
+
+            self._send_json({"ok": True, "a": _snap(rel_a), "b": _snap(rel_b)})
         elif path == "/api/client/profile":
             qs = urllib.parse.parse_qs(parsed.query)
             cli = safe_slug((qs.get("client") or ["default_client"])[0])
@@ -1528,6 +1577,23 @@ class StudioHandler(BaseHTTPRequestHandler):
             self._send_json({"ok": True, "path": str(target)})
             return
 
+        if parsed.path == "/api/open-in-editor":
+            editor = str(data.get("editor") or "").lower().strip()
+            rel = str(data.get("path") or "")
+            target = resolve_safe_media(rel, CLIENT_ONLY_ROOTS)
+            if target is None:
+                self._send_json({"error": "Invalid media file."}, 403)
+                return
+            tc = toolchain_runner.probe_toolchain()
+            hit = next((x for x in tc["items"] if x["id"] == editor and x["installed"] and x["path"]), None)
+            if not hit:
+                self._send_json({"error": f"{editor.title()} is not installed on this PC."}, 404)
+                return
+            subprocess.Popen([hit["path"], str(target)], creationflags=_NO_WIN)
+            _log_video_change(_norm_rel(target.relative_to(ROOT).as_posix()), "handoff", f"Opened in {hit['name']}")
+            self._send_json({"ok": True, "editor": hit["name"], "file": target.name})
+            return
+
         if parsed.path == "/api/ai/config":
             try:
                 cfg = ai_router.save_config(data)
@@ -1721,6 +1787,8 @@ class StudioHandler(BaseHTTPRequestHandler):
                 pacing_pref = str(l_prefs.get("pacing") or plan.get("edit_style") or "auto")
             # Keep "auto" as true Auto Cinema Rhythm (prompt overrides defaults — never force hard_cut silently!)
             tx_pref = str(data.get("transition_style") or "auto").strip().lower()
+            cap_pref = str(data.get("caption_style") or "auto").strip().lower()
+            cam_pref = str(data.get("camera_style") or "auto").strip().lower()
             style_note = str(l_prefs.get("auto_summary") or "")
             if learned.get("custom_notes"):
                 style_note = (style_note + " " + str(learned["custom_notes"])).strip()
@@ -1763,6 +1831,8 @@ class StudioHandler(BaseHTTPRequestHandler):
                             prompt=prompt_txt,
                             pacing=pacing_pref,
                             transition_style=tx_pref,
+                            caption_style=cap_pref,
+                            camera_style=cam_pref,
                             music_mode=music_mode,
                             lut_path=lut_path if (lut_path and lut_path.exists()) else None,
                             clarity=clarity_val,
@@ -1796,6 +1866,8 @@ class StudioHandler(BaseHTTPRequestHandler):
                             prompt=prompt_txt,
                             pacing=pacing_pref,
                             transition_style=tx_pref,
+                            caption_style=cap_pref,
+                            camera_style=cam_pref,
                             music_mode=music_mode,
                             lut_path=lut_path if (lut_path and lut_path.exists()) else None,
                             clarity=clarity_val,
@@ -1864,6 +1936,8 @@ class StudioHandler(BaseHTTPRequestHandler):
                         "parent_version": parent_ver,
                         "agentic_mode": agentic_mode,
                         "agent_report": agent_report,
+                        "caption_style": ca.get("captions_style") or cap_pref,
+                        "camera_style": ca.get("camera_style") or cam_pref,
                         "prompt": prompt_txt,
                         "applied_learned_style": bool(l_prefs),
                         "plan_label": plan.get("label", ""),

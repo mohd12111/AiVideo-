@@ -31,6 +31,12 @@ STYLES = [
     "split_accent",
     "typewriter_doc",
     "stacked_punch",
+    "hormozi_pop",
+    "beast_bold",
+    "glass_pill",
+    "neon_glow",
+    "two_tone_editorial",
+    "reel_bounce",
 ]
 
 RES_MAP = {
@@ -88,6 +94,36 @@ STYLE_CSS = {
         "max_words": 3, "font_mul": 1.18, "upper": True, "bg": "transparent",
         "text_col": "rgba(248,250,252,0.92)", "shadow": "0 6px 22px rgba(0,0,0,0.88)",
         "weight": 700, "key_weight": 900, "tracking": "-0.03em", "underline": True,
+    },
+    "hormozi_pop": {
+        "max_words": 3, "font_mul": 1.28, "upper": True, "bg": "transparent",
+        "text_col": "#ffffff", "shadow": "0 5px 0 rgba(0,0,0,0.92), 0 10px 26px rgba(0,0,0,0.75)",
+        "weight": 900, "key_weight": 900, "tracking": "-0.02em", "underline": False,
+    },
+    "beast_bold": {
+        "max_words": 2, "font_mul": 1.38, "upper": True, "bg": "transparent",
+        "text_col": "#ffffff", "shadow": "0 6px 0 #000000, 0 0 22px rgba(0,0,0,0.85)",
+        "weight": 900, "key_weight": 900, "tracking": "-0.03em", "underline": False,
+    },
+    "glass_pill": {
+        "max_words": 4, "font_mul": 0.90, "upper": False, "bg": "rgba(12,16,24,0.68)",
+        "text_col": "#f8fafc", "shadow": "0 4px 18px rgba(0,0,0,0.45)",
+        "weight": 700, "key_weight": 800, "tracking": "-0.015em", "underline": False,
+    },
+    "neon_glow": {
+        "max_words": 3, "font_mul": 1.12, "upper": True, "bg": "transparent",
+        "text_col": "#e0f2fe", "shadow": "0 0 14px rgba(56,189,248,0.95), 0 4px 18px rgba(0,0,0,0.9)",
+        "weight": 800, "key_weight": 900, "tracking": "0.02em", "underline": False,
+    },
+    "two_tone_editorial": {
+        "max_words": 4, "font_mul": 0.98, "upper": False, "bg": "transparent",
+        "text_col": "#f8f4ec", "shadow": "0 4px 16px rgba(0,0,0,0.85)",
+        "weight": 600, "key_weight": 900, "tracking": "-0.01em", "underline": True,
+    },
+    "reel_bounce": {
+        "max_words": 3, "font_mul": 1.22, "upper": False, "bg": "transparent",
+        "text_col": "#ffffff", "shadow": "0 5px 18px rgba(0,0,0,0.88)",
+        "weight": 800, "key_weight": 900, "tracking": "-0.025em", "underline": False,
     },
 }
 
@@ -150,12 +186,21 @@ def write_styled_ass(groups: list[list[dict]], out_ass: Path, style: str, w: int
     cfg = STYLE_CSS[style]
     scale = min(w, h) / 1080.0
     fs = int(round(56 * cfg["font_mul"] * scale))
-    outline = round(2.6 * scale, 1) if style in ("bold_creator", "stacked_punch") else round(1.8 * scale, 1)
-    shadow = round(2.4 * scale, 1)
-    border_style = 3 if style in ("minimal_mono",) else 1
+    outline = (
+        round(4.4 * scale, 1) if style in ("beast_bold", "hormozi_pop")
+        else (round(2.8 * scale, 1) if style in ("bold_creator", "stacked_punch", "reel_bounce", "neon_glow") else round(1.8 * scale, 1))
+    )
+    shadow = round(3.0 * scale, 1) if style in ("hormozi_pop", "beast_bold") else round(2.2 * scale, 1)
+    border_style = 3 if style in ("minimal_mono", "glass_pill") else 1
     margin_v = max(int(40 * scale), h - safe_y - fs)
-    font_name = "Consolas" if style == "minimal_mono" else ("Georgia" if style == "cinema_subtitle" else "Arial")
-    prim = "&H00EAF2F5" if style == "cinema_subtitle" else "&H00FFFFFF"
+    font_name = (
+        "Consolas" if style == "minimal_mono"
+        else ("Georgia" if style in ("cinema_subtitle", "two_tone_editorial")
+              else ("Impact" if style in ("hormozi_pop", "beast_bold") else "Arial"))
+    )
+    prim = "&H00EAF2F5" if style == "cinema_subtitle" else ("&H00ECF4FA" if style == "two_tone_editorial" else "&H00FFFFFF")
+    out_col = "&H00FFCC38" if style == "neon_glow" else ("&H00000000" if style in ("hormozi_pop", "beast_bold") else "&H00090C11")
+    back_col = "&H900D1119" if style == "glass_pill" else "&H80090C11"
     bold = -1 if cfg["weight"] >= 700 else 0
     header = f"""[Script Info]
 Title: Open Video Studio ({style})
@@ -167,13 +212,13 @@ ScaledBorderAndShadow: yes
 
 [V4+ Styles]
 Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding
-Style: Default,{font_name},{fs},{prim},{hex_to_ass_bgr(accent)},&H00090C11,&H80090C11,{bold},0,0,0,100,100,0,0,{border_style},{outline},{shadow},2,{int(70*scale)},{int(70*scale)},{margin_v},1
+Style: Default,{font_name},{fs},{prim},{hex_to_ass_bgr(accent)},{out_col},{back_col},{bold},0,0,0,100,100,0,0,{border_style},{outline},{shadow},2,{int(70*scale)},{int(70*scale)},{margin_v},1
 
 [Events]
 Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
 """
     lines = [header.rstrip()]
-    acc_tag = hex_to_ass_bgr(accent)
+    acc_tag = hex_to_ass_bgr("#facc15" if style == "hormozi_pop" else ("#4ade80" if style == "beast_bold" else accent))
     for grp in groups:
         s, e = grp[0]["start"], max(grp[0]["start"] + 0.35, grp[-1]["end"] + 0.1)
         if style == "karaoke_highlight":
@@ -182,6 +227,29 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
                 cs = max(8, int(round((wd["end"] - wd["start"]) * 100)))
                 parts.append(f"{{\\k{cs}}}{wd['text']}")
             txt = " ".join(parts)
+        elif style in ("hormozi_pop", "beast_bold"):
+            # Kinetic word pop-in bounce with high-contrast power-word color!
+            anim = "{\\fscx82\\fscy82\\t(0,95,\\fscx112\\fscy112)\\t(95,180,\\fscx100\\fscy100)}"
+            words_up = [wd["text"].upper() for wd in grp]
+            hi_idx = max(range(len(words_up)), key=lambda idx: len(words_up[idx]))
+            parts = [
+                f"{{\\c{acc_tag}}}{w_txt}{{\\c&H00FFFFFF}}" if i == hi_idx else w_txt
+                for i, w_txt in enumerate(words_up)
+            ]
+            txt = anim + " ".join(parts)
+        elif style == "reel_bounce":
+            anim = "{\\fad(45,65)\\fscx88\\fscy88\\t(0,110,\\fscx106\\fscy106)\\t(110,190,\\fscx100\\fscy100)}"
+            parts = [f"{{\\c{acc_tag}}}{wd['text']}{{\\c&H00FFFFFF}}" if i == len(grp) - 1 else wd["text"] for i, wd in enumerate(grp)]
+            txt = anim + " ".join(parts)
+        elif style == "neon_glow":
+            anim = "{\\fad(90,90)\\blur2}"
+            txt = anim + " ".join(wd["text"].upper() for wd in grp)
+        elif style == "glass_pill":
+            anim = "{\\fad(75,75)}"
+            txt = anim + " ".join(wd["text"] for wd in grp)
+        elif style == "two_tone_editorial":
+            parts = [f"{{\\b1\\c{acc_tag}}}{wd['text']}{{\\b0\\c&H00ECF4FA}}" if i == len(grp) - 1 else wd["text"] for i, wd in enumerate(grp)]
+            txt = "{\\fad(80,80)}" + " ".join(parts)
         elif style in ("bold_creator", "stacked_punch"):
             txt = " ".join(wd["text"].upper() for wd in grp)
             if len(grp) >= 2:
@@ -189,7 +257,7 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
                 txt = ("\\N" if style == "stacked_punch" else " ").join(parts)
         else:
             txt = " ".join(wd["text"] for wd in grp)
-        txt = txt.replace("{", "{").replace("\n", " ")
+        txt = txt.replace("\n", " ")
         lines.append(f"Dialogue: 0,{fmt_ass_time(s)},{fmt_ass_time(e)},Default,,0,0,0,,{txt}")
     out_ass.parent.mkdir(parents=True, exist_ok=True)
     out_ass.write_text("\n".join(lines) + "\n", encoding="utf-8")
