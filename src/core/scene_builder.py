@@ -358,12 +358,97 @@ GENERIC_WORDS = {
 }
 
 
+def _detect_top_edge_badge(video_path: Path, sample_sec: float = 1.5) -> bool:
+    """Detect if raw footage already has a burned-in bright badge/logo in the top 7.5% band."""
+    try:
+        import cv2
+        cap = cv2.VideoCapture(str(video_path))
+        if not cap.isOpened():
+            return False
+        fps = float(cap.get(cv2.CAP_PROP_FPS) or 24.0)
+        cap.set(cv2.CAP_PROP_POS_FRAMES, max(0, int(sample_sec * fps)))
+        ok, frame = cap.read()
+        cap.release()
+        if not ok or frame is None:
+            return False
+        h, w = frame.shape[:2]
+        band = frame[0 : max(8, int(h * 0.075)), int(w * 0.15) : int(w * 0.85)]
+        gray = cv2.cvtColor(band, cv2.COLOR_BGR2GRAY)
+        edges = cv2.Canny(gray, 80, 180)
+        return float((gray > 225).mean()) > 0.22 and float((edges > 0).mean()) > 0.025
+    except Exception:
+        return False
+
+
+def fix_transcript_brand_spelling(segs: list[dict[str, Any]], brand_name: str = "", glossary: dict[str, str] | None = None) -> list[dict[str, Any]]:
+    """
+    Universal homophone/fuzzy brand-name spelling corrector for Whisper output.
+    Prevents brand names like 'Acme Impex' from becoming 'Acme Impacts' in captions!
+    Uses tight 0.78 standalone similarity, or 0.58 when immediately adjacent to another brand token.
+    """
+    if not segs or (not brand_name and not glossary):
+        return segs
+    from difflib import SequenceMatcher
+    repl_map: dict[str, str] = {}
+    if glossary:
+        for k, v in glossary.items():
+            if k and v:
+                repl_map[str(k).strip().lower()] = str(v).strip()
+
+    brand_tokens = [t for t in re.findall(r"[A-Za-z0-9]+", brand_name or "") if len(t) >= 2]
+    brand_lower = {t.lower(): t for t in brand_tokens if len(t) >= 4}
+    brand_ctx = {t.lower() for t in brand_tokens}
+
+    def _fix_word(raw: str, prev_core: str) -> tuple[str, str]:
+        m = re.match(r"^(\s*)([A-Za-z0-9'-]+)(.*)$", raw)
+        if not m:
+            return raw, ""
+        lead, core, trail = m.groups()
+        cl = core.lower()
+        if cl in repl_map:
+            out_core = repl_map[cl]
+            return f"{lead}{out_core}{trail}", out_core.lower()
+        near_brand = prev_core in brand_ctx
+        thresh = 0.58 if near_brand else 0.78
+        if len(cl) >= 4 and (near_brand or (cl not in STOP_TOKENS and cl not in GENERIC_WORDS)):
+            for bl, canonical in brand_lower.items():
+                if cl != bl and cl[0] == bl[0]:
+                    sim = SequenceMatcher(None, cl, bl).ratio()
+                    if sim >= thresh:
+                        return f"{lead}{canonical}{trail}", bl
+        return raw, cl
+
+    fixed: list[dict[str, Any]] = []
+    for seg in segs:
+        s_copy = dict(seg)
+        words = seg.get("words") or []
+        prev = ""
+        if words:
+            nw = []
+            for wd in words:
+                wc = dict(wd)
+                new_w, prev = _fix_word(str(wd.get("word") or ""), prev)
+                wc["word"] = new_w
+                nw.append(wc)
+            s_copy["words"] = nw
+            s_copy["text"] = " ".join(str(x["word"]).strip() for x in nw).strip()
+        else:
+            out_toks = []
+            for tok in str(seg.get("text") or "").split():
+                nt, prev = _fix_word(tok, prev)
+                out_toks.append(nt)
+            s_copy["text"] = " ".join(out_toks)
+        fixed.append(s_copy)
+    return fixed
+
+
 def _load_or_transcribe_script(
     src: Path,
     analysis_dir: Path | None,
     work_dir: Path,
     *,
     progress_cb: Callable[[int, str], None] | None = None,
+    initial_prompt: str = "",
 ) -> tuple[list[dict[str, Any]], Path | None]:
     """Step 1 FIRST: read existing episode transcript.json or transcribe with local Whisper (cached)."""
     # 1. Prefer curated/clean episode transcript.json if present (e.g. from Whisper small!)
@@ -400,7 +485,10 @@ def _load_or_transcribe_script(
         from faster_whisper import WhisperModel
         audio = decode_audio_ffmpeg(src, 16000)
         model = WhisperModel("base", device="cpu", compute_type="int8")
-        segs_raw, _ = model.transcribe(audio, word_timestamps=True, vad_filter=True)
+        wh_kwargs: dict[str, Any] = {"word_timestamps": True, "vad_filter": True}
+        if initial_prompt and initial_prompt.strip():
+            wh_kwargs["initial_prompt"] = initial_prompt.strip()[:220]
+        segs_raw, _ = model.transcribe(audio, **wh_kwargs)
         segs = []
         for seg in segs_raw:
             words = [{"word": wd.word, "start": round(wd.start, 2), "end": round(wd.end, 2)} for wd in (seg.words or [])]
@@ -1114,7 +1202,24 @@ def build_multi_scene_edit(
         tools_skipped.append(f"auto-editor: {ae_note}")
 
     # STEP 1 (FIRST!): Load or transcribe the actual video script BEFORE picking ANY scene, B-roll, or element!
-    script_segs, cached_tr_json = _load_or_transcribe_script(active_src, analysis_dir, ov_dir, progress_cb=progress_cb) if has_audio else ([], None)
+    _b_name = ""
+    _b_glossary: dict[str, str] = {}
+    if client_dir and (client_dir / "brand.json").exists():
+        try:
+            _bd = json.loads((client_dir / "brand.json").read_text(encoding="utf-8"))
+            _b_name = str(_bd.get("business_name") or "").strip()
+            _b_glossary = dict(_bd.get("spelling_fixes") or _bd.get("glossary") or {})
+        except Exception:
+            pass
+    _wh_prompt = " ".join(x for x in [_b_name, business_summary[:140]] if x).strip()
+    script_segs, cached_tr_json = _load_or_transcribe_script(
+        active_src, analysis_dir, ov_dir, progress_cb=progress_cb, initial_prompt=_wh_prompt
+    ) if has_audio else ([], None)
+    if script_segs and (_b_name or _b_glossary):
+        script_segs = fix_transcript_brand_spelling(script_segs, _b_name, _b_glossary)
+        _fixed_tr = ov_dir / "transcript_fixed.json"
+        _fixed_tr.write_text(json.dumps({"segments": script_segs}, indent=2), encoding="utf-8")
+        cached_tr_json = _fixed_tr
     if script_segs:
         tools_used.append("faster-whisper")
     if YUNET_MODEL.exists():
@@ -1228,9 +1333,15 @@ def build_multi_scene_edit(
     if hook_png:
         elements_added.append(f"Hook Title ({hook_title})")
 
-    logo_png = _render_logo_bug(logo_path, ov_dir / "el_logo.png", max_px=max(72, int(scale_base * 0.085))) if logo_path else None
-    if logo_png:
-        elements_added.append(f"Brand Logo ({logo_path.name})")
+    # NEVER stamp a second logo if raw footage already has a burned-in top-edge brand badge!
+    protect_top_logo = _detect_top_edge_badge(src, min(1.5, dur * 0.25))
+    logo_png = None
+    if logo_path and not protect_top_logo:
+        logo_png = _render_logo_bug(logo_path, ov_dir / "el_logo.png", max_px=max(72, int(scale_base * 0.085)))
+        if logo_png:
+            elements_added.append(f"Brand Logo ({logo_path.name})")
+    elif protect_top_logo:
+        elements_added.append("Top Badge Protected (no duplicate logo)")
 
     # Exposure, LUT, Clarity (grain=0!)
     exp_expr = _auto_exposure_expr(src) if fix_exposure else ""
@@ -1391,8 +1502,8 @@ def build_multi_scene_edit(
 
         vf_base: list[str] = []
         n_frames_sc = max(12, int(round(s_dur * fps)))
-        # Keep top headroom protected (don't slice off logos/heads when zooming!)
-        safe_anchor_y = max(0.0, min(0.55, anchor_y * 0.72))
+        # Keep top headroom protected (if top badge detected, lock y=0% so burned-in logo NEVER clips!)
+        safe_anchor_y = 0.0 if protect_top_logo else max(0.0, min(0.55, anchor_y * 0.72))
         if zoom > 1.005:
             cw = max(2, (int(round(even_w / zoom)) // 2) * 2)
             ch = max(2, (int(round(even_h / zoom)) // 2) * 2)

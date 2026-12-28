@@ -856,9 +856,19 @@ def create_blueprint(
         "-movflags", "+faststart", str(graded_mp4),
     ], check=True, creationflags=_NO_WIN)
 
-    # 2. Transcribe script (or reuse cached transcript.json!)
+    # 2. Transcribe script (or reuse cached transcript.json!) + fuzzy brand spelling fix!
     print("[2/4] Loading word-level Whisper transcript...", flush=True)
-    segs, tr_json = scene_builder._load_or_transcribe_script(video_path, proj.analysis_dir, studio_dir)
+    wh_prompt = " ".join(x for x in [brand_name, biz_summary[:140]] if x).strip()
+    segs, tr_json = scene_builder._load_or_transcribe_script(video_path, proj.analysis_dir, studio_dir, initial_prompt=wh_prompt)
+    if segs and brand_name:
+        glossary = {}
+        if bp_file.exists():
+            try:
+                _bd2 = json.loads(bp_file.read_text(encoding="utf-8"))
+                glossary = dict(_bd2.get("spelling_fixes") or _bd2.get("glossary") or {})
+            except Exception:
+                pass
+        segs = scene_builder.fix_transcript_brand_spelling(segs, brand_name, glossary)
     beats = _split_script_beats(segs, video_dur)
     cap_groups = _chunk_caption_beats(segs, max_words=3)
 
