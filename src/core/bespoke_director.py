@@ -1093,8 +1093,9 @@ def render_studio_project(
     )
     render_cmd = [hf, "render", str(studio_dir), "--output", str(cut_out), "--fps", out_fps]
     if want_4k:
-        render_cmd += ["--resolution", "4k"]
-    print(f"[2/4] Rendering HyperFrames {'4K' if want_4k else '1080p'} @ {out_fps}fps -> {cut_out.name}...", flush=True)
+        res_preset = "portrait-4k" if sh > sw else ("square-4k" if abs(sh - sw) < 120 else "landscape-4k")
+        render_cmd += ["--resolution", res_preset]
+    print(f"[2/4] Rendering HyperFrames {res_preset if want_4k else '1080p'} @ {out_fps}fps -> {cut_out.name}...", flush=True)
     r = subprocess.run(render_cmd, check=False, creationflags=_NO_WIN)
     if r.returncode != 0 or not cut_out.exists():
         raise RuntimeError(f"hyperframes render failed with exit {r.returncode}")
