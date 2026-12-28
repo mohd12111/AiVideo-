@@ -399,6 +399,11 @@ def fix_transcript_brand_spelling(segs: list[dict[str, Any]], brand_name: str = 
     brand_lower = {t.lower(): t for t in brand_tokens if len(t) >= 4}
     brand_ctx = {t.lower() for t in brand_tokens}
 
+    def _phon(s: str) -> str:
+        s = re.sub(r"cts\b|kts\b|ks\b|cs\b", "x", s)
+        s = s.replace("ph", "f").replace("ck", "k").replace("qu", "k")
+        return s
+
     def _fix_word(raw: str, prev_core: str) -> tuple[str, str]:
         m = re.match(r"^(\s*)([A-Za-z0-9'-]+)(.*)$", raw)
         if not m:
@@ -409,11 +414,15 @@ def fix_transcript_brand_spelling(segs: list[dict[str, Any]], brand_name: str = 
             out_core = repl_map[cl]
             return f"{lead}{out_core}{trail}", out_core.lower()
         near_brand = prev_core in brand_ctx
-        thresh = 0.58 if near_brand else 0.78
+        thresh = 0.72 if near_brand else 0.82
         if len(cl) >= 4 and (near_brand or (cl not in STOP_TOKENS and cl not in GENERIC_WORDS)):
+            pcl = _phon(cl)
             for bl, canonical in brand_lower.items():
                 if cl != bl and cl[0] == bl[0]:
-                    sim = SequenceMatcher(None, cl, bl).ratio()
+                    sim = max(
+                        SequenceMatcher(None, cl, bl).ratio(),
+                        SequenceMatcher(None, pcl, _phon(bl)).ratio(),
+                    )
                     if sim >= thresh:
                         return f"{lead}{canonical}{trail}", bl
         return raw, cl
