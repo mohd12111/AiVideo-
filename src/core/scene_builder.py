@@ -223,7 +223,9 @@ def parse_prompt_directives(
         elif any(p in pl for p in ("diagonal",)):
             out["transition_mode"] = "diag_wipe"
             out["overrides"].append("transition=diag_wipe")
-        elif any(p in pl for p in ("zoom transition", "zoom in", "punch")):
+        elif any(p in pl for p in ("varied transition", "multiple transition", "different transition", "dynamic transition", "multi-mix", "mixed transition", "auto cinema", "auto transition")):
+            out["transition_mode"] = "auto_cinema"
+        elif any(p in pl for p in ("zoom transition", "zoom in transition", "zoom punch transition", "whip zoom")):
             out["transition_mode"] = "zoom_in"
             out["overrides"].append("transition=zoom_in")
         elif any(p in pl for p in ("luma", "fade black", "dip to black", "netflix", "documentary", "moody")):
@@ -510,16 +512,21 @@ def _render_callout_png(out_png: Path, badge_text: str, *, accent_hex: str = "#f
     dummy = Image.new("RGBA", (10, 10), (0, 0, 0, 0))
     bb = ImageDraw.Draw(dummy).textbbox((0, 0), badge_text.upper(), font=f_txt)
     tw, th = bb[2] - bb[0], bb[3] - bb[1]
-    px, py = int(28 * s), int(15 * s)
-    cw, ch = tw + px * 2, th + py * 2
+    px, py = int(34 * s), int(16 * s)
+    cw, ch = tw + px * 2 + int(12 * s), th + py * 2
     img = Image.new("RGBA", (cw + int(16 * s), ch + int(16 * s)), (0, 0, 0, 0))
     d = ImageDraw.Draw(img)
     ar, ag, ab = _hex_to_rgb(accent_hex)
+    tr, tg, tb = _readable_accent_rgb(accent_hex)
     ox, oy = int(8 * s), int(8 * s)
     rad = int(14 * s)
-    d.rounded_rectangle([ox + 3, oy + 5, ox + cw + 3, oy + ch + 5], radius=rad, fill=(0, 0, 0, 110))
-    d.rounded_rectangle([ox, oy, ox + cw, oy + ch], radius=rad, fill=(10, 14, 22, 220), outline=(ar, ag, ab, 240), width=max(2, int(2.5 * s)))
-    d.text((ox + px, oy + py - int(2 * s)), badge_text.upper(), font=f_txt, fill=(ar, ag, ab, 255))
+    d.rounded_rectangle([ox + 3, oy + 5, ox + cw + 3, oy + ch + 5], radius=rad, fill=(0, 0, 0, 130))
+    d.rounded_rectangle([ox, oy, ox + cw, oy + ch], radius=rad, fill=(10, 14, 22, 232), outline=(255, 255, 255, 85), width=max(2, int(2.0 * s)))
+    # Refined accent dot on left instead of loud box outline
+    dot_r = max(4, int(6 * s))
+    dx, dy = ox + int(18 * s), oy + ch // 2
+    d.ellipse([dx - dot_r, dy - dot_r, dx + dot_r, dy + dot_r], fill=(tr, tg, tb, 255))
+    d.text((ox + px + int(10 * s), oy + py - int(2 * s)), badge_text.upper(), font=f_txt, fill=(255, 255, 255, 255))
     out_png.parent.mkdir(parents=True, exist_ok=True)
     img.save(out_png, "PNG")
     return out_png
@@ -703,9 +710,8 @@ def _render_framed_image_card(
     mask = Image.new("L", (card_w, card_h), 0)
     ImageDraw.Draw(mask).rounded_rectangle([0, 0, card_w, card_h], radius=rad, fill=255)
     canvas.paste(photo, (pad, pad), mask)
-    # Crisp accent border
-    ar, ag, ab = _hex_to_rgb(accent_hex)
-    d.rounded_rectangle([pad, pad, pad + card_w, pad + card_h], radius=rad, outline=(ar, ag, ab, 220), width=max(2, int(card_w * 0.008)))
+    # Sleek editorial glass border (no harsh neon box!)
+    d.rounded_rectangle([pad, pad, pad + card_w, pad + card_h], radius=rad, outline=(255, 255, 255, 165), width=max(2, int(card_w * 0.005)))
     if label:
         # Clean auto-label: remove "Stock " prefix and shrink/fit so text never clips off the card
         clean_lbl = re.sub(r"^\s*stock\s+", "", str(label), flags=re.IGNORECASE).strip()
@@ -1277,8 +1283,10 @@ def build_multi_scene_edit(
             broll_slot_map[slot] = (bp, "attached directly to prompt")
             used_broll_files.add(bp)
 
-    # Auto-fetch free commercial-safe B-roll (Coverr / Unsplash + built-in No-Key Openverse, Wikimedia & NASA)
-    if use_broll and client_dir and len(ranges) >= 2:
+    # Auto-fetch free commercial-safe B-roll ONLY when explicitly requested (`--fetch-stock`)
+    # so blind Whisper keyword fragments never pull off-topic maps/drawings into a client video!
+    want_stock_fetch = bool(enable_broll and os.environ.get("OVS_FETCH_STOCK", "0") == "1")
+    if want_stock_fetch and use_broll and client_dir and len(ranges) >= 2:
         try:
             import stock_media
             if stock_media.get_public_config().get("active_count", 0) > 0:
@@ -1354,10 +1362,10 @@ def build_multi_scene_edit(
             zoom = 1.0
             framing = "Locked Tripod (1.00x)"
         elif sc_cam_style == "snap_hook_zoom":
-            zoom = 1.14 if idx == 0 else (1.06 if idx % 2 == 1 else 1.0)
-            framing = "Snap Hook Zoom" if idx == 0 else f"Follow Zoom ({zoom:.2f}x)"
+            zoom = 1.09 if idx == 0 else (1.06 if idx % 2 == 1 else 1.0)
+            framing = "Snap Hook Zoom (animated)" if idx == 0 else f"Follow Zoom ({zoom:.2f}x)"
         elif sc_cam_style == "punch_zoom":
-            zoom = 1.11 if (idx == 0 or idx % 2 == 1) else 1.02
+            zoom = 1.08 if (idx == 0 or idx % 2 == 1) else 1.04
             framing = f"Punch Zoom ({zoom:.2f}x)"
         elif sc_cam_style == "handheld_doc":
             zoom = 1.05
@@ -1365,6 +1373,9 @@ def build_multi_scene_edit(
         elif sc_cam_style == "orbit_drift":
             zoom = 1.06
             framing = "Gentle Drift (1.06x)"
+        elif sc_cam_style == "ken_burns_push":
+            zoom = 1.07
+            framing = "Slow Push-In (1.07x)"
         elif idx == 0:
             zoom = 1.05
             framing = "Tight Hook (1.05x)"
@@ -1379,15 +1390,19 @@ def build_multi_scene_edit(
             framing = "Wide Shot (1.00x)"
 
         vf_base: list[str] = []
+        n_frames_sc = max(12, int(round(s_dur * fps)))
+        # Keep top headroom protected (don't slice off logos/heads when zooming!)
+        safe_anchor_y = max(0.0, min(0.55, anchor_y * 0.72))
         if zoom > 1.005:
             cw = max(2, (int(round(even_w / zoom)) // 2) * 2)
             ch = max(2, (int(round(even_h / zoom)) // 2) * 2)
             base_cx = max(0.0, min(float(even_w - cw), anchor_x * even_w - cw / 2.0))
-            base_cy = max(0.0, min(float(even_h - ch), anchor_y * even_h - ch * 0.42))
+            base_cy = max(0.0, min(float(even_h - ch), safe_anchor_y * even_h))
             if sc_cam_style == "handheld_doc" and even_w - cw >= 12 and even_h - ch >= 12:
                 mx = min(8.0, (even_w - cw) * 0.35)
                 my = min(6.0, (even_h - ch) * 0.35)
                 vf_base.append(f"crop={cw}:{ch}:'{base_cx:.1f}+{mx:.1f}*sin(t*1.9)':'{base_cy:.1f}+{my:.1f}*cos(t*1.4)'")
+                vf_base.append(f"scale={even_w}:{even_h}:flags=lanczos")
             elif sc_cam_style == "orbit_drift" and even_w - cw >= 16:
                 span = min(float(even_w - cw), max(12.0, (even_w - cw) * 0.85))
                 start_x = max(0.0, min(float(even_w - cw) - span, base_cx - span / 2.0))
@@ -1396,9 +1411,27 @@ def build_multi_scene_edit(
                     vf_base.append(f"crop={cw}:{ch}:'{start_x:.1f}+{span:.1f}*0.5*(1-cos(3.14159*min(1\\,t/{max(0.5,s_dur):.2f})))':{int(round(base_cy))}")
                 else:
                     vf_base.append(f"crop={cw}:{ch}:'{start_x+span:.1f}-{span:.1f}*0.5*(1-cos(3.14159*min(1\\,t/{max(0.5,s_dur):.2f})))':{int(round(base_cy))}")
+                vf_base.append(f"scale={even_w}:{even_h}:flags=lanczos")
+            elif sc_cam_style == "snap_hook_zoom":
+                # Animated fast punch-in (1.00 -> 1.09 -> ease back to 1.035) preserving exact FPS & resolution!
+                f_peak = max(6, int(round(0.45 * fps)))
+                f_settle = max(f_peak + 8, int(round(1.6 * fps)))
+                z_expr = f"if(lt(on\\,{f_peak})\\,1.0+0.09*(on/{f_peak})\\,if(lt(on\\,{f_settle})\\,1.09-0.055*((on-{f_peak})/({f_settle-f_peak}))\\,1.035+0.02*(on/{n_frames_sc})))"
+                vf_base.append(f"zoompan=z='{z_expr}':x='clip((iw-iw/zoom)*{anchor_x:.3f}\\,0\\,iw-iw/zoom)':y='clip((ih-ih/zoom)*{safe_anchor_y:.3f}\\,0\\,ih-ih/zoom)':d=1:s={even_w}x{even_h}:fps={fps:.3f}")
+            elif sc_cam_style == "punch_zoom":
+                # Snappy eased retention push (1.00 -> zoom over 0.55s, subtle hold)
+                f_ease = max(8, int(round(0.55 * fps)))
+                z_delta = round(zoom - 1.0, 3)
+                z_expr = f"if(lt(on\\,{f_ease})\\,1.0+{z_delta}*(0.5*(1-cos(3.14159*on/{f_ease})))\\,{zoom:.3f})"
+                vf_base.append(f"zoompan=z='{z_expr}':x='clip((iw-iw/zoom)*{anchor_x:.3f}\\,0\\,iw-iw/zoom)':y='clip((ih-ih/zoom)*{safe_anchor_y:.3f}\\,0\\,ih-ih/zoom)':d=1:s={even_w}x{even_h}:fps={fps:.3f}")
+            elif sc_cam_style == "ken_burns_push":
+                # Silky smooth cinema push-in across entire scene!
+                z_delta = round(zoom - 1.0, 3)
+                z_expr = f"1.0+{z_delta}*(0.5*(1-cos(3.14159*min(1\\,on/{n_frames_sc}))))"
+                vf_base.append(f"zoompan=z='{z_expr}':x='clip((iw-iw/zoom)*{anchor_x:.3f}\\,0\\,iw-iw/zoom)':y='clip((ih-ih/zoom)*{safe_anchor_y:.3f}\\,0\\,ih-ih/zoom)':d=1:s={even_w}x{even_h}:fps={fps:.3f}")
             else:
                 vf_base.append(f"crop={cw}:{ch}:{int(round(base_cx))}:{int(round(base_cy))}")
-            vf_base.append(f"scale={even_w}:{even_h}:flags=lanczos")
+                vf_base.append(f"scale={even_w}:{even_h}:flags=lanczos")
         else:
             vf_base.append(f"scale={even_w}:{even_h}:flags=lanczos")
         if exp_expr:
@@ -1500,14 +1533,14 @@ def build_multi_scene_edit(
                         f"fade=t=in:st={b_start:.2f}:d=0.30:alpha=1,"
                         f"fade=t=out:st={max(b_start + 0.3, b_end - 0.30):.2f}:d=0.30:alpha=1[br{in_idx}]"
                     )
-                by = int(even_h * (0.58 if even_h > even_w else 0.42))
+                by = int(even_h * (0.48 if even_h > even_w else 0.36))
                 fc.append(f"{cur_v}[br{in_idx}]overlay=x=(W-w)/2:y={by}:enable='between(t,{b_start:.2f},{b_end:.2f})'[vbr{in_idx}]")
                 cur_v = f"[vbr{in_idx}]"
                 in_idx += 1
                 sc_broll = broll_asset.name
                 broll_used.append(f"S{num:02d}: {broll_asset.name}")
         elif use_elements and callout_txt and idx > 0:
-            # No unrelated B-roll! Show crisp animated callout pill taken straight from spoken script!
+            # No unrelated B-roll! Show crisp animated callout pill cleanly in upper-third/lower-safe (never colliding with captions!)
             co_png = _render_callout_png(ov_dir / f"co_{num:02d}.png", callout_txt, accent_hex=accent_hex, scale_base=scale_base)
             co_st = 0.55 if s_dur > 2.5 else 0.2
             co_end = min(s_dur - 0.3, co_st + 2.8)
@@ -1518,7 +1551,7 @@ def build_multi_scene_edit(
                     f"fade=t=in:st={co_st:.2f}:d=0.30:alpha=1,"
                     f"fade=t=out:st={max(co_st + 0.2, co_end - 0.30):.2f}:d=0.30:alpha=1[co{in_idx}]"
                 )
-                cy = int(even_h * (0.64 if even_h > even_w else 0.72))
+                cy = int(even_h * (0.14 if even_h > even_w else 0.14))
                 fc.append(f"{cur_v}[co{in_idx}]overlay=x=(W-w)/2:y={cy}:enable='between(t,{co_st:.2f},{co_end:.2f})'[vco{in_idx}]")
                 cur_v = f"[vco{in_idx}]"
                 in_idx += 1
@@ -1730,21 +1763,26 @@ def build_multi_scene_edit(
             audio_master = voice_wav
 
     # Optional spatial hook text (behind_actor 3D depth mask OR 4K curved arc PNG!)
+    # Trigger whenever explicitly requested OR assigned by Dynamic Auto Multi-Mix!
     curved_png: Path | None = None
+    curved_slot = next((m for m in scene_mix_timed if m.get("caption_placement") in ("curved_arc", "curved_under")), None)
+    curved_mode = eff_cap_place if eff_cap_place in ("curved_arc", "curved_under") else (str(curved_slot.get("caption_placement")) if curved_slot else "")
+    curved_st = 0.0 if eff_cap_place in ("curved_arc", "curved_under") else (float(curved_slot.get("start", 0.0)) if curved_slot else 0.0)
+    curved_end = min(asm_dur, curved_st + 3.8)
     hook_label = (episode_title or (scenes_meta[0]["role"] if scenes_meta else "") or "WATCH THIS").strip()
-    if eff_cap_place in ("curved_arc", "curved_under"):
+    if curved_mode in ("curved_arc", "curved_under"):
         curved_cand = ov_dir / "curved_hook.png"
-        y_cf = (face_box["y"] - 0.06) if (face_box and eff_cap_place == "curved_arc") else (0.72 if eff_cap_place == "curved_under" else 0.18)
+        y_cf = (face_box["y"] - 0.06) if (face_box and curved_mode == "curved_arc") else (0.72 if curved_mode == "curved_under" else 0.18)
         y_cf = max(0.10, min(0.80, y_cf))
         curved_png = spatial_captions.render_curved_arc_png(
             hook_label, curved_cand, even_w, even_h,
             accent_hex=accent_hex,
-            invert=(eff_cap_place == "curved_under"),
+            invert=(curved_mode == "curved_under"),
             y_center_frac=y_cf,
             outline_only=(eff_cap_style == "outline_ghost"),
         )
         if curved_png:
-            elements_added.append(f"Curved Arc ({eff_cap_place})")
+            elements_added.append(f"Curved Arc ({curved_mode})")
             tools_used.append("spatial_captions (curved)")
 
     # Final single clean pass: burn progress bar + curved arc + animated .ass captions + mux mastered ducked audio!
@@ -1769,8 +1807,8 @@ def build_multi_scene_edit(
             cur_tag = "[vb]"
             if curved_png:
                 c_idx = 2 if audio_master else 1
-                fc_parts.append(f"[{c_idx}:v]format=rgba,fade=t=in:st=0:d=0.3:alpha=1,fade=t=out:st=3.6:d=0.4:alpha=1[cv]")
-                fc_parts.append(f"{cur_tag}[cv]overlay=0:0:enable='lt(t,4.1)':shortest=1[vcv]")
+                fc_parts.append(f"[{c_idx}:v]format=rgba,fade=t=in:st={curved_st:.2f}:d=0.3:alpha=1,fade=t=out:st={max(curved_st+0.4, curved_end-0.4):.2f}:d=0.4:alpha=1[cv]")
+                fc_parts.append(f"{cur_tag}[cv]overlay=0:0:enable='between(t,{curved_st:.2f},{curved_end:.2f})':shortest=1[vcv]")
                 cur_tag = "[vcv]"
             if use_bar:
                 # Per-frame animated progress bar (drawbox cannot evaluate `t` in width on modern FFmpeg!)

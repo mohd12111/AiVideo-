@@ -78,6 +78,8 @@ def produce_video(
     music_mode: str = "auto",
     clarity: float = 0.14,
     use_learned_style: bool = True,
+    lock_style: bool = False,
+    fetch_stock: bool = False,
     enable_broll: bool = True,
     enable_captions: bool = True,
     enable_elements: bool = True,
@@ -109,11 +111,15 @@ def produce_video(
     learned = style_learner.load_learned_style(client_slug) if use_learned_style else {}
     l_prefs = (learned.get("preferences") or {}) if use_learned_style else {}
 
+    # IMPORTANT: Do NOT let offline fallback guesses in learned_style.json lock out
+    # Dynamic Auto Multi-Mix! Only lock caption/camera/transition when --lock-style
+    # is explicitly passed AND Vision AI actually analyzed the reference video.
     _tx_norm = {"crisp_hard_cut": "hard_cut", "clean_cut": "hard_cut", "smooth_dissolve": "dissolve"}
-    eff_cap = caption_style if caption_style != "auto" else str(l_prefs.get("caption_style") or "auto")
-    eff_place = caption_placement if caption_placement != "auto" else str(l_prefs.get("caption_placement") or "auto")
-    eff_cam = camera_style if camera_style != "auto" else str(l_prefs.get("camera_style") or "auto")
-    eff_tx = transition_style if transition_style != "auto" else _tx_norm.get(str(l_prefs.get("transition_style") or "auto").lower(), "auto")
+    allow_style_lock = bool(lock_style and l_prefs.get("vision_used"))
+    eff_cap = caption_style if caption_style != "auto" else (str(l_prefs.get("caption_style") or "auto") if allow_style_lock else "auto")
+    eff_place = caption_placement if caption_placement != "auto" else (str(l_prefs.get("caption_placement") or "auto") if allow_style_lock else "auto")
+    eff_cam = camera_style if camera_style != "auto" else (str(l_prefs.get("camera_style") or "auto") if allow_style_lock else "auto")
+    eff_tx = transition_style if transition_style != "auto" else (_tx_norm.get(str(l_prefs.get("transition_style") or "auto").lower(), "auto") if allow_style_lock else "auto")
     eff_pacing = pacing if pacing != "auto" else str(l_prefs.get("pacing") or "auto")
     eff_clarity = float(clarity if clarity is not None else (l_prefs.get("clarity") or 0.14))
     eff_lufs = float(l_prefs.get("target_lufs") or -14.0)
@@ -137,6 +143,8 @@ def produce_video(
         if not quiet:
             print(f"[{pct:3d}%] {msg}", flush=True)
 
+    import os
+    os.environ["OVS_FETCH_STOCK"] = "1" if fetch_stock else "0"
     _log(f"=== Open Video Studio v8.0 Produce: {base_stem} v{version_num} ({client_slug}/{ep_name}) ===")
     manifest, agent_report = agent_crew.run_agentic_edit(
         video_path,
@@ -237,6 +245,8 @@ def main() -> None:
     ap.add_argument("--clarity", type=float, default=0.14)
     ap.add_argument("--watermark", default="DRAFT - APPROVAL COPY")
     ap.add_argument("--no-style", action="store_true", help="Ignore client learned_style.json")
+    ap.add_argument("--lock-style", action="store_true", help="Lock caption/camera/transition to vision-learned style instead of Dynamic Auto Multi-Mix")
+    ap.add_argument("--fetch-stock", action="store_true", help="Auto-download stock B-roll from Openverse/Wikimedia/NASA (inspect after!)")
     ap.add_argument("--no-broll", action="store_true")
     ap.add_argument("--no-captions", action="store_true")
     ap.add_argument("--no-elements", action="store_true")
@@ -260,6 +270,8 @@ def main() -> None:
         music_mode="none" if args.music == "none" else args.music,
         clarity=args.clarity,
         use_learned_style=not args.no_style,
+        lock_style=args.lock_style,
+        fetch_stock=args.fetch_stock,
         enable_broll=not args.no_broll,
         enable_captions=not args.no_captions,
         enable_elements=not args.no_elements,

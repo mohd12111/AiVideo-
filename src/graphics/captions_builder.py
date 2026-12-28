@@ -199,13 +199,21 @@ def _ass_style_row(
 ) -> tuple[str, str]:
     cfg = STYLE_CSS.get(style) or STYLE_CSS["editorial_frameless"]
     scale = min(w, h) / 1080.0
-    fs = int(round(54 * cfg["font_mul"] * scale))
+    fs = int(round(58 * cfg["font_mul"] * scale))
+    # Broadcast-grade readability: strong dark outlines & shadows so white text pops even on white shirts!
     outline = (
-        round(4.6 * scale, 1) if style in ("beast_bold", "hormozi_pop", "outline_ghost")
-        else (round(2.8 * scale, 1) if style in ("bold_creator", "stacked_punch", "reel_bounce", "neon_glow") else round(1.8 * scale, 1))
+        round(5.4 * scale, 1) if style in ("beast_bold", "hormozi_pop", "outline_ghost")
+        else (round(4.0 * scale, 1) if style in ("bold_creator", "stacked_punch", "reel_bounce", "neon_glow")
+              else (round(10.0 * scale, 1) if style in ("glass_pill", "minimal_mono", "karaoke_highlight", "typewriter_doc", "cinema_subtitle")
+                    else round(3.4 * scale, 1)))
     )
-    shadow = round(3.0 * scale, 1) if style in ("hormozi_pop", "beast_bold") else (0.0 if style == "outline_ghost" else round(2.2 * scale, 1))
-    border_style = 3 if style in ("minimal_mono", "glass_pill") else 1
+    shadow = (
+        round(4.0 * scale, 1) if style in ("hormozi_pop", "beast_bold", "bold_creator")
+        else (0.0 if style in ("outline_ghost", "glass_pill", "minimal_mono", "karaoke_highlight", "typewriter_doc", "cinema_subtitle")
+              else round(3.0 * scale, 1))
+    )
+    # BorderStyle=3 adds a sleek opaque/translucent dark pill box around text for zero-bleed legibility!
+    border_style = 3 if style in ("minimal_mono", "glass_pill", "karaoke_highlight", "typewriter_doc", "cinema_subtitle") else 1
     pc = pc or {}
     align = int(pc.get("alignment", 2))
     margin_v = int(pc.get("margin_v", max(int(56 * scale), h - safe_y - fs)))
@@ -215,54 +223,67 @@ def _ass_style_row(
     font_name = (
         "Consolas" if style == "minimal_mono"
         else ("Georgia" if style in ("cinema_subtitle", "two_tone_editorial")
-              else ("Impact" if style in ("hormozi_pop", "beast_bold", "outline_ghost") else "Arial"))
+              else ("Impact" if style in ("hormozi_pop", "beast_bold", "outline_ghost")
+                    else ("Segoe UI" if style in ("glass_pill", "editorial_frameless", "split_accent", "reel_bounce") else "Arial")))
     )
     prim = (
         "&HF0FFFFFF" if style == "outline_ghost"
-        else ("&H00EAF2F5" if style == "cinema_subtitle" else ("&H00ECF4FA" if style == "two_tone_editorial" else "&H00FFFFFF"))
+        else ("&H00EAF2F5" if style == "cinema_subtitle" else ("&H00F8F4EC" if style == "two_tone_editorial" else "&H00FFFFFF"))
     )
     out_col = (
         "&H00FFFFFF" if style == "outline_ghost"
-        else ("&H00FFCC38" if style == "neon_glow" else ("&H00000000" if style in ("hormozi_pop", "beast_bold") else "&H00090C11"))
+        else ("&H00FFCC38" if style == "neon_glow"
+              else ("&H62090D16" if style in ("glass_pill", "karaoke_highlight", "typewriter_doc", "cinema_subtitle")
+                    else ("&H52090D16" if style == "minimal_mono" else "&H00090C11")))
     )
-    back_col = "&H900D1119" if style == "glass_pill" else "&H80090C11"
-    bold = -1 if cfg["weight"] >= 700 else 0
+    back_col = "&H92090D16" if border_style == 3 else "&H98000000"
+    bold = -1 if (cfg["weight"] >= 600 or style in ("editorial_frameless", "split_accent")) else 0
     row = f"Style: {style_name},{font_name},{fs},{prim},{hex_to_ass_bgr(accent)},{out_col},{back_col},{bold},0,0,0,100,100,0,{angle},{border_style},{outline},{shadow},{align},{margin_l},{margin_r},{margin_v},1"
-    acc_tag = hex_to_ass_bgr("#facc15" if style == "hormozi_pop" else ("#4ade80" if style == "beast_bold" else accent))
+    # High-visibility keyword highlight color (guaranteed bright on dark stroke/box!)
+    hi_hex = (
+        "#facc15" if style == "hormozi_pop"
+        else ("#4ade80" if style == "beast_bold"
+              else ("#38bdf8" if style in ("neon_glow", "minimal_mono")
+                    else ("#f5c96a" if style in ("two_tone_editorial", "cinema_subtitle", "karaoke_highlight")
+                          else accent)))
+    )
+    acc_tag = hex_to_ass_bgr(hi_hex)
     return row, acc_tag
 
 
 def _format_ass_dialogue(grp: list[dict], style: str, acc_tag: str, align: int, hook_center: bool, start_s: float) -> str:
-    pos_prefix = "{\\an5\\fscx122\\fscy122}" if (hook_center and start_s < 3.2) else ""
+    # Keep hook emphasis crisp & slightly enlarged without jumping right across the speaker's eyes/mouth!
+    pos_prefix = "{\\fscx112\\fscy112}" if (hook_center and start_s < 3.2) else ""
+    hi_idx = max(range(len(grp)), key=lambda idx: len(clean_word(grp[idx]["text"]))) if grp else 0
     if style == "karaoke_highlight":
-        parts = [f"{{\\k{max(8, int(round((wd['end'] - wd['start']) * 100)))}}}{wd['text']}" for wd in grp]
-        txt = pos_prefix + " ".join(parts)
+        parts = [f"{{\\kf{max(10, int(round((wd['end'] - wd['start']) * 100)))}}}{wd['text']}" for wd in grp]
+        txt = pos_prefix + "{\\fad(50,60)}" + " ".join(parts)
     elif style in ("hormozi_pop", "beast_bold"):
-        anim = "{\\fscx82\\fscy82\\t(0,95,\\fscx112\\fscy112)\\t(95,180,\\fscx100\\fscy100)}"
+        anim = "{\\fscx78\\fscy78\\t(0,85,\\fscx114\\fscy114)\\t(85,165,\\fscx100\\fscy100)}"
         words_up = [wd["text"].upper() for wd in grp]
-        hi_idx = max(range(len(words_up)), key=lambda idx: len(words_up[idx]))
         parts = [f"{{\\c{acc_tag}}}{w_txt}{{\\c&H00FFFFFF}}" if i == hi_idx else w_txt for i, w_txt in enumerate(words_up)]
         txt = pos_prefix + anim + " ".join(parts)
     elif style == "outline_ghost":
         txt = pos_prefix + "{\\fad(70,70)\\fscx92\\fscy92\\t(0,120,\\fscx100\\fscy100)}" + " ".join(wd["text"].upper() for wd in grp)
     elif style == "reel_bounce":
-        parts = [f"{{\\c{acc_tag}}}{wd['text']}{{\\c&H00FFFFFF}}" if i == len(grp) - 1 else wd["text"] for i, wd in enumerate(grp)]
-        txt = pos_prefix + "{\\fad(45,65)\\fscx88\\fscy88\\t(0,110,\\fscx106\\fscy106)\\t(110,190,\\fscx100\\fscy100)}" + " ".join(parts)
+        parts = [f"{{\\c{acc_tag}\\b1}}{wd['text']}{{\\c&H00FFFFFF}}" if i == hi_idx else wd["text"] for i, wd in enumerate(grp)]
+        txt = pos_prefix + "{\\fad(45,60)\\fscx86\\fscy86\\t(0,95,\\fscx109\\fscy109)\\t(95,180,\\fscx100\\fscy100)}" + " ".join(parts)
     elif style == "neon_glow":
-        txt = pos_prefix + "{\\fad(90,90)\\blur2}" + " ".join(wd["text"].upper() for wd in grp)
+        txt = pos_prefix + "{\\fad(80,80)\\blur2}" + " ".join(wd["text"].upper() for wd in grp)
     elif style == "glass_pill":
-        txt = pos_prefix + "{\\fad(75,75)}" + " ".join(wd["text"] for wd in grp)
+        parts = [f"{{\\c{acc_tag}\\b1}}{wd['text']}{{\\c&H00FFFFFF}}" if (len(grp) >= 2 and i == hi_idx) else wd["text"] for i, wd in enumerate(grp)]
+        txt = pos_prefix + "{\\fad(65,65)}" + " ".join(parts)
     elif style == "two_tone_editorial":
-        parts = [f"{{\\b1\\c{acc_tag}}}{wd['text']}{{\\b0\\c&H00ECF4FA}}" if i == len(grp) - 1 else wd["text"] for i, wd in enumerate(grp)]
-        txt = pos_prefix + "{\\fad(80,80)}" + " ".join(parts)
+        parts = [f"{{\\b1\\i1\\c{acc_tag}}}{wd['text']}{{\\b0\\i0\\c&H00F8F4EC}}" if i == hi_idx else wd["text"] for i, wd in enumerate(grp)]
+        txt = pos_prefix + "{\\fad(75,75)}" + " ".join(parts)
+    elif style in ("editorial_frameless", "split_accent"):
+        parts = [f"{{\\b1\\c{acc_tag}}}{wd['text']}{{\\c&H00FFFFFF}}" if i == hi_idx else f"{{\\b0}}{wd['text']}" for i, wd in enumerate(grp)]
+        txt = pos_prefix + "{\\fad(55,65)\\fscx95\\fscy95\\t(0,110,\\fscx100\\fscy100)}" + " ".join(parts)
     elif style in ("bold_creator", "stacked_punch"):
-        txt = " ".join(wd["text"].upper() for wd in grp)
-        if len(grp) >= 2:
-            parts = [f"{{\\c{acc_tag}}}{wd['text'].upper()}{{\\c}}" if i == len(grp) - 1 else wd["text"].upper() for i, wd in enumerate(grp)]
-            txt = ("\\N" if style == "stacked_punch" else " ").join(parts)
-        txt = pos_prefix + txt
+        parts = [f"{{\\c{acc_tag}}}{wd['text'].upper()}{{\\c&H00FFFFFF}}" if i == hi_idx else wd["text"].upper() for i, wd in enumerate(grp)]
+        txt = pos_prefix + "{\\fscx88\\fscy88\\t(0,90,\\fscx108\\fscy108)\\t(90,170,\\fscx100\\fscy100)}" + ("\\N" if style == "stacked_punch" else " ").join(parts)
     else:
-        txt = pos_prefix + " ".join(wd["text"] for wd in grp)
+        txt = pos_prefix + "{\\fad(60,60)}" + " ".join(wd["text"] for wd in grp)
     if align in (4, 6) and "\\N" not in txt and len(grp) >= 2:
         txt = txt.replace(" ", "\\N", 1)
     return txt.replace("\n", " ")

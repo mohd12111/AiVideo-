@@ -412,6 +412,45 @@ def _is_valid_image_url(url: str) -> bool:
     return True
 
 
+_BAD_STOCK_TITLE_WORDS = {
+    "diagram", "drawing", "schematic", "blueprint", "patent", "chart", "graph",
+    "sketch", "logo", "icon", "flag", "coat of arms", "stamp", "poster",
+    "map", "plan", "elevation", "section drawing", "fig.", "plate",
+    "bridge", "viaduct", "girder", "truss", "rail program", "intercity", "summary", "infographic",
+}
+
+
+def _title_looks_like_diagram(title: str) -> bool:
+    tl = (title or "").lower()
+    return any(tok in tl for tok in _BAD_STOCK_TITLE_WORDS)
+
+
+def _is_real_photograph(img_path: Path) -> bool:
+    """Reject near-monochrome white-background line-art, CAD sketches, and scanned diagrams."""
+    try:
+        from PIL import Image
+        import numpy as np
+        im = Image.open(img_path).convert("RGB")
+        im.thumbnail((160, 160))
+        arr = np.asarray(im, dtype=np.float32) / 255.0
+        mx = arr.max(axis=2)
+        mn = arr.min(axis=2)
+        sat = np.where(mx > 0.01, (mx - mn) / np.maximum(mx, 0.01), 0.0)
+        white_frac = float(((arr[:, :, 0] > 0.92) & (arr[:, :, 1] > 0.92) & (arr[:, :, 2] > 0.92)).mean())
+        mean_sat = float(sat.mean())
+        # Scanned CAD/patent drawings, maps, and infographics are dominated by flat white/cream backgrounds
+        light_flat_frac = float(((arr[:, :, 0] > 0.86) & (arr[:, :, 1] > 0.84) & (arr[:, :, 2] > 0.80) & (sat < 0.14)).mean())
+        mean_sat = float(sat.mean())
+        if (white_frac > 0.50 and mean_sat < 0.10) or (light_flat_frac > 0.52 and mean_sat < 0.12):
+            return False
+        # Also reject pure grayscale product cutouts on flat studio gray (e.g. random mechanical parts)
+        if mean_sat < 0.03 and float(arr.std()) < 0.22:
+            return False
+        return True
+    except Exception:
+        return True
+
+
 def _query_matches_nasa(query: str) -> bool:
     words = set(re.findall(r"[a-z]+", query.lower()))
     return bool(words & _NASA_KEYWORDS)
@@ -539,6 +578,9 @@ def fetch_script_broll(
                 data = _http_get_json(f"https://commons.wikimedia.org/w/api.php?{wm_q}", cache_pid=pid)
                 pages = list(((data.get("query") or {}).get("pages") or {}).values())
                 for pg in pages:
+                    pg_title = str(pg.get("title") or "")
+                    if _title_looks_like_diagram(pg_title):
+                        continue
                     ii = (pg.get("imageinfo") or [{}])[0]
                     mime = str(ii.get("mime") or "")
                     if mime not in ("image/jpeg", "image/png"):
@@ -555,6 +597,9 @@ def fetch_script_broll(
                     ext = ".png" if mime == "image/png" else ".jpg"
                     out = dest_dir / f"stock_{slug}_wikimedia{ext}"
                     if _download_file(link, out):
+                        if not _is_real_photograph(out):
+                            out.unlink(missing_ok=True)
+                            continue
                         _record_license(dest_dir, out.name, {
                             "provider": "wikimedia", "query": clean_q,
                             "url": ii.get("descriptionurl") or link,
@@ -569,6 +614,8 @@ def fetch_script_broll(
                 })
                 data = _http_get_json(f"https://api.openverse.org/v1/images/?{ov_q}", cache_pid=pid)
                 for r in (data.get("results") or []):
+                    if _title_looks_like_diagram(str(r.get("title") or "")):
+                        continue
                     link = str(r.get("url") or "")
                     w, h = int(r.get("width") or 0), int(r.get("height") or 0)
                     if not link or w < 640 or h < 360 or not _is_valid_image_url(link):
@@ -576,6 +623,9 @@ def fetch_script_broll(
                     ext = ".png" if link.lower().split("?", 1)[0].endswith(".png") else ".jpg"
                     out = dest_dir / f"stock_{slug}_openverse{ext}"
                     if _download_file(link, out):
+                        if not _is_real_photograph(out):
+                            out.unlink(missing_ok=True)
+                            continue
                         _record_license(dest_dir, out.name, {
                             "provider": "openverse", "query": clean_q,
                             "url": r.get("foreign_landing_url") or link,

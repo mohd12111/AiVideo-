@@ -230,45 +230,46 @@ def build_dynamic_auto_mix(
 
     total = max(1, len(scenes_info))
     tx_pool_reel = ["whip_left", "zoom_in", "whip_right", "circle_open", "film_burn", "slide_left"]
-    tx_pool_calm = ["dissolve", "luma_fade", "dissolve", "circle_open", "orbit_drift" if False else "slide_right"]
-    tx_pool = tx_pool_reel if is_reel else (tx_pool_calm if is_doc else ["dissolve", "whip_left", "zoom_in", "circle_open", "whip_right", "slide_left"])
+    tx_pool_calm = ["dissolve", "luma_fade", "dissolve", "circle_open", "slide_right"]
+    tx_pool = tx_pool_reel if is_reel else (tx_pool_calm if is_doc else ["whip_left", "zoom_in", "dissolve", "circle_open", "whip_right", "slide_left"])
 
     out: list[dict[str, str]] = []
     for i, sc in enumerate(scenes_info):
         txt = str(sc.get("script_text") or "").lower()
         has_broll = bool(sc.get("has_broll"))
-        has_num = any(ch.isdigit() for ch in txt) or any(w in txt for w in ("percent", "%", "types", "steps", "top", "best", "reason", "mistake"))
-        is_q = "?" in txt or txt.startswith(("why ", "how ", "what ", "did you"))
+        has_num = any(ch.isdigit() for ch in txt) or any(w in txt for w in ("percent", "%", "types", "steps", "top", "best", "reason", "mistake", "categories", "difference", "two "))
+        is_q = "?" in txt or txt.startswith(("why ", "how ", "what ", "did you", "but did"))
 
         if i == 0:
-            # Opening Hook — scroll-stopping energy!
+            # Opening Hook — scroll-stopping bold contrast + snap zoom!
             cap = fixed_cap or ("hormozi_pop" if not is_doc else "two_tone_editorial")
-            plc = fixed_place or ("hook_to_bottom" if is_reel else ("above_head" if not is_doc else "safe_bottom"))
+            plc = fixed_place or ("safe_bottom" if is_doc else "hook_to_bottom")
             cam = fixed_cam or ("snap_hook_zoom" if not is_doc else "ken_burns_push")
             tx = "none"
         elif i == total - 1:
-            # Closing / CTA
+            # Closing / CTA — unmistakable punch + clean lock frame!
             cap = fixed_cap or ("beast_bold" if is_reel else ("two_tone_editorial" if is_lux else "bold_creator"))
-            plc = fixed_place or ("above_head" if is_reel else "safe_bottom")
+            plc = fixed_place or "safe_bottom"
             cam = fixed_cam or "calm_tripod"
             tx = fixed_tx or ("film_burn" if is_lux else "luma_fade")
         elif has_broll:
-            # Product / B-roll scene — crisp editorial contrast!
-            cap = fixed_cap or ("two_tone_editorial" if is_lux else ("glass_pill" if i % 2 == 0 else "minimal_mono"))
-            plc = fixed_place or ("top_banner" if i % 2 == 0 else "curved_under")
+            # Product / B-roll scene — crisp frosted glass readability so captions NEVER fight the B-roll!
+            cap = fixed_cap or ("glass_pill" if not is_lux else "two_tone_editorial")
+            plc = fixed_place or "safe_bottom"
             cam = fixed_cam or "orbit_drift"
             tx = fixed_tx or tx_pool[(i - 1) % len(tx_pool)]
         elif has_num or is_q:
-            # Key point, stat, question — dynamic retention shift!
-            cap = fixed_cap or ("hormozi_pop" if is_reel else ("stacked_punch" if i % 2 == 1 else "karaoke_highlight"))
-            plc = fixed_place or ("side_callout" if i % 2 == 1 else "chin_track")
+            # Key point, stat, question — dynamic retention & style shift!
+            q_caps = ["hormozi_pop", "stacked_punch", "reel_bounce", "split_accent"]
+            cap = fixed_cap or (q_caps[i % len(q_caps)] if not is_doc else "two_tone_editorial")
+            plc = fixed_place or ("chin_track" if i % 2 == 0 else "side_callout")
             cam = fixed_cam or "punch_zoom"
             tx = fixed_tx or tx_pool[(i - 1) % len(tx_pool)]
         else:
-            # Explanation / Story beat — readable & breathable!
-            cap_cycle = ["karaoke_highlight", "glass_pill", "editorial_frameless"] if not is_doc else ["cinema_subtitle", "editorial_frameless", "two_tone_editorial"]
-            plc_cycle = ["safe_bottom", "chin_track", "diagonal_tilt"] if is_reel else ["safe_bottom", "chin_track", "safe_bottom"]
-            cam_cycle = ["ken_burns_push", "handheld_doc", "punch_zoom"] if not is_doc else ["ken_burns_push", "calm_tripod", "orbit_drift"]
+            # Explanation / Story beat — balanced editorial variety, ALWAYS high contrast!
+            cap_cycle = ["karaoke_highlight", "glass_pill", "reel_bounce", "two_tone_editorial", "split_accent"] if not is_doc else ["cinema_subtitle", "glass_pill", "two_tone_editorial"]
+            plc_cycle = ["safe_bottom", "chin_track", "safe_bottom", "chin_track"]
+            cam_cycle = ["ken_burns_push", "handheld_doc", "punch_zoom", "orbit_drift"] if not is_doc else ["ken_burns_push", "calm_tripod", "orbit_drift"]
             cap = fixed_cap or cap_cycle[i % len(cap_cycle)]
             plc = fixed_place or plc_cycle[i % len(plc_cycle)]
             cam = fixed_cam or cam_cycle[i % len(cam_cycle)]
