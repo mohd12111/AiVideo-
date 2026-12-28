@@ -20,7 +20,7 @@ Install directly using the user's shell (`winget` on Windows, `brew` on macOS, `
 5. **Clarity, 4K & Auto-Versioning first:** Preserve native/4K resolution & source FPS, default grain to `0`, avoid silent upscaling, and ALWAYS allocate new revisions through `src/core/versioning.py` (`v1 -> v2 -> v3`, never overwrite!).
 6. **Direct visual QA:** After every render, inspect `*_QA_SHEET.jpg` and `CINE_SCORE_OVERLAY.png` directly via `read_file` before claiming completion. See [.agents/skills/open-video-studio/SKILL.md](.agents/skills/open-video-studio/SKILL.md).
 7. **Always use `python ovs.py <command>`:**
-   - **Primary Agent-First:** `produce`, `style-learn`, `stock`, `presets`, `toolchain`
+   - **Primary Agent-First:** `blueprint`, `studio-render` *(Expert Bespoke HTML/CSS/SVG/GSAP Mode — zero template ceiling!)*, `produce` *(fast rough cuts)*, `style-learn`, `stock`, `presets`, `toolchain`
    - **Core & QA:** `doctor`, `download`, `edit`, `understand`, `script-plan`, `story-edit`, `direct`, `cine-score`, `learn`, `qa`, `audit-source`, `trace-quality`, `vmaf`, `test`, `hygiene`
    - **Media & Motion:** `merge`, `export-master`, `actor-restore`, `color-match`, `film-look`, `scopes`, `speed-ramp`, `animate`, `camera-op`, `transition`, `polish`, `cutout`, `edl`, `proxy`
    - **Audio & Spatial Graphics:** `transcribe`, `beats`, `mix`, `cinema-mix`, `audio-repair`, `trim-silence`, `captions`, `spatial-captions`, `element`, `preview-styles`, `face-safe`, `parallax`

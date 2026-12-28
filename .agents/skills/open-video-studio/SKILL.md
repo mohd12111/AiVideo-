@@ -18,17 +18,39 @@ Zero web UI, zero server overhead — **you (Antigravity) are the director, visu
    - Run `python ovs.py audit-source "<raw.mp4>"` and `python ovs.py cine-score --video "<raw.mp4>" --out-dir "<analysis_dir>"`.
    - Preserve native/4K resolution & source FPS (`grain=0`, never silently upscale sub-1080p).
 
-3. **Run One-Command Headless Produce (Auto-Versioned `v1 → v2 → v3`)**
-   ```powershell
-   python ovs.py produce `
-     --video "clients/<client>/01_raw_uploads/<ep>/<raw.mp4>" `
-     --prompt "<user creative direction>" `
-     --mode preview `
-     --caption auto --placement auto --camera auto --tx auto
-   ```
-   - `auto` automatically engages **Dynamic Auto Multi-Mix** (multiple caption styles, spatial placements, camera motions & optical transitions tailored per scene!).
-   - Available explicit flags: **15 captions** (`hormozi_pop`, `beast_bold`, `glass_pill`, `outline_ghost`, `two_tone_editorial`, `neon_glow`, `reel_bounce`, ...), **12 spatial placements** (`behind_actor`, `curved_arc`, `curved_under`, `above_head`, `chin_track`, `side_callout`, `diagonal_tilt`, ...), **7 cameras** (`snap_hook_zoom`, `punch_zoom`, `ken_burns_push`, `handheld_doc`, `orbit_drift`, `calm_tripod`), **18 optical transitions**.
-   - Run `python ovs.py presets` to see the exact JSON catalog.
+## Two Editing Modes — Default to **Expert Bespoke Mode**!
+
+- **Mode A — Bespoke Expert Mode (DEFAULT for every client/hero video — Zero Template Ceiling!)**
+  Never settle for fixed dropdown presets! Scaffold an editable **HyperFrames + GSAP** project, **hand-craft custom animations, SVG diagrams, kinetic captions, camera rigs & optical transitions tailored to that exact script**, then check & render:
+  ```powershell
+  # 1. Scaffold versioned studio project (graded 4K video + RNNoise audio + Whisper word timing + YuNet anchor + DIRECTOR_BRIEF.md)
+  python ovs.py blueprint --video "clients/<client>/01_raw_uploads/<ep>/<raw.mp4>" --prompt "<creative direction>"
+
+  # 2. EDIT the HTML/CSS/SVG/GSAP files directly like a senior motion designer!
+  #    - index.html                      -> bespoke GSAP camera choreography (zooms, drifts, resets, top-logo safe!)
+  #    - compositions/captions.html      -> unlimited per-word kinetic typography, curved <textPath>, strokes, capsules, 3D flips
+  #    - compositions/motion_elements.html -> custom animated SVG explainer diagrams, spec cards, comparison splits, counters
+  #    - compositions/transitions.html   -> light leaks, radial irises, shutters, film burns, luma dips
+  #    (Optional: render Blender 5.3 3D cutaways or verified local photos into assets/ and embed them!)
+
+  # 3. Verify lint + WCAG contrast + face-overlap + craft:
+  hyperframes check "<studio_dir>" --json
+
+  # 4. Render versioned preview/final MP4 + QA contact sheet + Cine Score:
+  python ovs.py studio-render --project "<studio_dir>" --mode preview
+  ```
+
+- **Mode B — Fast Rough-Cut Mode (Quick drafts / batch previews only)**
+  ```powershell
+  python ovs.py produce `
+    --video "clients/<client>/01_raw_uploads/<ep>/<raw.mp4>" `
+    --prompt "<user creative direction>" `
+    --mode preview `
+    --caption auto --placement auto --camera auto --tx auto
+  ```
+  - Auto-engages **Dynamic Auto Multi-Mix** (multiple caption styles, spatial placements, animated `zoompan` cameras & optical transitions).
+  - Unverified stock auto-fetching is **opt-in** (`--fetch-stock`) so blind Whisper words never pull off-topic images. Always visually inspect any fetched stock before rendering!
+  - Run `python ovs.py presets` to see the fast-draft catalog.
 
 4. **Visually Inspect the REAL Output Frames (Your Superpower!)**
    - **ALWAYS** open the generated `*_QA_SHEET.jpg` and `CINE_SCORE_OVERLAY.png` using `read_file`.

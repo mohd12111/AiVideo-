@@ -4,8 +4,10 @@ Open Video Studio v8.0 — Agent-First & CLI-First Video Engine.
 Zero browser UI, zero web server — designed to run directly inside Antigravity,
 VS Code, Claude Code, Cursor, PowerShell, CMD, macOS & Linux.
 
-Primary Agent-First Entry:
-  python ovs.py produce --video raw.mp4 --prompt "Viral Hormozi Reel" [--mode preview|final]
+Primary Agent-First Entries:
+  python ovs.py blueprint --video raw.mp4 --prompt "Custom motion edit"  # EXPERT MODE (Unlimited HTML/SVG/GSAP!)
+  python ovs.py studio-render --project <studio_dir> --mode preview|final # Check, 4K render, version & QA sheet
+  python ovs.py produce --video raw.mp4 --prompt "Fast draft reel"       # Fast rough-cut mode (FFmpeg + ASS)
                         [--caption auto|hormozi_pop|...] [--placement auto|behind_actor|curved_arc|...]
                         [--camera auto|snap_hook_zoom|...] [--tx auto|whip_left|...] [--json]
 
@@ -44,6 +46,8 @@ SRC = ROOT / "src"
 
 COMMANDS: dict[str, Path] = {
     # Primary Agent-First Pipeline
+    "blueprint":        SRC / "core" / "bespoke_director.py",
+    "studio-render":    SRC / "core" / "bespoke_director.py",
     "produce":          SRC / "core" / "produce.py",
     # Core, Style & QA
     "doctor":           SRC / "core" / "doctor.py",
@@ -141,7 +145,12 @@ def main() -> None:
         sys.exit(2)
 
     py = pick_python()
-    res = subprocess.run([py, str(COMMANDS[cmd_name]), *sys.argv[2:]])
+    extra_args = sys.argv[2:]
+    if cmd_name == "blueprint":
+        extra_args = ["create", *extra_args]
+    elif cmd_name == "studio-render":
+        extra_args = ["render", *extra_args]
+    res = subprocess.run([py, str(COMMANDS[cmd_name]), *extra_args])
     sys.exit(res.returncode)
 
 
