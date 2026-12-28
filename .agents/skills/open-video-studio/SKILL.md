@@ -28,7 +28,7 @@ Zero web UI, zero server overhead — **you (Antigravity) are the director, visu
 
   # 2. EDIT the HTML/CSS/SVG/GSAP files directly like a senior motion designer!
   #    - index.html                      -> bespoke GSAP camera choreography (zooms, drifts, resets, top-logo safe!)
-  #    - compositions/captions.html      -> unlimited per-word kinetic typography, curved <textPath>, strokes, capsules, 3D flips
+  #    - compositions/captions.html      -> ONE cohesive caption system suited to the video's brand & cards (vary keyword pop/size/motion inside that ONE family — never randomly jump between mismatched fonts unless asked!)
   #    - compositions/motion_elements.html -> custom animated SVG explainer diagrams, spec cards, comparison splits, counters
   #    - compositions/transitions.html   -> light leaks, radial irises, shutters, film burns, luma dips
   #    (Optional: render Blender 5.3 3D cutaways or verified local photos into assets/ and embed them!)

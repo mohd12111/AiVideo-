@@ -364,6 +364,20 @@ def _build_index_html(
 """
 
 
+def _pick_suited_caption_mode(prompt: str) -> str:
+    """Choose ONE cohesive caption design family suited to the video's tone & brand."""
+    pl = (prompt or "").lower()
+    if any(k in pl for k in ("hormozi", "mrbeast", "beast", "high energy", "viral")):
+        return "mode-pop"
+    if any(k in pl for k in ("luxury", "editorial", "magazine", "cinema", "documentary", "story")):
+        return "mode-editorial"
+    if any(k in pl for k in ("industrial", "engineering", "technical", "manufacturing", "b2b")):
+        return "mode-underline"
+    if any(k in pl for k in ("side", "column", "stack")):
+        return "mode-stack"
+    return "mode-glass"
+
+
 def _build_captions_html(
     groups: list[dict[str, Any]],
     beats: list[dict[str, Any]],
@@ -373,17 +387,21 @@ def _build_captions_html(
     video_dur: float,
     accent_soft: str,
     face_box: dict[str, float] | None,
+    prompt: str = "",
 ) -> str:
     """
-    Generate editable per-word kinetic HTML/CSS/GSAP captions rotating 6 distinct
-    editorial designs per narrative beat — agents can freely redesign any beat!
+    Generate ONE cohesive, brand-suited kinetic HTML/CSS/GSAP caption system
+    (human-editor rule: never jump between mismatched fonts unless asked!).
+    Agents can freely redesign the signature style per video!
     """
     is_vert = stage_h > stage_w
     bottom_px = int(stage_h * (0.27 if is_vert else 0.11))
     chin_px = int(stage_h * min(0.71, max(0.56, ((face_box["y"] + face_box["h"] + 0.10) if face_box else 0.64)))) if is_vert else int(stage_h * 0.84)
 
-    # 6 distinct bespoke visual modes rotating cleanly per narrative beat (open to infinite editing!)
+    pl = (prompt or "").lower()
+    want_multi = any(k in pl for k in ("multi caption", "multiple caption", "different caption", "mix caption"))
     beat_modes = ["mode-pop", "mode-glass", "mode-editorial", "mode-underline", "mode-stack", "mode-badge"]
+    suited_mode = _pick_suited_caption_mode(prompt)
 
     def _beat_idx(t: float) -> int:
         for i, b in enumerate(beats):
@@ -397,7 +415,7 @@ def _build_captions_html(
         st, en = grp["start"], grp["end"]
         dur = round(max(0.25, en - st), 3)
         bi = _beat_idx((st + en) * 0.5)
-        mode = beat_modes[bi % len(beat_modes)]
+        mode = beat_modes[bi % len(beat_modes)] if want_multi else suited_mode
         hi_idx = max(range(len(grp["words"])), key=lambda k: len(re.sub(r"\W", "", grp["words"][k]["word"])))
         wspans = []
         for wi, wd in enumerate(grp["words"]):
@@ -945,6 +963,7 @@ def create_blueprint(
         _build_captions_html(
             cap_groups, beats, stage_w=stage_w, stage_h=stage_h,
             video_dur=video_dur, accent_soft=accent_soft, face_box=face_box,
+            prompt=f"{prompt} {biz_summary}",
         ),
         encoding="utf-8",
     )

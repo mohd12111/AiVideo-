@@ -221,17 +221,39 @@ def build_dynamic_auto_mix(
     pl = (prompt or "").lower()
     is_reel = any(k in pl for k in ("reel", "short", "tiktok", "instagram", "viral", "fast", "hormozi", "beast"))
     is_doc = any(k in pl for k in ("documentary", "netflix", "calm", "story", "cinema"))
-    is_lux = any(k in pl for k in ("luxury", "premium", "gold", "editorial", "apple"))
+    is_lux = any(k in pl for k in ("luxury", "premium", "gold", "editorial"))
+    is_tech = any(k in pl for k in ("industrial", "engineering", "tech", "apple", "saas", "software", "keynote", "product", "b2b", "explainer"))
+    # Real human-editor rule: keep ONE cohesive caption style that suits the video!
+    # Only mix multiple different caption styles if explicitly requested.
+    want_multi_caps = (requested_cap == "multi_mix") or any(
+        k in pl for k in ("multi caption", "multiple caption", "different caption", "mix caption", "varied caption")
+    )
 
-    fixed_cap = "" if requested_cap in ("", "auto") else requested_cap
+    fixed_cap = "" if requested_cap in ("", "auto", "multi_mix") else requested_cap
     fixed_place = "" if requested_place in ("", "auto") else requested_place
     fixed_cam = "" if requested_cam in ("", "auto") else requested_cam
     fixed_tx = "" if requested_tx in ("", "auto", "auto_cinema") else requested_tx
 
+    # Pick the single BEST signature caption style matching THIS video's tone & brand
+    if fixed_cap:
+        suited_cap = fixed_cap
+    elif any(k in pl for k in ("hormozi", "mrbeast", "beast")):
+        suited_cap = "hormozi_pop" if "hormozi" in pl else "beast_bold"
+    elif is_lux:
+        suited_cap = "two_tone_editorial"
+    elif is_doc:
+        suited_cap = "cinema_subtitle"
+    elif is_tech:
+        suited_cap = "glass_pill"
+    elif is_reel:
+        suited_cap = "bold_creator"
+    else:
+        suited_cap = "glass_pill"
+
     total = max(1, len(scenes_info))
     tx_pool_reel = ["whip_left", "zoom_in", "whip_right", "circle_open", "film_burn", "slide_left"]
     tx_pool_calm = ["dissolve", "luma_fade", "dissolve", "circle_open", "slide_right"]
-    tx_pool = tx_pool_reel if is_reel else (tx_pool_calm if is_doc else ["whip_left", "zoom_in", "dissolve", "circle_open", "whip_right", "slide_left"])
+    tx_pool = tx_pool_reel if is_reel else (tx_pool_calm if is_doc else ["dissolve", "whip_left", "zoom_in", "whip_right", "luma_fade"])
 
     out: list[dict[str, str]] = []
     for i, sc in enumerate(scenes_info):
@@ -241,37 +263,31 @@ def build_dynamic_auto_mix(
         is_q = "?" in txt or txt.startswith(("why ", "how ", "what ", "did you", "but did"))
 
         if i == 0:
-            # Opening Hook — scroll-stopping bold contrast + snap zoom!
-            cap = fixed_cap or ("hormozi_pop" if not is_doc else "two_tone_editorial")
-            plc = fixed_place or ("safe_bottom" if is_doc else "hook_to_bottom")
+            cap = suited_cap if not want_multi_caps else ("hormozi_pop" if not is_doc else "two_tone_editorial")
+            plc = fixed_place or "safe_bottom"
             cam = fixed_cam or ("snap_hook_zoom" if not is_doc else "ken_burns_push")
             tx = "none"
         elif i == total - 1:
-            # Closing / CTA — unmistakable punch + clean lock frame!
-            cap = fixed_cap or ("beast_bold" if is_reel else ("two_tone_editorial" if is_lux else "bold_creator"))
+            cap = suited_cap if not want_multi_caps else ("beast_bold" if is_reel else ("two_tone_editorial" if is_lux else "bold_creator"))
             plc = fixed_place or "safe_bottom"
             cam = fixed_cam or "calm_tripod"
             tx = fixed_tx or ("film_burn" if is_lux else "luma_fade")
         elif has_broll:
-            # Product / B-roll scene — crisp frosted glass readability so captions NEVER fight the B-roll!
-            cap = fixed_cap or ("glass_pill" if not is_lux else "two_tone_editorial")
+            cap = suited_cap if not want_multi_caps else ("glass_pill" if not is_lux else "two_tone_editorial")
             plc = fixed_place or "safe_bottom"
             cam = fixed_cam or "orbit_drift"
             tx = fixed_tx or tx_pool[(i - 1) % len(tx_pool)]
         elif has_num or is_q:
-            # Key point, stat, question — dynamic retention & style shift!
             q_caps = ["hormozi_pop", "stacked_punch", "reel_bounce", "split_accent"]
-            cap = fixed_cap or (q_caps[i % len(q_caps)] if not is_doc else "two_tone_editorial")
-            plc = fixed_place or ("chin_track" if i % 2 == 0 else "side_callout")
+            cap = suited_cap if not want_multi_caps else (q_caps[i % len(q_caps)] if not is_doc else "two_tone_editorial")
+            plc = fixed_place or ("chin_track" if want_multi_caps else "safe_bottom")
             cam = fixed_cam or "punch_zoom"
             tx = fixed_tx or tx_pool[(i - 1) % len(tx_pool)]
         else:
-            # Explanation / Story beat — balanced editorial variety, ALWAYS high contrast!
             cap_cycle = ["karaoke_highlight", "glass_pill", "reel_bounce", "two_tone_editorial", "split_accent"] if not is_doc else ["cinema_subtitle", "glass_pill", "two_tone_editorial"]
-            plc_cycle = ["safe_bottom", "chin_track", "safe_bottom", "chin_track"]
+            cap = suited_cap if not want_multi_caps else cap_cycle[i % len(cap_cycle)]
+            plc = fixed_place or "safe_bottom"
             cam_cycle = ["ken_burns_push", "handheld_doc", "punch_zoom", "orbit_drift"] if not is_doc else ["ken_burns_push", "calm_tripod", "orbit_drift"]
-            cap = fixed_cap or cap_cycle[i % len(cap_cycle)]
-            plc = fixed_place or plc_cycle[i % len(plc_cycle)]
             cam = fixed_cam or cam_cycle[i % len(cam_cycle)]
             tx = fixed_tx or tx_pool[(i - 1) % len(tx_pool)]
 
