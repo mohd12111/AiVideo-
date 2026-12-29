@@ -386,6 +386,7 @@ def _append_log(line: str, progress: int | None = None) -> None:
 
 def _run_cmd_streaming(cmd: list[str]) -> int:
     _append_log(f"$ {' '.join(cmd)}")
+    NO_WIN = subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0
     proc = subprocess.Popen(
         cmd,
         cwd=str(ROOT),
@@ -394,6 +395,7 @@ def _run_cmd_streaming(cmd: list[str]) -> int:
         text=True,
         encoding="utf-8",
         errors="replace",
+        creationflags=NO_WIN,
     )
     assert proc.stdout is not None
     for line in proc.stdout:
@@ -485,12 +487,18 @@ def create_shortcuts(desktop: bool = True, start_menu: bool = False) -> dict[str
                 f"$s.TargetPath = '{pyw.replace(chr(39), chr(39)*2)}'; "
                 f"$s.Arguments = '\"{ovs_script.replace(chr(39), chr(39)*2)}\" desktop'; "
                 f"$s.WorkingDirectory = '{str(ROOT).replace(chr(39), chr(39)*2)}'; "
+                "$s.WindowStyle = 7; "
                 "$s.Description = 'Open Video Studio Desktop'; "
             )
             if ico:
                 ps += f"$s.IconLocation = '{ico.replace(chr(39), chr(39)*2)}'; "
             ps += "$s.Save()"
-            r = subprocess.run(["powershell", "-NoProfile", "-Command", ps], capture_output=True, text=True)
+            r = subprocess.run(
+                ["powershell", "-NoProfile", "-Command", ps],
+                capture_output=True,
+                text=True,
+                creationflags=subprocess.CREATE_NO_WINDOW,
+            )
             if r.returncode != 0:
                 raise RuntimeError(r.stderr.strip() or "PowerShell shortcut creation failed")
 

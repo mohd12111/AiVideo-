@@ -513,21 +513,42 @@
         </div>
       </section>
 
-      <!-- TAB 6: CLIENTS PORTAL & PROFILE -->
-      <section role="region" aria-labelledby="nav-clients" id="panel-clients" hidden>
+      <!-- TAB 6A: CLIENTS LIST PAGE (SEPARATE FROM FOLDERS) -->
+      <section role="region" aria-labelledby="nav-clients" id="panel-clients">
         <div class="panel-inner">
           <div class="grid-4" id="cpStats">
+            <div class="stat-card"><div class="lbl">Total Clients</div><div class="val" id="cpTotalClients">0</div></div>
             <div class="stat-card"><div class="lbl">Episodes</div><div class="val" id="cpEps">0</div></div>
             <div class="stat-card"><div class="lbl">Final Deliveries</div><div class="val" id="cpFinals">0</div></div>
             <div class="stat-card"><div class="lbl">Saved Quotes</div><div class="val" id="cpQuotes">0</div></div>
-            <div class="stat-card"><div class="lbl">Taste Approvals</div><div class="val" id="cpTaste">0</div></div>
           </div>
           <div class="card">
-            <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:10px;">
+            <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:12px;">
               <h3 style="margin:0;">All Clients</h3>
               <button type="button" class="btn btn-sm btn-accent" id="cpNewClientBtn">+ New Client</button>
             </div>
             <div id="cpClientCards" class="client-grid"></div>
+          </div>
+          <div class="card">
+            <h3>Clients Directory</h3>
+            <div class="table-wrap">
+              <table>
+                <thead><tr><th>Client</th><th>Contact</th><th>Industry</th><th class="num">Folders</th><th class="num">Action</th></tr></thead>
+                <tbody id="cpDirectoryRows"></tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- TAB 6B: SEPARATE CLIENT FOLDERS PAGE -->
+      <section role="region" aria-label="Client folders" id="panel-folders" hidden>
+        <div class="panel-inner">
+          <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;">
+            <button type="button" class="btn btn-sm" id="backToClientsBtn">&larr; Back to Clients</button>
+            <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+              <span class="ep-sub" id="cpTasteWrap">Taste Approvals: <strong id="cpTaste">0</strong></span>
+            </div>
           </div>
           <div class="card">
             <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:12px;">
@@ -643,15 +664,6 @@
               <label class="field">Portal Notes / Brand Guidelines
                 <textarea id="cpNotes" rows="3" placeholder="Tone of voice, forbidden words, preferred caption style, delivery notes..."></textarea>
               </label>
-            </div>
-          </div>
-          <div class="card">
-            <h3>All Clients Directory</h3>
-            <div class="table-wrap">
-              <table>
-                <thead><tr><th>Client</th><th>Contact</th><th>Industry</th><th class="num">Episodes</th><th class="num">Action</th></tr></thead>
-                <tbody id="cpDirectoryRows"></tbody>
-              </table>
             </div>
           </div>
         </div>
@@ -954,12 +966,13 @@
 
     // Sidebar Views & Episode Tabs
     const MGMT_VIEWS = {
-      clients: { title: "Clients Portal & Profiles", meta: "Manage client brand kits, contact info, delivery stats, and notes." },
+      clients: { title: "Clients", meta: "Select any client to open its separate Raw, Previews, Finals, Thumbnails & Plan folders." },
+      folders: { title: "Client Folders", meta: "Manage Raw, Previews, Final Exports, Thumbnails, Storyboard, B-Roll & Profile." },
       leads: { title: "Leads Management", meta: "Track prospects, follow-ups, convert won leads to clients, and send quotes." },
       quotes: { title: "Pricing & Quotations", meta: "Create printable A4/PDF quotations for existing clients and new prospects." },
       settings: { title: "Settings & Updates", meta: "Configure studio defaults, check for new updates, and manage desktop shortcuts." },
     };
-    const ALL_PANELS = ["upload", "plan", "previews", "finals", "qa", "clients", "leads", "quotes", "settings"];
+    const ALL_PANELS = ["upload", "plan", "previews", "finals", "qa", "clients", "folders", "leads", "quotes", "settings"];
     const tabs = Array.from(document.querySelectorAll('#tablist [role="tab"]'));
     const navItems = Array.from(document.querySelectorAll('.nav-item[data-view]'));
 
@@ -968,7 +981,7 @@
       const isEp = view === "episode";
       $("tablist").hidden = !isEp;
       $("kpis").hidden = !isEp;
-      navItems.forEach((n) => n.setAttribute("aria-current", String(n.dataset.view === view)));
+      navItems.forEach((n) => n.setAttribute("aria-current", String(n.dataset.view === view || (view === "folders" && n.dataset.view === "clients"))));
       document.querySelectorAll(".ep-btn").forEach((b) => b.setAttribute("aria-current", String(isEp && b.dataset.ep === state.episode)));
       ALL_PANELS.forEach((name) => {
         const el = $(`panel-${name}`);
@@ -1016,6 +1029,7 @@
       const d = await r.json();
       state.clients = d.clients || [];
       $("navClientsCount").textContent = state.clients.length;
+      if ($("cpTotalClients")) $("cpTotalClients").textContent = state.clients.length;
       const sel = $("clientSelect");
       if (!state.clients.length) {
         sel.innerHTML = '<option value="">No clients yet</option>';
@@ -1062,8 +1076,8 @@
       state.episode = "";
       $("clientSelect").value = slug;
       renderClientDirectory();
+      showView("folders");
       await Promise.all([loadProjects(), loadQuotes(), loadClientProfile()]);
-      toast(`Opened ${slug}`);
     };
 
     async function loadClientProfile() {
@@ -1777,6 +1791,7 @@
     $("cpThumbUpload").addEventListener("change", (e) => { if (e.target.files.length) uploadFiles(e.target.files, "thumbnail"); e.target.value = ""; });
     $("thumbFileInput").addEventListener("change", (e) => { if (e.target.files.length) uploadFiles(e.target.files, "thumbnail"); e.target.value = ""; });
 
+    if ($("backToClientsBtn")) $("backToClientsBtn").addEventListener("click", () => showView("clients"));
     showView("clients");
     Promise.all([loadPricing(), loadSettings(), loadClients(), loadLeads()]);
     if (new URLSearchParams(window.location.search).get("wizard") === "1") openWizard();
