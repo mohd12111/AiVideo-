@@ -13,7 +13,7 @@ Install directly using the user's shell (`winget` on Windows, `brew` on macOS, `
 5. Verify everything passes: `python ovs.py toolchain` & `python ovs.py doctor --no-write-profile`.
 
 ## Core Rules
-1. **100% local, zero-token, zero browser UI:** Browser/GUI Studio (`src/studio/`) was retired in `v8.0.0` (preserved at Git tag `v7.5.0-last-ui`). Edit directly via `python ovs.py <command>` + direct visual frame inspection (`read_file`).
+1. **100% local, zero-token, zero in-browser editor:** Browser/GUI editing Studio (`src/studio/`) was retired in `v8.0.0` (preserved at Git tag `v7.5.0-last-ui`). Edit strictly via `python ovs.py <command>` + direct visual frame inspection (`read_file`). *(Planned opt-in companion in [docs/ROADMAP.md](docs/ROADMAP.md): a local **read-only** Upload / Preview / Final-Export Dashboard — strictly NO editing in the browser.)*
 2. **Universal (product-agnostic):** Every preset, blueprint, and template must work for **any product or business** — zero private client names, logos, or hardcoded drive paths.
 3. **Zero fabricated ad claims:** Ad copy, ratings, prices, and trust facts come strictly from the user's `ad_brief.json`.
 4. **Canonical `clients/` layout:** Resolve every project path through `src/core/paths.py` (`clients/<client>/{01_raw_uploads,assets,02_auto_workspace,03_final_deliveries}`).
