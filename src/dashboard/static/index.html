@@ -427,7 +427,6 @@
       <div>
         <h1>Open Video Studio</h1>
       </div>
-      <span class="pill-ro">Editing in Antigravity Only · Portal, Leads &amp; Quotes</span>
     </div>
     <div class="top-actions">
       <button type="button" class="btn btn-soft" id="newClientBtn">+ Client</button>
@@ -1108,7 +1107,7 @@
           </svg>
           <div>
             <h2 id="wizTitle">Open Video Studio — Setup Wizard</h2>
-            <div class="ep-meta">100% local desktop software · Editing in Antigravity only</div>
+            <div class="ep-meta">100% local desktop software · Works with VS Code, Antigravity, Cursor &amp; CLI</div>
           </div>
         </div>
         <button type="button" class="btn" id="wizCloseBtn" aria-label="Close wizard">Close</button>
@@ -1126,7 +1125,7 @@
             <p class="ep-meta" style="font-size:13px;line-height:1.6;">
               This guided wizard verifies your local tools, installs optional Python components (native desktop window,
               Whisper transcription, 3D actor cutout, audio beat sync, and free CC0 models), and creates a one-click
-              <strong>Desktop Shortcut</strong>. All video editing runs strictly inside <strong>Antigravity / CLI</strong>.
+              <strong>Desktop Shortcut</strong>. All video editing runs locally inside <strong>your AI IDE or CLI</strong> (VS Code, Antigravity, Cursor, Claude Code).
             </p>
             <div class="grid-2" style="margin-top:12px;">
               <div class="item-row"><span>Workspace</span><code id="wizRootPath" style="font-size:11px;color:#1e3a8a;">-</code></div>
@@ -1423,7 +1422,7 @@
       if ($("cpMultiList")) $("cpMultiList").innerHTML = '<div class="empty">No multi-aspect exports yet.</div>';
       if ($("cpPublishList")) $("cpPublishList").innerHTML = '<div class="empty">No publish pack files yet.</div>';
       if ($("cpQaSheets")) $("cpQaSheets").innerHTML = '<div class="empty">No QA sheets yet.</div>';
-      if ($("cpSbSheet")) $("cpSbSheet").innerHTML = emptyCardHtml("No storyboard yet", "Once a plan is generated in Antigravity, the visual storyboard appears here.");
+      if ($("cpSbSheet")) $("cpSbSheet").innerHTML = emptyCardHtml("No storyboard yet", "Once a plan is generated from your AI IDE or CLI, the visual storyboard appears here.");
       if ($("cpPlanMd")) $("cpPlanMd").textContent = "No plan yet.";
       if ($("cpSbMd")) $("cpSbMd").textContent = "No storyboard yet.";
       if ($("cpReviewLink")) $("cpReviewLink").hidden = true;
