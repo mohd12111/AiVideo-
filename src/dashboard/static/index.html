@@ -454,11 +454,6 @@
           <span>Pipeline</span>
           <span class="nav-count" id="navPipeCount">0</span>
         </button>
-        <button type="button" class="nav-item" id="nav-leads" data-view="leads" aria-current="false">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3v18h18"/><path d="m19 9-5 5-4-4-3 3"/></svg>
-          <span>Leads</span>
-          <span class="nav-count" id="navLeadsCount">0</span>
-        </button>
         <button type="button" class="nav-item" id="nav-quotes" data-view="quotes" aria-current="false">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/><path d="M9 15h6"/><path d="M9 11h6"/></svg>
           <span>Pricing &amp; Quotes</span>
@@ -660,6 +655,7 @@
                 <option value="PREVIEW">Preview Ready</option>
                 <option value="FINAL">Final Delivered</option>
               </select>
+              <button type="button" class="btn btn-sm btn-accent" id="openLeadModalBtn">+ New Lead</button>
             </div>
           </div>
           <div id="pipePaneWork">
@@ -977,6 +973,47 @@
         </div>
       </section>
     </main>
+  </div>
+
+  <!-- NEW LEAD POPUP MODAL -->
+  <div class="wiz-backdrop" id="leadModal" hidden role="dialog" aria-modal="true" aria-labelledby="leadModalTitle">
+    <div class="wiz-dialog" style="width:min(620px,100%);">
+      <div class="wiz-head">
+        <div>
+          <h2 id="leadModalTitle">Add New Lead</h2>
+          <div class="ep-meta">Save a new prospect directly into your Leads Pipeline</div>
+        </div>
+        <button type="button" class="btn btn-sm" id="leadModalCloseBtn" aria-label="Close lead form">Close</button>
+      </div>
+      <div class="wiz-body" style="background:var(--surface);">
+        <div class="form-row">
+          <label class="field">Lead Name *<input type="text" id="mlName" placeholder="Full name" /></label>
+          <label class="field">Company / Brand<input type="text" id="mlCompany" placeholder="Company name" /></label>
+        </div>
+        <div class="form-row">
+          <label class="field">Email<input type="email" id="mlEmail" placeholder="name@company.com" /></label>
+          <label class="field">Phone / WhatsApp<input type="text" id="mlPhone" placeholder="+91 / +1..." /></label>
+        </div>
+        <div class="form-row">
+          <label class="field">Source
+            <select id="mlSource"><option>Instagram</option><option>LinkedIn</option><option>YouTube</option><option>Referral</option><option>Website</option><option>Direct</option></select>
+          </label>
+          <label class="field">Service Interest<input type="text" id="mlService" value="Monthly Reels / Editing" /></label>
+        </div>
+        <div class="form-row">
+          <label class="field">Estimated Budget<input type="text" id="mlBudget" placeholder="e.g. ₹25,000 / $500" /></label>
+          <label class="field">Stage
+            <select id="mlStage"><option>New</option><option>Contacted</option><option>Proposal Sent</option><option>Negotiation</option></select>
+          </label>
+          <label class="field">Next Follow-Up<input type="date" id="mlFollowUp" /></label>
+        </div>
+        <label class="field">Notes<textarea id="mlNotes" rows="2" placeholder="Project scope, deadline, or call summary..."></textarea></label>
+      </div>
+      <div class="wiz-foot">
+        <button type="button" class="btn" id="leadModalCancelBtn">Cancel</button>
+        <button type="button" class="btn btn-accent" id="mlSaveBtn">Save Lead</button>
+      </div>
+    </div>
   </div>
 
   <!-- IN-APP ASPECT-AWARE VIDEO PLAYER MODAL -->
@@ -1616,8 +1653,10 @@
       const r = await fetch("/api/leads");
       const d = await r.json();
       state.leads = d.leads || [];
-      $("navLeadsCount").textContent = state.leads.length;
+      if ($("navLeadsCount")) $("navLeadsCount").textContent = state.leads.length;
+      if ($("dbLeads")) $("dbLeads").textContent = state.leads.filter((x) => !["Won", "Lost"].includes(x.stage)).length;
       renderLeads();
+      renderPipelineBoards();
     }
     function renderLeads() {
       const filter = $("ldFilterStage").value;
@@ -2125,6 +2164,7 @@
                 <div style="display:flex;gap:6px;margin-top:6px;">
                   <button type="button" class="btn btn-sm btn-soft" onclick="quoteFromLead('${esc(l.id)}')">Quote</button>
                   <button type="button" class="btn btn-sm" onclick="convertLead('${esc(l.id)}')">Convert</button>
+                  <button type="button" class="btn btn-sm btn-danger" onclick="deleteLead('${esc(l.id)}')">Del</button>
                 </div>
               </div>`).join("") : '<div class="ep-sub" style="padding:8px 2px;">No leads</div>'}
           </div>`;
@@ -2224,6 +2264,41 @@
       } else toast(d.error || "Logo upload failed");
       e.target.value = "";
     });
+
+    // New Lead Popup Modal handlers
+    function openLeadModal() { $("leadModal").hidden = false; $("mlName").focus(); }
+    function closeLeadModal() { $("leadModal").hidden = true; }
+    if ($("openLeadModalBtn")) $("openLeadModalBtn").addEventListener("click", openLeadModal);
+    if ($("leadModalCloseBtn")) $("leadModalCloseBtn").addEventListener("click", closeLeadModal);
+    if ($("leadModalCancelBtn")) $("leadModalCancelBtn").addEventListener("click", closeLeadModal);
+    if ($("leadModal")) $("leadModal").addEventListener("click", (e) => { if (e.target === $("leadModal")) closeLeadModal(); });
+    if ($("mlSaveBtn")) $("mlSaveBtn").addEventListener("click", async () => {
+      const name = $("mlName").value.trim();
+      if (!name) { toast("Lead name is required"); return; }
+      const r = await fetch("/api/leads", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          name,
+          company: $("mlCompany").value.trim(),
+          email: $("mlEmail").value.trim(),
+          phone: $("mlPhone").value.trim(),
+          source: $("mlSource").value,
+          service: $("mlService").value.trim(),
+          budget: $("mlBudget").value.trim(),
+          stage: $("mlStage").value,
+          follow_up: $("mlFollowUp").value,
+          notes: $("mlNotes").value.trim(),
+        }),
+      });
+      if (r.ok) {
+        ["mlName", "mlCompany", "mlEmail", "mlPhone", "mlBudget", "mlFollowUp", "mlNotes"].forEach((id) => { $(id).value = ""; });
+        closeLeadModal();
+        await loadLeads();
+        toast("Lead added!");
+      }
+    });
+    document.addEventListener("keydown", (e) => { if (e.key === "Escape" && $("leadModal") && !$("leadModal").hidden) closeLeadModal(); });
 
     if ($("backToClientsBtn")) $("backToClientsBtn").addEventListener("click", () => showView("clients"));
     showView("dashboard");
