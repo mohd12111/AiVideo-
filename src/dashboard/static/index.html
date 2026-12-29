@@ -328,6 +328,19 @@
     .sub-card:hover, .sub-card.active { border-color: var(--accent); background: var(--accent-soft); }
     .sub-price { font-size: 20px; font-weight: 800; color: var(--accent); }
     .logo-preview { width: 54px; height: 54px; object-fit: contain; border-radius: 10px; border: 1px solid var(--line); background: #fff; padding: 4px; }
+    .pipe-toolbar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-3); margin-bottom: var(--space-3); }
+    .pipe-filters { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
+    .pipe-tabs { display: inline-flex; gap: 4px; padding: 4px; border-radius: 10px; background: var(--surface-2); border: 1px solid var(--line); }
+    .pipe-tab { border: 0; background: transparent; padding: 6px 14px; border-radius: 7px; font-size: 13px; font-weight: 600; color: var(--muted); cursor: pointer; transition: background var(--t-fast), color var(--t-fast); }
+    .pipe-tab[aria-selected="true"] { background: var(--surface); color: var(--accent); box-shadow: var(--shadow-sm); }
+    /* In-App Aspect-Aware Video Player Modal */
+    .vmodal-backdrop { position: fixed; inset: 0; background: rgba(15, 23, 42, 0.72); backdrop-filter: blur(6px); display: flex; align-items: center; justify-content: center; padding: 20px; z-index: 70; }
+    .vmodal-dialog { background: var(--surface); border: 1px solid var(--line); border-radius: 16px; box-shadow: 0 28px 72px rgba(15,23,42,0.45); overflow: hidden; display: flex; flex-direction: column; max-width: min(1040px, 96vw); max-height: 92vh; width: auto; min-width: min(360px, 94vw); }
+    .vmodal-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 12px 16px; border-bottom: 1px solid var(--line); background: var(--surface); }
+    .vmodal-title { margin: 0; font-size: 14.5px; font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .vmodal-stage { background: #0b1120; display: flex; align-items: center; justify-content: center; overflow: hidden; flex: 1; min-height: 220px; }
+    .vmodal-stage video { display: block; max-width: 92vw; max-height: 70vh; width: auto; height: auto; background: #000; }
+    .vmodal-foot { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 10px; padding: 10px 16px; border-top: 1px solid var(--line); background: #f8fafc; font-size: 12px; color: var(--muted); }
     .video-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: var(--space-4); }
     .video-card {
       background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius);
@@ -630,10 +643,32 @@
         </div>
       </section>
 
-      <!-- TAB 6C: PRODUCTION PIPELINE -->
+      <!-- TAB 6C: PRODUCTION & LEADS PIPELINE -->
       <section role="region" aria-labelledby="nav-pipeline" id="panel-pipeline" hidden>
         <div class="panel-inner">
-          <div class="pipeline-grid" id="pipelineBoard"></div>
+          <div class="pipe-toolbar">
+            <div class="pipe-tabs" role="tablist" aria-label="Pipeline views">
+              <button type="button" class="pipe-tab" id="pipeTabWork" aria-selected="true">Work Pipeline</button>
+              <button type="button" class="pipe-tab" id="pipeTabLeads" aria-selected="false">New Leads</button>
+            </div>
+            <div class="pipe-filters">
+              <input type="text" id="pipeSearch" placeholder="Search project or lead..." aria-label="Search pipeline" style="min-width:190px;" />
+              <select id="pipeClientFilter" aria-label="Filter by client"><option value="ALL">All Clients</option></select>
+              <select id="pipeStageFilter" aria-label="Filter by stage">
+                <option value="ALL">All Stages</option>
+                <option value="RAW">Raw Footage</option>
+                <option value="PLANNED">Planned</option>
+                <option value="PREVIEW">Preview Ready</option>
+                <option value="FINAL">Final Delivered</option>
+              </select>
+            </div>
+          </div>
+          <div id="pipePaneWork">
+            <div class="pipeline-grid" id="pipelineBoard"></div>
+          </div>
+          <div id="pipePaneLeads" hidden>
+            <div class="pipeline-grid" id="leadsPipelineBoard"></div>
+          </div>
         </div>
       </section>
 
@@ -943,6 +978,29 @@
         </div>
       </section>
     </main>
+  </div>
+
+  <!-- IN-APP ASPECT-AWARE VIDEO PLAYER MODAL -->
+  <div class="vmodal-backdrop" id="videoModal" hidden role="dialog" aria-modal="true" aria-labelledby="vmodalTitle">
+    <div class="vmodal-dialog">
+      <div class="vmodal-head">
+        <div style="min-width:0;display:flex;align-items:center;gap:8px;">
+          <span class="badge PLANNED" id="vmodalRatio">AUTO</span>
+          <h3 class="vmodal-title" id="vmodalTitle">Video Player</h3>
+        </div>
+        <button type="button" class="btn btn-sm" id="vmodalCloseBtn" aria-label="Close video player">Close</button>
+      </div>
+      <div class="vmodal-stage">
+        <video id="vmodalPlayer" controls autoplay playsinline preload="metadata"></video>
+      </div>
+      <div class="vmodal-foot">
+        <span id="vmodalMeta">-</span>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;">
+          <button type="button" class="btn btn-sm btn-soft" id="vmodalOpenFolderBtn" hidden>Open Folder</button>
+          <a class="btn btn-sm btn-accent" id="vmodalDownloadBtn" href="#" download>Download</a>
+        </div>
+      </div>
+    </div>
   </div>
 
   <!-- LIGHT-MODE BLUE DESKTOP SETUP WIZARD MODAL -->
@@ -1330,6 +1388,47 @@
         toast(d.error || "Could not delete file");
       }
     };
+    // In-App Aspect-Aware Video Player Modal
+    let _vmodalTarget = null;
+    window.openVideoModal = (url, title, meta = "", client = "", episode = "") => {
+      if (!url) return;
+      const modal = $("videoModal");
+      const v = $("vmodalPlayer");
+      $("vmodalTitle").textContent = title || "Video Preview";
+      $("vmodalMeta").textContent = meta || "Loading video info...";
+      $("vmodalRatio").textContent = "AUTO";
+      $("vmodalDownloadBtn").href = downloadUrl(url);
+      $("vmodalDownloadBtn").download = title || "video.mp4";
+      _vmodalTarget = client ? { client, episode } : null;
+      $("vmodalOpenFolderBtn").hidden = !_vmodalTarget;
+      v.src = url;
+      modal.hidden = false;
+      v.onloadedmetadata = () => {
+        const w = v.videoWidth || 0;
+        const h = v.videoHeight || 0;
+        if (!w || !h) return;
+        let ratio = "16:9";
+        if (h > w * 1.15) ratio = "9:16";
+        else if (Math.abs(w - h) <= Math.max(w, h) * 0.15) ratio = "1:1";
+        $("vmodalRatio").textContent = `${ratio} · ${w}×${h}`;
+        $("vmodalMeta").textContent = meta ? `${meta} · ${w}×${h}` : `${w}×${h}`;
+      };
+      v.play().catch(() => {});
+    };
+    window.closeVideoModal = () => {
+      const v = $("vmodalPlayer");
+      v.pause();
+      v.removeAttribute("src");
+      v.load();
+      $("videoModal").hidden = true;
+    };
+    if ($("vmodalCloseBtn")) $("vmodalCloseBtn").addEventListener("click", closeVideoModal);
+    if ($("videoModal")) $("videoModal").addEventListener("click", (e) => { if (e.target === $("videoModal")) closeVideoModal(); });
+    if ($("vmodalOpenFolderBtn")) $("vmodalOpenFolderBtn").addEventListener("click", () => {
+      if (_vmodalTarget) { closeVideoModal(); openProjectFolder(_vmodalTarget.client, _vmodalTarget.episode); }
+    });
+    document.addEventListener("keydown", (e) => { if (e.key === "Escape" && $("videoModal") && !$("videoModal").hidden) closeVideoModal(); });
+
     function renderVideoCards(container, items, opts = {}) {
       if (!items || !items.length) { container.innerHTML = '<div class="empty">None yet.</div>'; return; }
       container.innerHTML = items.map((f) => {
@@ -1341,23 +1440,18 @@
           : `<video src="${esc(f.url)}#t=0.5" preload="metadata" muted playsinline></video>`;
         const badge = opts.badge ? `<span class="badge ${esc(opts.badge)} video-thumb-badge">${esc(opts.badge)}</span>` : "";
         return `<div class="video-card">
-          <div class="video-thumb-wrap">${badge}${thumb}</div>
+          <div class="video-thumb-wrap" ${isImg ? "" : `style="cursor:pointer;" onclick="openVideoModal('${esc(f.url)}','${esc(f.name)}','${esc(state.client)} · ${fmtSize(f.size_bytes)}','${esc(state.client)}','${esc(state.episode)}')"`}>${badge}${thumb}</div>
           <div class="video-card-body">
             <div class="video-card-title" title="${esc(f.name)}">${esc(f.name)}</div>
             <div class="video-card-meta">${fmtSize(f.size_bytes)}</div>
           </div>
           <div class="video-card-actions">
-            ${opts.playId && !isImg ? `<button type="button" class="btn btn-sm btn-soft" data-play="${esc(f.url)}">Play</button>` : `<a class="btn btn-sm btn-soft" href="${esc(f.url)}" target="_blank" rel="noopener">Open</a>`}
+            ${!isImg ? `<button type="button" class="btn btn-sm btn-soft" onclick="openVideoModal('${esc(f.url)}','${esc(f.name)}','${esc(state.client)} · ${fmtSize(f.size_bytes)}','${esc(state.client)}','${esc(state.episode)}')">Play</button>` : `<a class="btn btn-sm btn-soft" href="${esc(f.url)}" target="_blank" rel="noopener">Open</a>`}
             <a class="btn btn-sm" href="${esc(downloadUrl(f.url))}" download="${esc(f.name)}">Save</a>
             ${allowDel ? `<button type="button" class="btn btn-sm btn-danger" onclick="deleteMediaFile('${esc(rel)}', '${esc(f.name)}')">Del</button>` : ""}
           </div>
         </div>`;
       }).join("");
-      if (opts.playId) {
-        container.querySelectorAll("[data-play]").forEach((btn) => btn.addEventListener("click", () => {
-          const v = $(opts.playId); v.hidden = false; v.src = btn.dataset.play; v.play().catch(() => {}); v.scrollIntoView({ behavior: "smooth", block: "center" });
-        }));
-      }
     }
 
     function renderFileRows(container, items, opts = {}) {
@@ -1952,7 +2046,7 @@
       const html = vids.length
         ? vids.map((v) => `
           <div class="video-card">
-            <div class="video-thumb-wrap">
+            <div class="video-thumb-wrap" style="cursor:pointer;" onclick="openVideoModal('${esc(v.url)}','${esc(v.name)}','${esc(v.client_name)} · ${esc(v.modified)}','${esc(v.client)}','${esc(v.episode)}')">
               <span class="badge ${v.kind === "FINAL" ? "FINAL" : "PREVIEW"} video-thumb-badge">${esc(v.kind)}</span>
               <video src="${esc(v.url)}#t=0.5" preload="metadata" muted playsinline></video>
             </div>
@@ -1962,7 +2056,8 @@
               <div class="video-card-meta">${esc(v.modified)} · ${fmtSize(v.size_bytes)}</div>
             </div>
             <div class="video-card-actions">
-              <button type="button" class="btn btn-sm btn-soft" onclick="openProjectFolder('${esc(v.client)}', '${esc(v.episode)}')">Open</button>
+              <button type="button" class="btn btn-sm btn-accent" onclick="openVideoModal('${esc(v.url)}','${esc(v.name)}','${esc(v.client_name)} · ${esc(v.modified)}','${esc(v.client)}','${esc(v.episode)}')">Play</button>
+              <button type="button" class="btn btn-sm btn-soft" onclick="openProjectFolder('${esc(v.client)}', '${esc(v.episode)}')">Folder</button>
               <a class="btn btn-sm" href="${esc(downloadUrl(v.url))}" download="${esc(v.name)}">Save</a>
             </div>
           </div>`).join("")
@@ -1972,39 +2067,108 @@
       if ($("dbFinals")) $("dbFinals").textContent = vids.filter((v) => v.kind === "FINAL").length;
     }
 
+    let _pipeItems = [];
+    function renderPipelineBoards() {
+      const q = ($("pipeSearch")?.value || "").trim().toLowerCase();
+      const cFilter = $("pipeClientFilter")?.value || "ALL";
+      const sFilter = $("pipeStageFilter")?.value || "ALL";
+      const stageKey = (x) => (x.status === "RAW" || x.status === "EMPTY") ? "RAW" : (x.status === "PLANNED" || x.status === "APPROVED") ? "PLANNED" : x.status;
+
+      const filtered = _pipeItems.filter((p) => {
+        if (cFilter !== "ALL" && p.client !== cFilter) return false;
+        if (sFilter !== "ALL" && stageKey(p) !== sFilter) return false;
+        if (q && !`${p.episode} ${p.client_name} ${p.client}`.toLowerCase().includes(q)) return false;
+        return true;
+      });
+      const board = $("pipelineBoard");
+      if (board) {
+        const cols = [
+          { key: "RAW", label: "Raw Footage" },
+          { key: "PLANNED", label: "Planned / Storyboard" },
+          { key: "PREVIEW", label: "Preview Ready" },
+          { key: "FINAL", label: "Final Delivered" },
+        ];
+        board.innerHTML = cols.filter((col) => sFilter === "ALL" || sFilter === col.key).map((col) => {
+          const list = filtered.filter((p) => stageKey(p) === col.key);
+          return `<div class="pipe-col">
+            <div class="pipe-head"><span>${esc(col.label)}</span><span class="nav-count">${list.length}</span></div>
+            ${list.length ? list.map((p) => `
+              <button type="button" class="pipe-card" onclick="openProjectFolder('${esc(p.client)}', '${esc(p.episode)}')">
+                <span style="display:flex;align-items:center;gap:6px;font-weight:700;font-size:13px;">
+                  <span class="client-dot" style="background:${esc(p.brand_color || "#2563eb")}"></span>
+                  ${esc(p.episode)}
+                </span>
+                <span class="ep-sub">${esc(p.client_name)}</span>
+                <span class="ep-sub tabular">v${p.latest_version} · ${p.raw_count} raw · ${p.preview_count} prev · ${p.final_count} final</span>
+              </button>`).join("") : '<div class="ep-sub" style="padding:8px 2px;">No projects</div>'}
+          </div>`;
+        }).join("");
+      }
+
+      const lboard = $("leadsPipelineBoard");
+      if (lboard) {
+        const lcols = [
+          { key: "New", label: "New Leads" },
+          { key: "Contacted", label: "Contacted" },
+          { key: "Proposal Sent", label: "Proposal / Quote" },
+          { key: "Negotiation", label: "Negotiation" },
+        ];
+        const lfilt = state.leads.filter((l) => !q || `${l.name} ${l.company} ${l.service}`.toLowerCase().includes(q));
+        lboard.innerHTML = lcols.map((col) => {
+          const list = lfilt.filter((l) => l.stage === col.key);
+          return `<div class="pipe-col">
+            <div class="pipe-head"><span>${esc(col.label)}</span><span class="nav-count">${list.length}</span></div>
+            ${list.length ? list.map((l) => `
+              <div class="pipe-card" style="cursor:default;">
+                <strong style="font-size:13px;">${esc(l.name)}</strong>
+                <span class="ep-sub">${esc(l.company || l.source || "")}</span>
+                <span class="ep-sub">${esc(l.service || "")} ${l.budget ? "· " + esc(l.budget) : ""}</span>
+                <div style="display:flex;gap:6px;margin-top:6px;">
+                  <button type="button" class="btn btn-sm btn-soft" onclick="quoteFromLead('${esc(l.id)}')">Quote</button>
+                  <button type="button" class="btn btn-sm" onclick="convertLead('${esc(l.id)}')">Convert</button>
+                </div>
+              </div>`).join("") : '<div class="ep-sub" style="padding:8px 2px;">No leads</div>'}
+          </div>`;
+        }).join("");
+      }
+    }
+
     async function loadPipeline() {
       const r = await fetch("/api/pipeline");
       if (!r.ok) return;
       const d = await r.json();
-      const items = d.items || [];
-      if ($("navPipeCount")) $("navPipeCount").textContent = items.length;
-      if ($("dbProjects")) $("dbProjects").textContent = items.length;
+      _pipeItems = d.items || [];
+      if ($("navPipeCount")) $("navPipeCount").textContent = _pipeItems.length;
+      if ($("dbProjects")) $("dbProjects").textContent = _pipeItems.length;
       if ($("dbClients")) $("dbClients").textContent = state.clients.length;
       if ($("dbLeads")) $("dbLeads").textContent = state.leads.filter((x) => !["Won", "Lost"].includes(x.stage)).length;
-      const board = $("pipelineBoard");
-      if (!board) return;
-      const cols = [
-        { key: "RAW", label: "Raw Footage", match: (x) => x.status === "RAW" || x.status === "EMPTY" },
-        { key: "PLANNED", label: "Planned / Storyboard", match: (x) => x.status === "PLANNED" || x.status === "APPROVED" },
-        { key: "PREVIEW", label: "Preview Ready", match: (x) => x.status === "PREVIEW" },
-        { key: "FINAL", label: "Final Delivered", match: (x) => x.status === "FINAL" },
-      ];
-      board.innerHTML = cols.map((col) => {
-        const list = items.filter(col.match);
-        return `<div class="pipe-col">
-          <div class="pipe-head"><span>${esc(col.label)}</span><span class="nav-count">${list.length}</span></div>
-          ${list.length ? list.map((p) => `
-            <button type="button" class="pipe-card" onclick="openProjectFolder('${esc(p.client)}', '${esc(p.episode)}')">
-              <span style="display:flex;align-items:center;gap:6px;font-weight:800;font-size:13px;">
-                <span class="client-dot" style="background:${esc(p.brand_color || "#2563eb")}"></span>
-                ${esc(p.episode)}
-              </span>
-              <span class="ep-sub">${esc(p.client_name)}</span>
-              <span class="ep-sub">v${p.latest_version} · ${p.raw_count} raw · ${p.preview_count} prev · ${p.final_count} final</span>
-            </button>`).join("") : '<div class="ep-sub" style="padding:8px 2px;">Empty</div>'}
-        </div>`;
-      }).join("");
+      const cf = $("pipeClientFilter");
+      if (cf) {
+        const cur = cf.value || "ALL";
+        cf.innerHTML = '<option value="ALL">All Clients</option>' + state.clients.map((c) => `<option value="${esc(c.slug)}" ${c.slug === cur ? "selected" : ""}>${esc(c.name)}</option>`).join("");
+      }
+      renderPipelineBoards();
     }
+    if ($("pipeTabWork")) $("pipeTabWork").addEventListener("click", () => {
+      $("pipeTabWork").setAttribute("aria-selected", "true");
+      $("pipeTabLeads").setAttribute("aria-selected", "false");
+      $("pipePaneWork").hidden = false;
+      $("pipePaneLeads").hidden = true;
+      $("pipeClientFilter").hidden = false;
+      $("pipeStageFilter").hidden = false;
+    });
+    if ($("pipeTabLeads")) $("pipeTabLeads").addEventListener("click", () => {
+      $("pipeTabWork").setAttribute("aria-selected", "false");
+      $("pipeTabLeads").setAttribute("aria-selected", "true");
+      $("pipePaneWork").hidden = true;
+      $("pipePaneLeads").hidden = false;
+      $("pipeClientFilter").hidden = true;
+      $("pipeStageFilter").hidden = true;
+      renderPipelineBoards();
+    });
+    ["pipeSearch", "pipeClientFilter", "pipeStageFilter"].forEach((id) => {
+      if ($(id)) $(id).addEventListener("input", renderPipelineBoards);
+    });
 
     window.openProjectFolder = async (clientSlug, episode) => {
       state.client = clientSlug;
