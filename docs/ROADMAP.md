@@ -4,9 +4,9 @@
 
 ---
 
-## Planned Feature #1 — Local Upload, Preview & Export Dashboard (`src/dashboard/`)
+## Shipped in `v8.6.0` — Local Upload, Preview, Export & Quotation Dashboard (`src/dashboard/`)
 
-A **lightweight, local-only Intake & Delivery Companion Dashboard** — strictly for **adding raw videos**, **viewing plan/storyboard/QA artifacts**, **watching previews**, and **downloading final exports**.
+A **lightweight, local-only Intake, Delivery & Quotation Companion Dashboard** (`python ovs.py dashboard`) — strictly for **adding raw videos**, **viewing plan/storyboard/QA artifacts**, **watching previews**, **downloading final exports**, and **creating printable INR/USD client quotations** (`python ovs.py quote`).
 
 ### Why
 - Drag-and-drop intake and visual playback in one place are faster than digging through nested `clients/<client>/02_auto_workspace/...` folders.

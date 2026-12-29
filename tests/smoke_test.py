@@ -336,11 +336,105 @@ def test_expert_human_editor_suite() -> None:
     print("PASS expert_human_editor_suite (all 17 v8.3-v8.5 modules integrated & verified)")
 
 
+def test_dashboard_and_quotation() -> None:
+    import http.client
+    import threading
+    sys.path.insert(0, str(ROOT / "src" / "core"))
+    sys.path.insert(0, str(ROOT / "src" / "agency"))
+    sys.path.insert(0, str(ROOT / "src" / "dashboard"))
+    import quotation_maker  # type: ignore
+    import server as dash_server  # type: ignore
+
+    with tempfile.TemporaryDirectory(prefix="ovs_v86_test_") as td:
+        tmp = Path(td)
+        # 1. Quotation Maker (INR + GST 18% + discount + add-ons + versioning)
+        q1 = quotation_maker.build_quotation(
+            client_slug="sample_co", client_name="Sample Co",
+            package_id="reel_pro_bespoke", qty=2, addon_ids=["multi_aspect", "thumbnails"],
+            currency="INR", discount_pct=10, tax_pct=18, advance_pct=50,
+            out_dir=tmp / "quotes",
+        )
+        # Subtotal: (4500*2) + (1500*2) + 900 = 12900; -10% = 11610; +18% = 13699.8
+        assert q1["totals"]["subtotal"] == 12900.0
+        assert q1["totals"]["discount_amount"] == 1290.0
+        assert q1["totals"]["grand_total"] == 13699.8
+        assert q1["version"] == 1
+        assert Path(q1["artifacts"]["html"]).exists() and "Print / Save as PDF" in Path(q1["artifacts"]["html"]).read_text(encoding="utf-8")
+        q2 = quotation_maker.build_quotation(
+            client_slug="sample_co", package_id="youtube_explainer", qty=1,
+            currency="USD", tax_pct=0, out_dir=tmp / "quotes",
+        )
+        assert q2["version"] == 2 and q2["totals"]["grand_total"] == 160.0
+
+        # 2. Local Read-Only Dashboard Server (loopback, non-destructive upload, Range 206, traversal block, no edit endpoints)
+        c_root = tmp / "clients"
+        srv = dash_server.create_server("127.0.0.1", 0, clients_dir=c_root)
+        port = srv.server_address[1]
+        th = threading.Thread(target=srv.serve_forever, daemon=True)
+        th.start()
+        try:
+            conn = http.client.HTTPConnection("127.0.0.1", port, timeout=5)
+            # Health check confirms no edit endpoints
+            conn.request("GET", "/api/health")
+            r = conn.getresponse()
+            hd = json.loads(r.read().decode("utf-8"))
+            assert r.status == 200 and hd["editing_endpoints"] is False
+
+            # Reject editing endpoint
+            conn.request("POST", "/api/edit", body=b"{}")
+            assert conn.getresponse().status == 404
+            conn.close()
+
+            conn = http.client.HTTPConnection("127.0.0.1", port, timeout=5)
+            # Create client
+            conn.request("POST", "/api/clients", body=json.dumps({"name": "Demo Brand"}).encode("utf-8"), headers={"Content-Type": "application/json"})
+            rc = conn.getresponse()
+            assert rc.status == 201
+            slug = json.loads(rc.read().decode("utf-8"))["slug"]
+
+            # Non-destructive upload twice -> second file gets _2 suffix
+            payload = b"0123456789ABCDEF"
+            for _ in range(2):
+                conn.request("POST", f"/api/clients/{slug}/projects/ep01/upload", body=payload, headers={
+                    "X-Filename": "raw.mp4", "X-Target": "raw", "X-Prompt": "Clean test",
+                    "Content-Length": str(len(payload)),
+                })
+                ru = conn.getresponse()
+                ud = json.loads(ru.read().decode("utf-8"))
+                assert ru.status == 201
+            assert ud["saved_as"] == "raw_2.mp4"
+
+            # Byte-range MP4 serving (206 Partial Content)
+            conn.request("GET", ud["url"], headers={"Range": "bytes=0-3"})
+            rr = conn.getresponse()
+            assert rr.status == 206 and rr.read() == b"0123"
+
+            # Path traversal MUST be blocked
+            conn.request("GET", f"/media/{slug}/../../etc/passwd")
+            assert conn.getresponse().status in (400, 403, 404)
+            conn.close()
+
+            # Quote creation via API
+            conn = http.client.HTTPConnection("127.0.0.1", port, timeout=5)
+            conn.request("POST", "/api/quotes", body=json.dumps({
+                "client": slug, "package_id": "reel_starter", "qty": 3, "currency": "INR", "tax_pct": 18,
+            }).encode("utf-8"), headers={"Content-Type": "application/json"})
+            rq = conn.getresponse()
+            qd = json.loads(rq.read().decode("utf-8"))
+            assert rq.status == 201 and qd["totals"]["grand_total"] == 5310.0 and qd["html_url"].endswith(".html")
+            conn.close()
+        finally:
+            srv.shutdown()
+            srv.server_close()
+    print("PASS dashboard_and_quotation (INR/USD/GST quote + upload + 206 range + security)")
+
+
 def main() -> None:
     test_compile_all()
     test_catalogs()
     test_agent_first_core()
     test_expert_human_editor_suite()
+    test_dashboard_and_quotation()
     test_cinema_and_ads_pipeline()
     print("\nSMOKE_TEST_V8_ALL_PASSED")
 

@@ -70,13 +70,15 @@ COMMANDS: dict[str, Path] = {
     "finish-qc":        SRC / "qc" / "finishing_qc.py",
     "ai-tell-check":    SRC / "qc" / "human_realism.py",
     "action-snap":      SRC / "qc" / "action_cut_snapper.py",
-    # Audio, Motion, Multi-Export & Publish (v8.3–v8.5)
+    # Audio, Motion, Multi-Export, Publish, Dashboard & Quotation (v8.3–v8.6)
     "sound-plan":       SRC / "audio" / "sound_designer.py",
     "voice-polish":     SRC / "audio" / "voice_polish.py",
     "bilingual":        SRC / "graphics" / "bilingual_captions.py",
     "motion-blocks":    SRC / "graphics" / "motion_blocks.py",
     "multi-export":     SRC / "media" / "multi_export.py",
     "publish-pack":     SRC / "agency" / "publish_pack.py",
+    "quote":            SRC / "agency" / "quotation_maker.py",
+    "dashboard":        SRC / "dashboard" / "server.py",
     # Core, Style & QA
     "doctor":           SRC / "core" / "doctor.py",
     "download":         SRC / "core" / "download_assets.py",
