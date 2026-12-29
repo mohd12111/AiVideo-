@@ -210,6 +210,11 @@ def _collect_episode_manifest(c_root: Path, client: str, episode: str) -> dict[s
     finals = _list_files(deliv_dir, VIDEO_EXTS, recursive=False)
     multi_exports = _list_files(deliv_dir / "multi_export", VIDEO_EXTS, recursive=True)
     thumbs = _list_files(deliv_dir / "thumbnails", IMAGE_EXTS, recursive=True)
+    # Also include thumbnail images saved directly inside 03_final_deliveries/<ep>/ (e.g. *_THUMB_4K.jpg)
+    seen_thumb_urls = {t["url"] for t in thumbs}
+    for t_root in _list_files(deliv_dir, IMAGE_EXTS, recursive=False):
+        if t_root["url"] not in seen_thumb_urls:
+            thumbs.append(t_root)
     publish_files = _list_files(deliv_dir / "publish_pack", TEXT_EXTS, recursive=True)
     cuts = _list_files(merged_dir, VIDEO_EXTS, recursive=True)
 
