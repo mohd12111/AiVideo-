@@ -13,8 +13,10 @@ Primary Agent-First Entries:
                         [--plan-first] [--caption auto|hormozi_pop|...] [--placement auto|behind_actor|...]
                         [--camera auto|snap_hook_zoom|...] [--tx auto|whip_left|...] [--json]
 
-Expert Human-Editor Suite (v8.3–v8.4):
-  taste | cut-plan | track | assemble | retention | sound-plan | bilingual | finish-qc | ai-tell-check
+Expert Human-Editor & De-AI Suite (v8.3–v8.5):
+  taste | cut-plan | track | assemble | retention | revise | series-plan | review-html
+  sound-plan | voice-polish | bilingual | motion-blocks | action-snap | multi-export | publish-pack
+  finish-qc | ai-tell-check
 
 Core & QA:
   python ovs.py doctor          # Tools, GPU profile, FFmpeg filters & CC0 assets
@@ -51,20 +53,30 @@ SRC = ROOT / "src"
 
 COMMANDS: dict[str, Path] = {
     # Primary Agent-First Pipeline
-    "plan":             SRC / "core" / "edit_planner.py",
+    "plan":             SRC / "planning" / "edit_planner.py",
     "blueprint":        SRC / "core" / "bespoke_director.py",
     "studio-render":    SRC / "core" / "bespoke_director.py",
     "produce":          SRC / "core" / "produce.py",
-    # Expert Human-Editor Suite (v8.3)
-    "taste":            SRC / "core" / "taste_memory.py",
-    "cut-plan":         SRC / "core" / "editorial_cuts.py",
-    "track":            SRC / "core" / "smart_tracker.py",
-    "assemble":         SRC / "core" / "shoot_assembler.py",
-    "retention":        SRC / "core" / "retention_editor.py",
+    # Planning & Editorial Intelligence (v8.2–v8.5)
+    "taste":            SRC / "planning" / "taste_memory.py",
+    "cut-plan":         SRC / "planning" / "editorial_cuts.py",
+    "track":            SRC / "planning" / "smart_tracker.py",
+    "assemble":         SRC / "planning" / "shoot_assembler.py",
+    "retention":        SRC / "planning" / "retention_editor.py",
+    "revise":           SRC / "planning" / "revision_patcher.py",
+    "series-plan":      SRC / "planning" / "series_planner.py",
+    "review-html":      SRC / "planning" / "review_html.py",
+    # Quality & Human-Realism (v8.3–v8.5)
+    "finish-qc":        SRC / "qc" / "finishing_qc.py",
+    "ai-tell-check":    SRC / "qc" / "human_realism.py",
+    "action-snap":      SRC / "qc" / "action_cut_snapper.py",
+    # Audio, Motion, Multi-Export & Publish (v8.3–v8.5)
     "sound-plan":       SRC / "audio" / "sound_designer.py",
+    "voice-polish":     SRC / "audio" / "voice_polish.py",
     "bilingual":        SRC / "graphics" / "bilingual_captions.py",
-    "finish-qc":        SRC / "core" / "finishing_qc.py",
-    "ai-tell-check":    SRC / "core" / "human_realism.py",
+    "motion-blocks":    SRC / "graphics" / "motion_blocks.py",
+    "multi-export":     SRC / "media" / "multi_export.py",
+    "publish-pack":     SRC / "agency" / "publish_pack.py",
     # Core, Style & QA
     "doctor":           SRC / "core" / "doctor.py",
     "download":         SRC / "core" / "download_assets.py",

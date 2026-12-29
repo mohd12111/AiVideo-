@@ -54,6 +54,8 @@ def test_catalogs() -> None:
 
 def test_agent_first_core() -> None:
     sys.path.insert(0, str(ROOT / "src" / "core"))
+    sys.path.insert(0, str(ROOT / "src" / "planning"))
+    sys.path.insert(0, str(ROOT / "src" / "qc"))
     import creative_presets  # type: ignore
     import edit_planner  # type: ignore
     import versioning  # type: ignore
@@ -175,8 +177,12 @@ def test_cinema_and_ads_pipeline() -> None:
 
 def test_expert_human_editor_suite() -> None:
     sys.path.insert(0, str(ROOT / "src" / "core"))
+    sys.path.insert(0, str(ROOT / "src" / "planning"))
+    sys.path.insert(0, str(ROOT / "src" / "qc"))
     sys.path.insert(0, str(ROOT / "src" / "audio"))
     sys.path.insert(0, str(ROOT / "src" / "graphics"))
+    sys.path.insert(0, str(ROOT / "src" / "media"))
+    sys.path.insert(0, str(ROOT / "src" / "agency"))
     import bilingual_captions  # type: ignore
     import edit_planner  # type: ignore
     import editorial_cuts  # type: ignore
@@ -292,7 +298,42 @@ def test_expert_human_editor_suite() -> None:
         human_realism.write_realism_report(after, tmp / "hr_out")
         assert (tmp / "hr_out" / "HUMAN_REALISM_REPORT.md").exists()
         assert "human_realism" in plan and "human_realism_policy" in plan
-    print("PASS expert_human_editor_suite (all 9 v8.3-v8.4 modules integrated & verified)")
+
+        # 8. v8.5 Execution Bridge + Workflow Modules
+        import action_cut_snapper  # type: ignore
+        import motion_blocks  # type: ignore
+        import multi_export  # type: ignore
+        import publish_pack  # type: ignore
+        import review_html  # type: ignore
+        import revision_patcher  # type: ignore
+        import series_planner  # type: ignore
+        import voice_polish  # type: ignore
+
+        mb_h, mb_j = motion_blocks.build_motion_blocks_from_plan(plan)
+        assert "mb_" in mb_h and "tl.fromTo" in mb_j
+        vp_plan = voice_polish.build_polish_plan(plan)
+        assert "loudnorm=" in vp_plan["voice_polish_filter"] and "amix=" in vp_plan["rnnoise_blend_filter"]
+        snap = action_cut_snapper.snap_cut_times_to_motion(raw_v, [3.0, 7.0])
+        assert len(snap["snapped"]) == 2
+        me = multi_export.run_multi_export(raw_v, plan, tmp / "me_out", dry_run=True)
+        assert (tmp / "me_out" / "MULTI_EXPORT_MANIFEST.json").exists() and len(me["jobs"]) >= 3
+        pp = publish_pack.build_publish_pack(plan, tmp / "pub_out")
+        assert Path(pp["files"]["srt"]).exists() and Path(pp["files"]["chapters"]).exists() and Path(pp["files"]["platform_copy"]).exists()
+        rh = review_html.build_review_html(plan, tmp / "STORYBOARD_REVIEW.html")
+        assert rh.exists() and "Generate Revision Commands" in rh.read_text(encoding="utf-8")
+        assert (tmp / "plan_out" / "STORYBOARD_REVIEW.html").exists()
+
+        rev = revision_patcher.apply_revision_note(plan, "at 0:08 calm the zoom and use dissolve, endcard 2s", approve=True, learn_taste=False)
+        assert rev["changes"] and plan["status"] == "approved" and plan["settings"]["pacing_and_export"]["endcard_sec"] == 2.0
+
+        ser_dir = tmp / "series_in"
+        ser_dir.mkdir()
+        (ser_dir / "ep1.mp4").write_bytes(b"")
+        (ser_dir / "ep2.mp4").write_bytes(b"")
+        sp = series_planner.plan_series(ser_dir, prompt="Tech tips", out_dir=tmp / "ser_out")
+        assert sp["episode_count"] == 2 and (tmp / "ser_out" / "SERIES_PLAN.md").exists()
+        assert sp["episodes"][0]["camera_style"] != sp["episodes"][1]["camera_style"]
+    print("PASS expert_human_editor_suite (all 17 v8.3-v8.5 modules integrated & verified)")
 
 
 def main() -> None:

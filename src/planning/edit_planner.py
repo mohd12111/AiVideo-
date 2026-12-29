@@ -46,6 +46,8 @@ LUTS_DIR = ROOT / "assets" / "luts"
 _NO_WIN = 0x08000000 if os.name == "nt" else 0
 
 sys.path.insert(0, str(SRC / "core"))
+sys.path.insert(0, str(SRC / "planning"))
+sys.path.insert(0, str(SRC / "qc"))
 sys.path.insert(0, str(SRC / "graphics"))
 sys.path.insert(0, str(SRC / "agency"))
 sys.path.insert(0, str(SRC / "audio"))
@@ -1141,12 +1143,18 @@ def write_plan_artifacts(
         "plan_json": str(plan_json.resolve()),
         "plan_md": str(plan_md.resolve()),
         "storyboard_md": str(sb_md.resolve()),
+        "storyboard_review_html": str((out_dir / "STORYBOARD_REVIEW.html").resolve()),
         "storyboard_sheet": str(sheet_path.resolve()) if sheet_path else plan.get("artifacts", {}).get("storyboard_sheet", ""),
         "storyboard_frames_dir": str((out_dir / "storyboard_frames").resolve()),
     }
     plan_json.write_text(json.dumps(plan, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
     plan_md.write_text(_render_plan_markdown(plan), encoding="utf-8")
     sb_md.write_text(_render_storyboard_markdown(plan), encoding="utf-8")
+    try:
+        import review_html
+        review_html.build_review_html(plan, out_dir / "STORYBOARD_REVIEW.html")
+    except Exception:
+        pass
     return plan["artifacts"]
 
 

@@ -1,0 +1,11 @@
+{
+  "business_name": "Your Brand Name",
+  "industry": "general_clean",
+  "brand_color": "#2563eb",
+  "accent_color": "#f5c96a",
+  "default_lut": "assets/luts/neutral_film_balance.cube",
+  "default_cta": "Learn more / Contact us",
+  "summary": "Short 1-2 line description of what this brand offers (no fabricated claims).",
+  "spelling_fixes": {},
+  "glossary": {}
+}

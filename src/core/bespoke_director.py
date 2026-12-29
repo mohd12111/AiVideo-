@@ -44,6 +44,8 @@ SFX_DIR = ROOT / "assets" / "audio" / "sfx"
 _NO_WIN = 0x08000000 if os.name == "nt" else 0
 
 sys.path.insert(0, str(SRC / "core"))
+sys.path.insert(0, str(SRC / "planning"))
+sys.path.insert(0, str(SRC / "qc"))
 sys.path.insert(0, str(SRC / "graphics"))
 sys.path.insert(0, str(SRC / "agency"))
 sys.path.insert(0, str(SRC / "audio"))
@@ -925,25 +927,45 @@ def create_blueprint(
 
     print(f"=== Bespoke Expert Blueprint v{version_num}: {base_stem} ({aspect} · {src_w}x{src_h}@{fps:.2f}fps · top_badge={protect_top}) ===", flush=True)
 
-    # 1. Lightly grade base footage (preserve native resolution & FPS, grain=0!)
+    # 1. Lightly grade base footage (preserve native resolution & FPS, grain=0, skin-safe LUT blend!)
     graded_mp4 = studio_dir / "assets" / "video" / "base_graded.mp4"
-    vf_grade: list[str] = []
+    lut_strength = max(0.0, min(1.0, float(p_col.get("lut_strength") if p_col.get("lut_strength") is not None else 0.52)))
+    eff_clarity = float(clarity)
+    if face_box and bool(p_col.get("skin_safe_sharpening", True)) and eff_clarity > 0.14:
+        eff_clarity = 0.14
     exp_expr = scene_builder._auto_exposure_expr(video_path)
-    if exp_expr:
-        vf_grade.append(exp_expr)
-    if lut_path and lut_path.exists():
-        vf_grade.append(f"lut3d=file='{_esc_filter_path(lut_path)}':interp=tetrahedral")
-    if clarity > 0.01:
-        vf_grade.append(f"cas=strength={max(0.0, min(0.35, clarity)):.2f}")
-    vf_grade.append("format=yuv420p")
-    print("[1/4] Grading base footage (native res/FPS, grain=0)...", flush=True)
-    subprocess.run([
-        "ffmpeg", "-y", "-hide_banner", "-loglevel", "error", "-i", str(video_path),
-        "-vf", ",".join(vf_grade), "-an",
-        "-c:v", "libx264", "-preset", "veryfast", "-crf", "17",
-        "-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc", "bt709",
-        "-movflags", "+faststart", str(graded_mp4),
-    ], check=True, creationflags=_NO_WIN)
+    print(f"[1/4] Grading base footage (native res/FPS, grain=0, lut_strength={lut_strength:.2f}, clarity={eff_clarity:.2f})...", flush=True)
+    if lut_path and lut_path.exists() and lut_strength < 0.99:
+        pre = f"{exp_expr}," if exp_expr else ""
+        post = f",cas=strength={max(0.0, min(0.35, eff_clarity)):.2f}" if eff_clarity > 0.01 else ""
+        fc_grade = (
+            f"[0:v]{pre}split=2[dry][wet_in];"
+            f"[wet_in]lut3d=file='{_esc_filter_path(lut_path)}':interp=tetrahedral[wet];"
+            f"[dry][wet]blend=all_expr='A*(1-{lut_strength:.2f})+B*{lut_strength:.2f}'{post},format=yuv420p[vout]"
+        )
+        subprocess.run([
+            "ffmpeg", "-y", "-hide_banner", "-loglevel", "error", "-i", str(video_path),
+            "-filter_complex", fc_grade, "-map", "[vout]", "-an",
+            "-c:v", "libx264", "-preset", "veryfast", "-crf", "17",
+            "-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc", "bt709",
+            "-movflags", "+faststart", str(graded_mp4),
+        ], check=True, creationflags=_NO_WIN)
+    else:
+        vf_grade: list[str] = []
+        if exp_expr:
+            vf_grade.append(exp_expr)
+        if lut_path and lut_path.exists():
+            vf_grade.append(f"lut3d=file='{_esc_filter_path(lut_path)}':interp=tetrahedral")
+        if eff_clarity > 0.01:
+            vf_grade.append(f"cas=strength={max(0.0, min(0.35, eff_clarity)):.2f}")
+        vf_grade.append("format=yuv420p")
+        subprocess.run([
+            "ffmpeg", "-y", "-hide_banner", "-loglevel", "error", "-i", str(video_path),
+            "-vf", ",".join(vf_grade), "-an",
+            "-c:v", "libx264", "-preset", "veryfast", "-crf", "17",
+            "-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc", "bt709",
+            "-movflags", "+faststart", str(graded_mp4),
+        ], check=True, creationflags=_NO_WIN)
 
     # 2. Transcribe script (or reuse cached transcript.json!) + fuzzy brand spelling fix!
     print("[2/4] Loading word-level Whisper transcript...", flush=True)
@@ -972,6 +994,8 @@ def create_blueprint(
                 "transition_in": b.get("transition_in"),
                 "animation": b.get("animation"),
                 "broll": b.get("broll"),
+                "real_numbers": b.get("real_numbers"),
+                "role": b.get("role"),
             }
             for idx, b in enumerate(active_plan["storyboard"])
         ]
@@ -981,31 +1005,60 @@ def create_blueprint(
     cap_groups = _chunk_caption_beats(segs, max_words=cap_max_words)
     if p_cam.get("protect_top_badge"):
         protect_top = True
+    if p_cap.get("accent_hex"):
+        accent_soft = _readable_hex(str(p_cap["accent_hex"]), fallback=accent_soft)
 
-    # 3. RNNoise neural voice repair + BPM-matched ducked music + SFX cues
+    # 3. RNNoise wet/dry voice repair + voice polish + BPM-matched ducked music + restrained SFX cues
     has_endcard = endcard_sec >= 1.0
     total_dur = round(video_dur + (endcard_sec if has_endcard else 0.0), 2)
     audio_master = studio_dir / "assets" / "audio" / "audio_master.wav"
     music_used = ""
     if has_audio:
-        print("[3/4] Mastering audio (RNNoise + ducked music + SFX -> loudnorm)...", flush=True)
+        rn_wet = float(p_aud.get("rnnoise_wet_dry") if p_aud.get("rnnoise_wet_dry") is not None else 0.68)
+        print(f"[3/4] Mastering audio (RNNoise wet/dry={rn_wet:.2f} + polish + ducked music + restrained SFX)...", flush=True)
         voice_wav = studio_dir / "assets" / "audio" / "_voice_repaired.wav"
-        rep_ok, _ = toolchain_runner.repair_voice_with_rnnoise(video_path, voice_wav)
-        if not rep_ok:
+        voice_wet = studio_dir / "assets" / "audio" / "_voice_wet.wav"
+        rep_ok, _ = toolchain_runner.repair_voice_with_rnnoise(video_path, voice_wet)
+        if rep_ok and voice_wet.exists() and rn_wet < 0.99:
+            try:
+                import voice_polish
+                fc_aud = voice_polish.build_rnnoise_wet_dry_command_filter(rn_wet)
+                subprocess.run([
+                    "ffmpeg", "-y", "-hide_banner", "-loglevel", "error",
+                    "-i", str(video_path), "-i", str(voice_wet),
+                    "-filter_complex", fc_aud, "-map", "[aout]",
+                    "-ar", "48000", "-ac", "2", str(voice_wav),
+                ], check=True, creationflags=_NO_WIN)
+            except Exception:
+                shutil.copy2(str(voice_wet), str(voice_wav))
+            voice_wet.unlink(missing_ok=True)
+        elif rep_ok and voice_wet.exists():
+            shutil.move(str(voice_wet), str(voice_wav))
+        else:
             subprocess.run([
                 "ffmpeg", "-y", "-hide_banner", "-loglevel", "error",
                 "-i", str(video_path), "-vn", "-c:a", "pcm_s16le", "-ar", "48000", "-ac", "2", str(voice_wav),
             ], check=False, creationflags=_NO_WIN)
+        try:
+            import voice_polish
+            af_final = voice_polish.build_voice_polish_filter(rnnoise_wet_dry=rn_wet, target_lufs=target_lufs)
+        except Exception:
+            af_final = f"loudnorm=I={target_lufs:.1f}:TP=-1.5:LRA=11"
         music_path = scene_builder._pick_music_track("auto", prompt, proj.client_dir)
         cues: list[dict[str, Any]] = []
         hook_sfx = scene_builder._pick_sfx("none", is_hook=True)
         if hook_sfx:
-            cues.append({"at": 0.08, "file": str(hook_sfx), "volume": 0.22, "max_duration": 1.2})
+            cues.append({"at": 0.08, "file": str(hook_sfx), "volume": 0.20, "max_duration": 1.2})
         for i, b in enumerate(beats[1:], 1):
-            tx_name = ("whip_left", "zoom_in", "film_burn", "luma_fade")[(i - 1) % 4]
+            b_tx = b.get("transition_in") if isinstance(b.get("transition_in"), dict) else {}
+            if b_tx and str(b_tx.get("optical_kind") or "none") == "none":
+                continue  # Respect De-AI straight-cut restraint budget!
+            tx_name = str(b_tx.get("xfade") or ("whip_left", "zoom_in", "film_burn", "luma_fade")[(i - 1) % 4])
             sp = scene_builder._pick_sfx(tx_name, is_hook=False)
             if sp:
-                cues.append({"at": max(0.0, b["start"] - 0.12), "file": str(sp), "volume": 0.22, "max_duration": 1.0})
+                gain_j = float(((b_tx.get("sfx_variation") or {}).get("gain_jitter_db")) or 0.0)
+                vol = max(0.08, min(0.32, 0.20 * (10 ** (gain_j / 20.0))))
+                cues.append({"at": max(0.0, b["start"] - 0.12), "file": str(sp), "volume": round(vol, 3), "max_duration": 1.0})
         if music_path and music_path.exists():
             music_used = music_path.name
             try:
@@ -1017,7 +1070,7 @@ def create_blueprint(
                 )
                 subprocess.run([
                     "ffmpeg", "-y", "-hide_banner", "-loglevel", "error",
-                    "-i", str(raw_mix), "-af", f"loudnorm=I={target_lufs:.1f}:TP=-1.5:LRA=11",
+                    "-i", str(raw_mix), "-af", af_final,
                     "-ar", "48000", "-ac", "2", str(audio_master),
                 ], check=True, creationflags=_NO_WIN)
                 raw_mix.unlink(missing_ok=True)
@@ -1026,7 +1079,7 @@ def create_blueprint(
         else:
             subprocess.run([
                 "ffmpeg", "-y", "-hide_banner", "-loglevel", "error",
-                "-i", str(voice_wav), "-af", f"loudnorm=I={target_lufs:.1f}:TP=-1.5:LRA=11",
+                "-i", str(voice_wav), "-af", af_final,
                 "-ar", "48000", "-ac", "2", str(audio_master),
             ], check=False, creationflags=_NO_WIN)
         voice_wav.unlink(missing_ok=True)
@@ -1063,14 +1116,25 @@ def create_blueprint(
         ),
         encoding="utf-8",
     )
-    (studio_dir / "compositions" / "motion_elements.html").write_text(
-        _build_motion_elements_html(
-            beats, stage_w=stage_w, stage_h=stage_h, video_dur=video_dur,
-            brand_name=brand_name, accent_hex=accent_hex, accent_soft=accent_soft,
-            protect_top=protect_top, logo_rel=logo_rel,
-        ),
-        encoding="utf-8",
+    me_html = _build_motion_elements_html(
+        beats, stage_w=stage_w, stage_h=stage_h, video_dur=video_dur,
+        brand_name=brand_name, accent_hex=accent_hex, accent_soft=accent_soft,
+        protect_top=protect_top, logo_rel=logo_rel,
     )
+    if active_plan:
+        try:
+            import motion_blocks
+            mb_html, mb_js = motion_blocks.build_motion_blocks_from_plan(
+                active_plan, stage_w=stage_w, stage_h=stage_h, accent_hex=accent_soft,
+                top_pad_px=int(stage_h * (0.23 if protect_top else 0.21)),
+            )
+            if mb_html:
+                me_html = me_html.replace("  </style>", f"    {motion_blocks.build_css()}  </style>", 1)
+                me_html = me_html.replace("  </div>\n\n  <script>", f"{mb_html}\n  </div>\n\n  <script>", 1)
+                me_html = me_html.replace("    window.__timelines =", f"{mb_js}\n    window.__timelines =", 1)
+        except Exception:
+            pass
+    (studio_dir / "compositions" / "motion_elements.html").write_text(me_html, encoding="utf-8")
     (studio_dir / "compositions" / "transitions.html").write_text(
         _build_transitions_html(
             beats, stage_w=stage_w, stage_h=stage_h, total_dur=total_dur, accent_hex=accent_hex,

@@ -31,6 +31,8 @@ from typing import Any
 ROOT = Path(__file__).resolve().parents[2]
 SRC = ROOT / "src"
 sys.path.insert(0, str(SRC / "core"))
+sys.path.insert(0, str(SRC / "planning"))
+sys.path.insert(0, str(SRC / "qc"))
 sys.path.insert(0, str(SRC / "graphics"))
 sys.path.insert(0, str(SRC / "agency"))
 
