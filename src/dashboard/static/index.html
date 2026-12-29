@@ -251,11 +251,31 @@
       border: 1px solid var(--line); border-radius: 10px; margin-bottom: 14px;
     }
     .folder-tab {
+      display: inline-flex; align-items: center; gap: 6px;
       background: var(--surface); border: 1px solid var(--line); color: #334155;
       border-radius: 8px; padding: 7px 12px; font-size: 12.5px; font-weight: 700; cursor: pointer;
     }
     .folder-tab:hover { background: var(--surface-2); border-color: #93b4e6; }
     .folder-tab[aria-selected="true"] { background: var(--accent); color: #fff; border-color: var(--accent); }
+    .tab-pill {
+      font-size: 10.5px; font-weight: 800; padding: 1px 6px; border-radius: 999px;
+      background: var(--surface-2); color: var(--muted);
+    }
+    .folder-tab[aria-selected="true"] .tab-pill { background: rgba(255,255,255,0.22); color: #fff; }
+    .empty-state {
+      display: flex; flex-direction: column; align-items: center; justify-content: center;
+      text-align: center; padding: 34px 20px; border-radius: 12px;
+      background: #f8fafc; border: 1.5px dashed #cbd5e1; color: var(--muted); gap: 8px;
+    }
+    .empty-state.drop-active { border-color: var(--accent); background: var(--accent-soft); }
+    .empty-state svg { width: 32px; height: 32px; color: #64748b; }
+    .empty-state strong { color: var(--text); font-size: 14px; }
+    .empty-state span { font-size: 12.5px; max-width: 380px; }
+    .client-header-left { display: flex; align-items: center; gap: 11px; }
+    .client-avatar {
+      width: 36px; height: 36px; border-radius: 10px; background: var(--accent); color: #fff;
+      font-weight: 800; font-size: 14px; display: inline-flex; align-items: center; justify-content: center; flex: none;
+    }
     .thumb-actions { display: flex; gap: 6px; padding: 6px 8px; border-top: 1px solid var(--line); background: #f8fafc; }
     .mobile-menu-btn { display: none; }
     .mobile-url-box {
@@ -510,46 +530,52 @@
             <div id="cpClientCards" class="client-grid"></div>
           </div>
           <div class="card">
-            <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:10px;">
-              <h3 style="margin:0;" id="cpSelectedTitle">Selected Client Folders</h3>
+            <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:12px;">
+              <div class="client-header-left">
+                <span class="client-avatar" id="cpClientAvatar">C</span>
+                <div>
+                  <h3 style="margin:0;font-size:16px;" id="cpSelectedTitle">Select a Client</h3>
+                  <div class="ep-sub" id="cpSelectedMeta">Choose a project folder to manage files</div>
+                </div>
+              </div>
               <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
                 <select id="cpEpisodeSelect" aria-label="Select project folder"></select>
-                <button type="button" class="btn btn-sm" id="cpNewEpBtn">+ New Folder</button>
+                <button type="button" class="btn btn-sm btn-soft" id="cpNewEpBtn">+ New Folder</button>
               </div>
             </div>
             <div class="folder-tabs" role="tablist" aria-label="Client folders" id="cpFolderTabs">
-              <button type="button" class="folder-tab" data-folder="raw" aria-selected="true">Raw</button>
-              <button type="button" class="folder-tab" data-folder="previews" aria-selected="false">Previews</button>
-              <button type="button" class="folder-tab" data-folder="finals" aria-selected="false">Final Exports</button>
-              <button type="button" class="folder-tab" data-folder="thumbnails" aria-selected="false">Thumbnails</button>
+              <button type="button" class="folder-tab" data-folder="raw" aria-selected="true">Raw <span class="tab-pill" id="pillRaw">0</span></button>
+              <button type="button" class="folder-tab" data-folder="previews" aria-selected="false">Previews <span class="tab-pill" id="pillPreviews">0</span></button>
+              <button type="button" class="folder-tab" data-folder="finals" aria-selected="false">Final Exports <span class="tab-pill" id="pillFinals">0</span></button>
+              <button type="button" class="folder-tab" data-folder="thumbnails" aria-selected="false">Thumbnails <span class="tab-pill" id="pillThumbs">0</span></button>
               <button type="button" class="folder-tab" data-folder="plan" aria-selected="false">Storyboard &amp; Plan</button>
-              <button type="button" class="folder-tab" data-folder="others" aria-selected="false">B-Roll &amp; Others</button>
+              <button type="button" class="folder-tab" data-folder="others" aria-selected="false">B-Roll &amp; Others <span class="tab-pill" id="pillOthers">0</span></button>
               <button type="button" class="folder-tab" data-folder="profile" aria-selected="false">Profile</button>
             </div>
 
             <div class="cp-folder-pane" id="cpFolder-raw">
               <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:10px;">
-                <strong>Raw Uploads Folder (<code>01_raw_uploads/</code>)</strong>
+                <strong>Raw Videos</strong>
                 <label class="btn btn-sm btn-accent" style="cursor:pointer;">+ Upload Raw<input type="file" id="cpRawUpload" multiple hidden accept=".mp4,.mov,.mkv,.avi,.webm,.m4v,.txt,.json,.wav,.mp3" /></label>
               </div>
               <div id="cpRawList" class="item-list"></div>
             </div>
 
             <div class="cp-folder-pane" id="cpFolder-previews" hidden>
-              <div style="margin-bottom:8px;"><strong>Previews Folder (<code>02_auto_workspace/previews/</code>)</strong></div>
+              <div style="margin-bottom:8px;"><strong>Previews</strong></div>
               <video id="cpPreviewPlayer" class="player" controls preload="metadata" style="margin-bottom:10px;"></video>
               <div id="cpPreviewList" class="item-list"></div>
             </div>
 
             <div class="cp-folder-pane" id="cpFolder-finals" hidden>
-              <div style="margin-bottom:8px;"><strong>Final Exports Folder (<code>03_final_deliveries/</code>)</strong></div>
+              <div style="margin-bottom:8px;"><strong>Final Exports</strong></div>
               <video id="cpFinalPlayer" class="player" controls preload="metadata" style="margin-bottom:10px;"></video>
               <div id="cpFinalList" class="item-list"></div>
             </div>
 
             <div class="cp-folder-pane" id="cpFolder-thumbnails" hidden>
               <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:10px;">
-                <strong>Thumbnails Folder (<code>03_final_deliveries/thumbnails/</code>)</strong>
+                <strong>Thumbnails</strong>
                 <label class="btn btn-sm btn-accent" style="cursor:pointer;">+ Add Thumbnail<input type="file" id="cpThumbUpload" multiple hidden accept=".jpg,.jpeg,.png,.webp" /></label>
               </div>
               <div id="cpThumbGrid" class="thumbs"></div>
@@ -1086,6 +1112,49 @@
       else toast("Failed to save profile");
     });
 
+    function setClientHeader(clientSlug, subtitle) {
+      const c = state.clients.find((x) => x.slug === clientSlug);
+      const name = c ? c.name : (clientSlug || "Client").replace(/_/g, " ").replace(/\b\w/g, (m) => m.toUpperCase());
+      const av = $("cpClientAvatar");
+      if (av) {
+        av.textContent = name.trim().charAt(0).toUpperCase() || "C";
+        av.style.background = (c && c.brand_color) || "#2563eb";
+      }
+      if ($("cpSelectedTitle")) $("cpSelectedTitle").textContent = name;
+      if ($("cpSelectedMeta")) $("cpSelectedMeta").textContent = subtitle;
+    }
+
+    function emptyCardHtml(title, desc, actionHtml = "") {
+      return `<div class="empty-state">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>
+        <strong>${esc(title)}</strong>
+        <span>${esc(desc)}</span>
+        ${actionHtml}
+      </div>`;
+    }
+
+    function clearClientFolderViews() {
+      if ($("pillRaw")) $("pillRaw").textContent = "0";
+      if ($("pillPreviews")) $("pillPreviews").textContent = "0";
+      if ($("pillFinals")) $("pillFinals").textContent = "0";
+      if ($("pillThumbs")) $("pillThumbs").textContent = "0";
+      if ($("pillOthers")) $("pillOthers").textContent = "0";
+      if ($("cpRawList")) $("cpRawList").innerHTML = emptyCardHtml("No raw videos yet", "Upload footage, audio, or script files to start a project for this client.", `<label class="btn btn-sm btn-accent" style="cursor:pointer;margin-top:4px;" onclick="document.getElementById('cpRawUpload').click()">+ Upload Raw Files</label>`);
+      if ($("cpPreviewList")) $("cpPreviewList").innerHTML = emptyCardHtml("No previews yet", "Rendered draft previews will appear here for review and download.");
+      if ($("cpFinalList")) $("cpFinalList").innerHTML = emptyCardHtml("No final exports yet", "Approved 1080p / 4K final masters will appear here.");
+      if ($("cpThumbGrid")) $("cpThumbGrid").innerHTML = emptyCardHtml("No thumbnails yet", "Upload thumbnail designs to keep them organized with this client.", `<label class="btn btn-sm btn-accent" style="cursor:pointer;margin-top:4px;" onclick="document.getElementById('cpThumbUpload').click()">+ Add Thumbnail</label>`);
+      if ($("cpBrollList")) $("cpBrollList").innerHTML = emptyCardHtml("No B-roll clips yet", "Add reusable B-roll shots or images for this client.");
+      if ($("cpMultiList")) $("cpMultiList").innerHTML = '<div class="empty">No multi-aspect exports yet.</div>';
+      if ($("cpPublishList")) $("cpPublishList").innerHTML = '<div class="empty">No publish pack files yet.</div>';
+      if ($("cpQaSheets")) $("cpQaSheets").innerHTML = '<div class="empty">No QA sheets yet.</div>';
+      if ($("cpSbSheet")) $("cpSbSheet").innerHTML = emptyCardHtml("No storyboard yet", "Once a plan is generated in Antigravity, the visual storyboard appears here.");
+      if ($("cpPlanMd")) $("cpPlanMd").textContent = "No plan yet.";
+      if ($("cpSbMd")) $("cpSbMd").textContent = "No storyboard yet.";
+      if ($("cpReviewLink")) $("cpReviewLink").hidden = true;
+      if ($("cpPreviewPlayer")) { $("cpPreviewPlayer").removeAttribute("src"); $("cpPreviewPlayer").hidden = true; }
+      if ($("cpFinalPlayer")) { $("cpFinalPlayer").removeAttribute("src"); $("cpFinalPlayer").hidden = true; }
+    }
+
     async function loadProjects() {
       if (!state.client) return;
       const r = await fetch(`/api/clients/${encodeURIComponent(state.client)}/projects`);
@@ -1096,7 +1165,8 @@
         if (list) list.innerHTML = '<div class="empty">No folders yet.</div>';
         const sel = $("cpEpisodeSelect");
         if (sel) sel.innerHTML = '<option value="">No project folders</option>';
-        if ($("cpSelectedTitle")) $("cpSelectedTitle").textContent = `${state.client} — No folders yet`;
+        setClientHeader(state.client, "No project folders yet — upload a raw file or click + New Folder");
+        clearClientFolderViews();
         return;
       }
       if (!state.episode || !state.projects.some((p) => p.episode === state.episode)) state.episode = state.projects[0].episode;
@@ -1184,7 +1254,12 @@
         $("epTitle").textContent = `${m.client} / ${m.episode}`;
         $("epMeta").textContent = m.prompt ? `Prompt: ${m.prompt}` : `Status: ${m.status} · Editing runs strictly in Antigravity`;
       }
-      if ($("cpSelectedTitle")) $("cpSelectedTitle").textContent = `${m.client} / ${m.episode} — Files & Plan`;
+      setClientHeader(m.client, `Folder: ${m.episode} · Status: ${m.status}`);
+      if ($("pillRaw")) $("pillRaw").textContent = (m.raw_videos || []).length;
+      if ($("pillPreviews")) $("pillPreviews").textContent = (m.previews || []).length;
+      if ($("pillFinals")) $("pillFinals").textContent = (m.finals || []).length;
+      if ($("pillThumbs")) $("pillThumbs").textContent = (m.thumbnails || []).length;
+      if ($("pillOthers")) $("pillOthers").textContent = (m.broll_files || []).length + (m.multi_exports || []).length + (m.publish_pack || []).length;
       $("kpiHook").textContent = m.scores?.hook_score ?? "-";
       $("kpiRealism").textContent = m.scores?.human_realism_score ?? "-";
       $("kpiQc").textContent = m.scores?.qc_overall ?? "-";
@@ -1201,12 +1276,32 @@
       renderThumbCards($("thumbGrid"), m.thumbnails);
 
       // Mirror into Clients Manager separate folders
-      if ($("cpRawList")) renderFileRows($("cpRawList"), m.raw_videos);
-      if ($("cpPreviewList")) renderFileRows($("cpPreviewList"), m.previews, { playId: "cpPreviewPlayer" });
-      if ($("cpPreviewPlayer") && m.previews?.length && !$("cpPreviewPlayer").src) $("cpPreviewPlayer").src = m.previews[0].url;
-      if ($("cpFinalList")) renderFileRows($("cpFinalList"), m.finals, { playId: "cpFinalPlayer" });
-      if ($("cpFinalPlayer") && m.finals?.length && !$("cpFinalPlayer").src) $("cpFinalPlayer").src = m.finals[0].url;
-      if ($("cpThumbGrid")) renderThumbCards($("cpThumbGrid"), m.thumbnails);
+      if ($("cpRawList")) {
+        if ((m.raw_videos || []).length) renderFileRows($("cpRawList"), m.raw_videos);
+        else $("cpRawList").innerHTML = emptyCardHtml("No raw videos yet", "Upload footage, audio, or script files for this folder.", `<button type="button" class="btn btn-sm btn-accent" style="margin-top:4px;" onclick="document.getElementById('cpRawUpload').click()">+ Upload Raw Files</button>`);
+      }
+      if ($("cpPreviewList")) {
+        if ((m.previews || []).length) renderFileRows($("cpPreviewList"), m.previews, { playId: "cpPreviewPlayer" });
+        else $("cpPreviewList").innerHTML = emptyCardHtml("No previews yet", "Rendered draft previews will appear here for review and download.");
+      }
+      if ($("cpPreviewPlayer")) {
+        const hasP = Boolean((m.previews || []).length);
+        $("cpPreviewPlayer").hidden = !hasP;
+        if (hasP) $("cpPreviewPlayer").src = m.previews[0].url; else $("cpPreviewPlayer").removeAttribute("src");
+      }
+      if ($("cpFinalList")) {
+        if ((m.finals || []).length) renderFileRows($("cpFinalList"), m.finals, { playId: "cpFinalPlayer" });
+        else $("cpFinalList").innerHTML = emptyCardHtml("No final exports yet", "Approved 1080p / 4K final masters will appear here.");
+      }
+      if ($("cpFinalPlayer")) {
+        const hasF = Boolean((m.finals || []).length);
+        $("cpFinalPlayer").hidden = !hasF;
+        if (hasF) $("cpFinalPlayer").src = m.finals[0].url; else $("cpFinalPlayer").removeAttribute("src");
+      }
+      if ($("cpThumbGrid")) {
+        if ((m.thumbnails || []).length) renderThumbCards($("cpThumbGrid"), m.thumbnails);
+        else $("cpThumbGrid").innerHTML = emptyCardHtml("No thumbnails yet", "Upload thumbnail designs to keep them organized with this client.", `<button type="button" class="btn btn-sm btn-accent" style="margin-top:4px;" onclick="document.getElementById('cpThumbUpload').click()">+ Add Thumbnail</button>`);
+      }
       if ($("cpBrollList")) renderFileRows($("cpBrollList"), m.broll_files);
       if ($("cpMultiList")) renderFileRows($("cpMultiList"), m.multi_exports);
       if ($("cpPublishList")) renderFileRows($("cpPublishList"), m.publish_pack, { allowDelete: false });
