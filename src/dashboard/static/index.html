@@ -78,16 +78,36 @@
     .btn-sm { padding: 4px 9px; font-size: 12px; }
 
     /* Shell Layout */
-    .shell { display: grid; grid-template-columns: 270px minmax(0, 1fr); min-height: calc(100vh - 59px); }
+    .shell { display: grid; grid-template-columns: 272px minmax(0, 1fr); min-height: calc(100vh - 59px); }
     aside {
-      background: var(--surface); border-right: 1px solid var(--line); padding: 14px;
-      display: flex; flex-direction: column; gap: 10px;
+      background: var(--surface); border-right: 1px solid var(--line); padding: 14px 12px;
+      display: flex; flex-direction: column; gap: 16px; position: sticky; top: 59px;
+      height: calc(100vh - 59px); overflow-y: auto;
     }
+    .side-section { display: flex; flex-direction: column; gap: 6px; }
+    .side-section.side-bottom { margin-top: auto; padding-top: 12px; border-top: 1px solid var(--line); }
     .side-head {
-      display: flex; justify-content: space-between; align-items: center;
-      font-size: 11px; text-transform: uppercase; letter-spacing: 0.08em; color: var(--muted); font-weight: 800;
+      display: flex; justify-content: space-between; align-items: center; padding: 0 6px;
+      font-size: 10.5px; text-transform: uppercase; letter-spacing: 0.08em; color: var(--muted); font-weight: 800;
     }
-    .ep-list { display: flex; flex-direction: column; gap: 6px; overflow-y: auto; }
+    .nav-item {
+      width: 100%; display: flex; align-items: center; gap: 9px; padding: 9px 10px;
+      border: 1px solid transparent; border-radius: 9px; background: transparent;
+      color: #334155; font-size: 13px; font-weight: 600; cursor: pointer; text-align: left;
+      transition: background .12s, color .12s, border-color .12s;
+    }
+    .nav-item svg { width: 16px; height: 16px; flex: none; opacity: 0.78; }
+    .nav-item:hover { background: var(--surface-2); color: var(--text); }
+    .nav-item[aria-current="true"] {
+      background: var(--accent-soft); color: var(--accent); border-color: #bfdbfe; font-weight: 700;
+    }
+    .nav-item[aria-current="true"] svg { opacity: 1; }
+    .nav-count {
+      margin-left: auto; font-size: 11px; font-weight: 700; padding: 1px 7px; border-radius: 999px;
+      background: var(--surface-2); color: var(--muted); border: 1px solid var(--line);
+    }
+    .nav-item[aria-current="true"] .nav-count { background: #dbeafe; color: var(--accent); border-color: #93c5fd; }
+    .ep-list { display: flex; flex-direction: column; gap: 6px; overflow-y: auto; max-height: 44vh; }
     .ep-btn {
       width: 100%; text-align: left; background: transparent; border: 1px solid transparent; border-radius: 10px;
       padding: 10px; cursor: pointer; display: flex; flex-direction: column; gap: 4px;
@@ -282,20 +302,51 @@
       <span class="pill-ro">Editing in Antigravity Only · Portal, Leads &amp; Quotes</span>
     </div>
     <div class="top-actions">
-      <button type="button" class="btn btn-soft" id="openWizardBtn">Setup Wizard</button>
       <select id="clientSelect" aria-label="Select client"></select>
-      <button type="button" class="btn" id="newClientBtn">+ Client</button>
+      <button type="button" class="btn btn-soft" id="newClientBtn">+ Client</button>
       <button type="button" class="btn" id="refreshBtn">Refresh</button>
     </div>
   </header>
 
   <div class="shell">
-    <aside aria-label="Episodes">
-      <div class="side-head">
-        <span>Episodes</span>
-        <button type="button" class="btn btn-sm" id="newEpBtn">+ New</button>
+    <aside aria-label="Studio navigation">
+      <div class="side-section">
+        <div class="side-head">
+          <span>Episodes</span>
+          <button type="button" class="btn btn-sm" id="newEpBtn">+ New</button>
+        </div>
+        <div class="ep-list" id="epList"></div>
       </div>
-      <div class="ep-list" id="epList"></div>
+
+      <div class="side-section">
+        <div class="side-head"><span>Management</span></div>
+        <button type="button" class="nav-item" id="nav-clients" data-view="clients" aria-current="false">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+          <span>Clients Portal</span>
+          <span class="nav-count" id="navClientsCount">0</span>
+        </button>
+        <button type="button" class="nav-item" id="nav-leads" data-view="leads" aria-current="false">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3v18h18"/><path d="m19 9-5 5-4-4-3 3"/></svg>
+          <span>Leads</span>
+          <span class="nav-count" id="navLeadsCount">0</span>
+        </button>
+        <button type="button" class="nav-item" id="nav-quotes" data-view="quotes" aria-current="false">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/><path d="M9 15h6"/><path d="M9 11h6"/></svg>
+          <span>Pricing &amp; Quotes</span>
+        </button>
+      </div>
+
+      <div class="side-section side-bottom">
+        <div class="side-head"><span>System</span></div>
+        <button type="button" class="nav-item" id="openWizardBtn">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2v4"/><path d="m16.2 7.8 2.9-2.9"/><path d="M18 12h4"/><path d="m16.2 16.2 2.9 2.9"/><path d="M12 18v4"/><path d="m4.9 19.1 2.9-2.9"/><path d="M2 12h4"/><path d="m4.9 4.9 2.9 2.9"/></svg>
+          <span>Setup Wizard</span>
+        </button>
+        <button type="button" class="nav-item" id="nav-settings" data-view="settings" aria-current="false">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.604.852.997 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+          <span>Settings</span>
+        </button>
+      </div>
     </aside>
 
     <main>
@@ -312,17 +363,13 @@
         </div>
       </div>
 
-      <div class="tablist" role="tablist" aria-label="Dashboard sections" id="tablist">
+      <div class="tablist" role="tablist" aria-label="Episode sections" id="tablist">
         <button type="button" role="tab" id="tab-upload" aria-selected="true">Upload</button>
         <button type="button" role="tab" id="tab-plan" aria-selected="false">Plan &amp; Storyboard</button>
         <button type="button" role="tab" id="tab-previews" aria-selected="false">Previews</button>
         <button type="button" role="tab" id="tab-finals" aria-selected="false">Final Exports</button>
         <button type="button" role="tab" id="tab-qa" aria-selected="false">QA &amp; Scores</button>
-        <button type="button" role="tab" id="tab-clients" aria-selected="false">Clients Portal</button>
-        <button type="button" role="tab" id="tab-leads" aria-selected="false">Leads</button>
-        <button type="button" role="tab" id="tab-quotes" aria-selected="false">Pricing &amp; Quotes</button>
         <button type="button" role="tab" id="tab-commands" aria-selected="false">Commands</button>
-        <button type="button" role="tab" id="tab-settings" aria-selected="false">Settings</button>
       </div>
 
       <!-- TAB 1: UPLOAD -->
@@ -417,7 +464,7 @@
       </section>
 
       <!-- TAB 6: CLIENTS PORTAL & PROFILE -->
-      <section role="tabpanel" aria-labelledby="tab-clients" id="panel-clients" hidden>
+      <section role="region" aria-labelledby="nav-clients" id="panel-clients" hidden>
         <div class="panel-inner">
           <div class="grid-4" id="cpStats">
             <div class="stat-card"><div class="lbl">Episodes</div><div class="val" id="cpEps">0</div></div>
@@ -463,7 +510,7 @@
       </section>
 
       <!-- TAB 7: LEADS MANAGEMENT -->
-      <section role="tabpanel" aria-labelledby="tab-leads" id="panel-leads" hidden>
+      <section role="region" aria-labelledby="nav-leads" id="panel-leads" hidden>
         <div class="panel-inner">
           <div class="grid-4">
             <div class="stat-card"><div class="lbl">Total Leads</div><div class="val" id="ldTotal">0</div></div>
@@ -514,7 +561,7 @@
       </section>
 
       <!-- TAB 8: PRICING & QUOTES -->
-      <section role="tabpanel" aria-labelledby="tab-quotes" id="panel-quotes" hidden>
+      <section role="region" aria-labelledby="nav-quotes" id="panel-quotes" hidden>
         <div class="panel-inner">
           <div class="card">
             <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:12px;">
@@ -579,7 +626,7 @@
       </section>
 
       <!-- TAB 10: SETTINGS & UPDATES -->
-      <section role="tabpanel" aria-labelledby="tab-settings" id="panel-settings" hidden>
+      <section role="region" aria-labelledby="nav-settings" id="panel-settings" hidden>
         <div class="panel-inner">
           <div class="card">
             <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:10px;">
@@ -745,7 +792,7 @@
   </div>
 
   <script>
-    const state = { client: "", episode: "", clients: [], projects: [], leads: [], pricing: null, settings: null };
+    const state = { client: "", episode: "", view: "episode", activeEpTab: "upload", clients: [], projects: [], leads: [], pricing: null, settings: null };
     const $ = (id) => document.getElementById(id);
     const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
     const fmtSize = (b) => b >= 1e9 ? (b / 1e9).toFixed(2) + " GB" : b >= 1e6 ? (b / 1e6).toFixed(1) + " MB" : Math.max(1, Math.round(b / 1e3)) + " KB";
@@ -758,17 +805,52 @@
       setTimeout(() => el.remove(), 2600);
     }
 
-    // Accessible Tabs
+    // Sidebar Views & Episode Tabs
+    const MGMT_VIEWS = {
+      clients: { title: "Clients Portal & Profiles", meta: "Manage client brand kits, contact info, delivery stats, and notes." },
+      leads: { title: "Leads Management", meta: "Track prospects, follow-ups, convert won leads to clients, and send quotes." },
+      quotes: { title: "Pricing & Quotations", meta: "Create printable A4/PDF quotations for existing clients and new prospects." },
+      settings: { title: "Settings & Updates", meta: "Configure studio defaults, check for new updates, and manage desktop shortcuts." },
+    };
+    const ALL_PANELS = ["upload", "plan", "previews", "finals", "qa", "commands", "clients", "leads", "quotes", "settings"];
     const tabs = Array.from(document.querySelectorAll('#tablist [role="tab"]'));
-    function selectTab(tab) {
-      tabs.forEach((t) => {
-        const active = t === tab;
-        t.setAttribute("aria-selected", String(active));
-        t.tabIndex = active ? 0 : -1;
-        const panel = $(`panel-${t.id.replace("tab-", "")}`);
-        if (panel) panel.hidden = !active;
+    const navItems = Array.from(document.querySelectorAll('.nav-item[data-view]'));
+
+    function showView(view) {
+      state.view = view;
+      const isEp = view === "episode";
+      $("tablist").hidden = !isEp;
+      $("kpis").hidden = !isEp;
+      navItems.forEach((n) => n.setAttribute("aria-current", String(n.dataset.view === view)));
+      document.querySelectorAll(".ep-btn").forEach((b) => b.setAttribute("aria-current", String(isEp && b.dataset.ep === state.episode)));
+      ALL_PANELS.forEach((name) => {
+        const el = $(`panel-${name}`);
+        if (el) el.hidden = isEp ? name !== state.activeEpTab : name !== view;
       });
+      if (isEp) {
+        tabs.forEach((t) => {
+          const active = t.id === `tab-${state.activeEpTab}`;
+          t.setAttribute("aria-selected", String(active));
+          t.tabIndex = active ? 0 : -1;
+        });
+        if (state.client && state.episode) {
+          $("epTitle").textContent = `${state.client} / ${state.episode}`;
+        }
+      } else if (MGMT_VIEWS[view]) {
+        $("epTitle").textContent = MGMT_VIEWS[view].title;
+        $("epMeta").textContent = MGMT_VIEWS[view].meta;
+      }
     }
+
+    function selectTab(tab) {
+      if (!tab) return;
+      const name = tab.id.replace("tab-", "");
+      if (MGMT_VIEWS[name]) { showView(name); return; }
+      state.activeEpTab = name;
+      showView("episode");
+    }
+
+    navItems.forEach((n) => n.addEventListener("click", () => showView(n.dataset.view)));
     tabs.forEach((t, i) => {
       t.addEventListener("click", () => selectTab(t));
       t.addEventListener("keydown", (e) => {
@@ -785,6 +867,7 @@
       const r = await fetch("/api/clients");
       const d = await r.json();
       state.clients = d.clients || [];
+      $("navClientsCount").textContent = state.clients.length;
       const sel = $("clientSelect");
       if (!state.clients.length) {
         sel.innerHTML = '<option value="">No clients yet</option>';
@@ -880,13 +963,13 @@
       }
       if (!state.episode || !state.projects.some((p) => p.episode === state.episode)) state.episode = state.projects[0].episode;
       list.innerHTML = state.projects.map((p) => `
-        <button type="button" class="ep-btn" data-ep="${esc(p.episode)}" aria-current="${p.episode === state.episode}">
+        <button type="button" class="ep-btn" data-ep="${esc(p.episode)}" aria-current="${state.view === "episode" && p.episode === state.episode}">
           <span class="ep-row"><span class="ep-name">${esc(p.episode)}</span><span class="badge ${esc(p.status)}">${esc(p.status)}</span></span>
           <span class="ep-sub">v${p.latest_version} · ${p.raw_count} raw · ${p.preview_count} prev · ${p.final_count} final</span>
         </button>`).join("");
       list.querySelectorAll(".ep-btn").forEach((b) => b.addEventListener("click", () => {
         state.episode = b.dataset.ep;
-        list.querySelectorAll(".ep-btn").forEach((x) => x.setAttribute("aria-current", String(x === b)));
+        showView("episode");
         loadEpisode();
       }));
       await loadEpisode();
@@ -914,8 +997,10 @@
       $("upEpisode").value = state.episode;
       const r = await fetch(`/api/clients/${encodeURIComponent(state.client)}/projects/${encodeURIComponent(state.episode)}`);
       const m = await r.json();
-      $("epTitle").textContent = `${m.client} / ${m.episode}`;
-      $("epMeta").textContent = m.prompt ? `Prompt: ${m.prompt}` : `Status: ${m.status} · Editing runs strictly in Antigravity / CLI`;
+      if (state.view === "episode") {
+        $("epTitle").textContent = `${m.client} / ${m.episode}`;
+        $("epMeta").textContent = m.prompt ? `Prompt: ${m.prompt}` : `Status: ${m.status} · Editing runs strictly in Antigravity / CLI`;
+      }
       $("kpiHook").textContent = m.scores?.hook_score ?? "-";
       $("kpiRealism").textContent = m.scores?.human_realism_score ?? "-";
       $("kpiQc").textContent = m.scores?.qc_overall ?? "-";
@@ -990,6 +1075,7 @@
       const r = await fetch("/api/leads");
       const d = await r.json();
       state.leads = d.leads || [];
+      $("navLeadsCount").textContent = state.leads.length;
       renderLeads();
     }
     function renderLeads() {
@@ -1080,7 +1166,7 @@
       $("qClientContact").value = l.email || l.phone || "";
       $("qTitle").value = l.service || "Video Editing & Motion Production";
       $("qCreateClient").checked = !l.client_slug;
-      selectTab($("tab-quotes"));
+      showView("quotes");
       toast("Pre-filled quotation from lead");
     };
 
