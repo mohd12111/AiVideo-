@@ -5,17 +5,22 @@ Zero browser UI, zero web server — designed to run directly inside Antigravity
 VS Code, Claude Code, Cursor, PowerShell, CMD, macOS & Linux.
 
 Primary Agent-First Entries:
-  python ovs.py blueprint --video raw.mp4 --prompt "Custom motion edit"  # EXPERT MODE (Unlimited HTML/SVG/GSAP!)
+  python ovs.py plan --video raw.mp4 --prompt "Custom motion edit"       # PLAN-FIRST: understand, storyboard & edit plan!
+  python ovs.py plan --approve <pre_edit_plan.json>                       # Approve plan before rendering
+  python ovs.py blueprint --video raw.mp4 --plan <pre_edit_plan.json>     # EXPERT MODE (Unlimited HTML/SVG/GSAP!)
   python ovs.py studio-render --project <studio_dir> --mode preview|final # Check, 4K render, version & QA sheet
-  python ovs.py produce --video raw.mp4 --prompt "Fast draft reel"       # Fast rough-cut mode (FFmpeg + ASS)
-                        [--caption auto|hormozi_pop|...] [--placement auto|behind_actor|curved_arc|...]
+  python ovs.py produce --video raw.mp4 --plan <pre_edit_plan.json>       # Fast rough-cut mode (FFmpeg + ASS)
+                        [--plan-first] [--caption auto|hormozi_pop|...] [--placement auto|behind_actor|...]
                         [--camera auto|snap_hook_zoom|...] [--tx auto|whip_left|...] [--json]
+
+Expert Human-Editor Suite (v8.3–v8.4):
+  taste | cut-plan | track | assemble | retention | sound-plan | bilingual | finish-qc | ai-tell-check
 
 Core & QA:
   python ovs.py doctor          # Tools, GPU profile, FFmpeg filters & CC0 assets
   python ovs.py download        # Auto-fetch CC0 models & 2K studio HDRIs
   python ovs.py style-learn <client_slug>   # Extract color, pacing, captions, camera, LUFS & BPM
-  python ovs.py presets         # Print all 15 captions, 12 placements, 7 cameras & 18 transitions
+  python ovs.py presets         # Print captions, types, placements, cameras, focus, animations, broll & transitions
   python ovs.py stock status|set-key|fetch  # Commercial-safe stock videos/photos (Coverr, Wikimedia, NASA, Openverse, Unsplash)
   python ovs.py toolchain       # Probe all 20 installed local CLI/Python tools & models
   python ovs.py audit-source input.mp4 [--target-res 4k --target-fps 60]
@@ -46,9 +51,20 @@ SRC = ROOT / "src"
 
 COMMANDS: dict[str, Path] = {
     # Primary Agent-First Pipeline
+    "plan":             SRC / "core" / "edit_planner.py",
     "blueprint":        SRC / "core" / "bespoke_director.py",
     "studio-render":    SRC / "core" / "bespoke_director.py",
     "produce":          SRC / "core" / "produce.py",
+    # Expert Human-Editor Suite (v8.3)
+    "taste":            SRC / "core" / "taste_memory.py",
+    "cut-plan":         SRC / "core" / "editorial_cuts.py",
+    "track":            SRC / "core" / "smart_tracker.py",
+    "assemble":         SRC / "core" / "shoot_assembler.py",
+    "retention":        SRC / "core" / "retention_editor.py",
+    "sound-plan":       SRC / "audio" / "sound_designer.py",
+    "bilingual":        SRC / "graphics" / "bilingual_captions.py",
+    "finish-qc":        SRC / "core" / "finishing_qc.py",
+    "ai-tell-check":    SRC / "core" / "human_realism.py",
     # Core, Style & QA
     "doctor":           SRC / "core" / "doctor.py",
     "download":         SRC / "core" / "download_assets.py",

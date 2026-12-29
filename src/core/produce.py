@@ -86,6 +86,8 @@ def produce_video(
     enable_sfx: bool = True,
     enable_score: bool = True,
     watermark: str = "DRAFT - APPROVAL COPY",
+    plan_path: Path | None = None,
+    plan_first: bool = False,
     quiet: bool = False,
 ) -> dict[str, Any]:
     if not video_path.exists():
@@ -95,6 +97,86 @@ def produce_video(
     client_slug = client or inf_client
     ep_name = episode or inf_ep
     proj = resolve_project(ep_name, client=client_slug, must_exist=False).ensure()
+
+    def _log(msg: str) -> None:
+        if not quiet:
+            print(msg, flush=True)
+
+    # Plan-First gate: generate editable pre_edit_plan.json + visual STORYBOARD and stop before rendering!
+    if plan_first:
+        import edit_planner
+        plan = edit_planner.create_plan(
+            video_path,
+            prompt=prompt,
+            client=client_slug,
+            episode=ep_name,
+            title=title,
+            engine="produce",
+            caption_style=caption_style,
+            caption_placement=caption_placement,
+            camera_style=camera_style,
+            transition_style=transition_style,
+            pacing=pacing,
+            music_mode=music_mode,
+            clarity=clarity,
+        )
+        if not quiet:
+            edit_planner.print_plan_summary(plan)
+        return {
+            "mode": "plan_first",
+            "status": plan["status"],
+            "plan_version": plan["plan_version"],
+            "plan_json": plan["artifacts"].get("plan_json", ""),
+            "plan_md": plan["artifacts"].get("plan_md", ""),
+            "storyboard_md": plan["artifacts"].get("storyboard_md", ""),
+            "storyboard_sheet": plan["artifacts"].get("storyboard_sheet", ""),
+            "output": plan["artifacts"].get("plan_md", ""),
+            "version": plan["plan_version"],
+        }
+
+    # Load explicit or auto-discovered pre_edit_plan.json (consumes storyboard EDL + settings!)
+    active_plan: dict[str, Any] = {}
+    active_plan_file = ""
+    cand_plan = Path(plan_path) if plan_path else (proj.analysis_dir / "pre_edit_plan.json")
+    if cand_plan.exists():
+        try:
+            loaded = json.loads(cand_plan.read_text(encoding="utf-8-sig"))
+            if isinstance(loaded, dict) and loaded.get("storyboard"):
+                if plan_path is not None or loaded.get("status") == "approved":
+                    active_plan = loaded
+                    active_plan_file = str(cand_plan.resolve())
+                    _log(f"LOADED_PLAN: {cand_plan.name} (status={active_plan.get('status', 'draft')}, v{active_plan.get('plan_version', 1)})")
+        except Exception:
+            active_plan = {}
+    p_set = active_plan.get("settings") or {}
+    p_cap = p_set.get("captions") or {}
+    p_cam = p_set.get("camera_and_focus") or {}
+    p_tx = p_set.get("transitions") or {}
+    p_br = p_set.get("broll") or {}
+    p_col = p_set.get("color_and_clarity") or {}
+    p_aud = p_set.get("audio") or {}
+    p_exp = p_set.get("pacing_and_export") or {}
+    if active_plan:
+        if caption_style == "auto" and p_cap.get("style"):
+            caption_style = str(p_cap["style"])
+        if caption_placement == "auto" and p_cap.get("placement"):
+            caption_placement = str(p_cap["placement"])
+        if camera_style == "auto" and p_cam.get("default_style"):
+            camera_style = str(p_cam["default_style"])
+        if transition_style == "auto" and p_tx.get("default_style"):
+            transition_style = str(p_tx["default_style"])
+        if pacing == "auto" and p_exp.get("pacing"):
+            pacing = str(p_exp["pacing"])
+        if not title and active_plan.get("title"):
+            title = str(active_plan["title"])
+        if music_mode == "auto" and p_aud.get("music_mode"):
+            music_mode = str(p_aud["music_mode"])
+        if enable_broll and "enabled" in p_br:
+            enable_broll = bool(p_br["enabled"])
+        if enable_captions and "enabled" in p_cap:
+            enable_captions = bool(p_cap["enabled"])
+        if enable_sfx and "sfx_enabled" in p_aud:
+            enable_sfx = bool(p_aud["sfx_enabled"])
 
     # Load client brand profile & learned style
     biz_summary = ""
@@ -121,9 +203,9 @@ def produce_video(
     eff_cam = camera_style if camera_style != "auto" else (str(l_prefs.get("camera_style") or "auto") if allow_style_lock else "auto")
     eff_tx = transition_style if transition_style != "auto" else (_tx_norm.get(str(l_prefs.get("transition_style") or "auto").lower(), "auto") if allow_style_lock else "auto")
     eff_pacing = pacing if pacing != "auto" else str(l_prefs.get("pacing") or "auto")
-    eff_clarity = float(clarity if clarity is not None else (l_prefs.get("clarity") or 0.14))
-    eff_lufs = float(l_prefs.get("target_lufs") or -14.0)
-    lut_name = str(l_prefs.get("lut") or "")
+    eff_clarity = float(p_col.get("clarity") if (active_plan and clarity == 0.14 and "clarity" in p_col) else (clarity if clarity is not None else (l_prefs.get("clarity") or 0.14)))
+    eff_lufs = float(p_aud.get("target_lufs") or l_prefs.get("target_lufs") or -14.0)
+    lut_name = str(p_col.get("lut") or l_prefs.get("lut") or "")
     lut_path = (LUTS_DIR / lut_name) if (lut_name and (LUTS_DIR / lut_name).exists()) else None
 
     cuts_dir = proj.merged_dir / proj.project
@@ -134,10 +216,6 @@ def produce_video(
     scenes_dir = proj.scenes_dir / f"{base_stem}_v{version_num}_scenes"
     qa_dir = proj.analysis_dir / "qa" / f"{base_stem}_v{version_num}"
     qa_dir.mkdir(parents=True, exist_ok=True)
-
-    def _log(msg: str) -> None:
-        if not quiet:
-            print(msg, flush=True)
 
     def _prog(pct: int, msg: str) -> None:
         if not quiet:
@@ -159,7 +237,7 @@ def produce_video(
         music_mode=music_mode,
         lut_path=lut_path,
         clarity=eff_clarity,
-        fix_exposure=bool(l_prefs.get("fix_exposure", True)),
+        fix_exposure=bool(p_col.get("auto_exposure", l_prefs.get("fix_exposure", True))),
         target_lufs=eff_lufs,
         enable_split=True,
         enable_elements=enable_elements,
@@ -172,6 +250,7 @@ def produce_video(
         client_dir=proj.client_dir,
         ep_raw_dir=proj.raw_dir,
         analysis_dir=proj.analysis_dir,
+        custom_edl=active_plan.get("edl_preview") if active_plan else None,
         business_summary=biz_summary,
         max_passes=2,
         log_cb=_log,
@@ -220,6 +299,7 @@ def produce_video(
         "qa_sheet": str(qa_sheet.resolve()) if qa_sheet.exists() else "",
         "score_100": score_res.get("score_100"),
         "score_overlay": score_res.get("overlay_png", ""),
+        "plan_json": active_plan_file,
         "creative_applied": manifest.get("creative_applied") or {},
         "agent_report": agent_report,
         "created_at": time.strftime("%Y-%m-%d %H:%M"),
@@ -235,6 +315,8 @@ def main() -> None:
     ap.add_argument("--client", default="", help="Client slug (auto-inferred from clients/<slug>/...)")
     ap.add_argument("--episode", default="", help="Episode folder name (auto-inferred from path)")
     ap.add_argument("--mode", choices=["cut", "preview", "final"], default="preview")
+    ap.add_argument("--plan", default="", help="Optional pre_edit_plan.json from `ovs.py plan`")
+    ap.add_argument("--plan-first", action="store_true", help="Analyze video, generate plan + storyboard, and stop before rendering")
     ap.add_argument("--caption", default="auto", help="auto or any of 15 caption styles")
     ap.add_argument("--placement", default="auto", help="auto or any of 12 spatial placements (behind_actor, curved_arc, above_head, ...)")
     ap.add_argument("--camera", default="auto", help="auto or any of 7 camera styles")
@@ -278,10 +360,15 @@ def main() -> None:
         enable_sfx=not args.no_sfx,
         enable_score=not args.no_score,
         watermark=args.watermark,
+        plan_path=Path(args.plan) if args.plan else None,
+        plan_first=args.plan_first,
         quiet=args.json,
     )
     if args.json:
         print(json.dumps(res, indent=2))
+    elif res.get("mode") == "plan_first":
+        print(f"\nPLAN_FIRST_READY -> {res['plan_md']}")
+        print(f"STORYBOARD       -> {res['storyboard_md']}")
     else:
         print(f"\nDONE v{res['version']} -> {res['output']}")
         if res.get("qa_sheet"):

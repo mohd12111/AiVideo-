@@ -1,10 +1,13 @@
 #!/usr/bin/env python3
 """
-Open Video Studio v7.1.0 — Shared Viral Creative Style Catalog.
+Open Video Studio v8.2.0 — Shared Viral Creative Style Catalog.
 Single source of truth for:
-  - 14 Caption Styles (incl. Hormozi Pop, Beast Bold, Glass Pill, Neon Glow, Two-Tone Editorial, Reel Bounce)
-  - 18 Optical Transitions (FFmpeg xfade + whip/wipe/circle/radial/pixel/flash)
-  - 6 Camera Movement Styles (Auto Dynamic, Ken Burns Push, Handheld Doc, Punch Zoom, Calm Tripod, Drift)
+  - 15 Caption Styles (+ auto, incl. Hormozi Pop, Beast Bold, Glass Pill, Neon Glow, Two-Tone Editorial, Reel Bounce)
+  - 6 Caption Types (word_pop, line_subtitle, karaoke_sweep, phrase_block, kinetic_stack, dual_highlight)
+  - 12 Spatial Caption Placements (+ auto)
+  - 7 Camera Movement Styles (+ auto) & 6 Focus Modes
+  - 18 Optical Transitions (+ auto) & 7 Animation Presets
+  - 5 B-Roll Layout Modes
   - 6 One-Click Viral Reel Blueprints
 """
 from __future__ import annotations
@@ -75,6 +78,46 @@ TRANSITION_STYLES: list[dict[str, str]] = [
     {"id": "pixelize",    "label": "Digital Glitch Pixelize",     "xfade": "pixelize"},
     {"id": "hl_wind",     "label": "Wind Streak Blur",            "xfade": "hlwind"},
     {"id": "hard_cut",    "label": "Crisp Hard Cut",              "xfade": ""},
+]
+
+CAPTION_TYPES: list[dict[str, str]] = [
+    {"id": "auto",           "label": "Auto (From Video Tone)",        "desc": "Matches caption cadence to speaking pace & style"},
+    {"id": "word_pop",       "label": "Word-by-Word Pop (1-3 words)",  "desc": "High-retention short bursts with active keyword pop"},
+    {"id": "karaoke_sweep",  "label": "Karaoke Active Sweep",          "desc": "Phrase stays visible while active word highlights"},
+    {"id": "phrase_block",   "label": "Editorial Phrase (4-6 words)",  "desc": "Clean balanced line chunks for explainers & docs"},
+    {"id": "line_subtitle",  "label": "Classic Subtitle Line",         "desc": "Full readable sentence line (cinema / accessibility)"},
+    {"id": "kinetic_stack",  "label": "Kinetic Stacked Burst",         "desc": "Multi-line vertical word build for hooks & stats"},
+    {"id": "dual_highlight", "label": "Dual-Color Keyword Emphasis",   "desc": "Neutral base text with accent-colored power words"},
+]
+
+FOCUS_MODES: list[dict[str, str]] = [
+    {"id": "auto",                 "label": "Auto (Face / Badge Aware)",   "desc": "Locks eyes via YuNet, protects burned-in top badges"},
+    {"id": "face_eyes",            "label": "Lock Speaker Eyes (YuNet)",   "desc": "Zoom & pan centered cleanly on speaker eye line"},
+    {"id": "top_badge_locked",     "label": "Protect Top Logo / Badge",    "desc": "Anchors zoom at y=0% so top header NEVER crops"},
+    {"id": "product_center",       "label": "Product / Center Hero",       "desc": "Centered focal framing for demos & unboxings"},
+    {"id": "rule_of_thirds_left",  "label": "Rule of Thirds (Left)",       "desc": "Frames subject left to open right-side callout lane"},
+    {"id": "rule_of_thirds_right", "label": "Rule of Thirds (Right)",      "desc": "Frames subject right to open left-side callout lane"},
+    {"id": "wide_full_frame",      "label": "Full Frame (Zero Reframe)",   "desc": "Native framing preserved with zero focal crop"},
+]
+
+ANIMATION_PRESETS: list[dict[str, str]] = [
+    {"id": "auto",             "label": "Auto (Match Beat Role)",     "ease": "power2.out",     "desc": "Chooses motion energy per beat (hook/proof/CTA)"},
+    {"id": "spring_pop",       "label": "Spring Pop (Energetic)",     "ease": "back.out(2.0)",  "desc": "Snappy overshoot bounce for reels & hooks"},
+    {"id": "smooth_editorial", "label": "Smooth Editorial Glide",     "ease": "power3.out",     "desc": "Refined decelerated rise for luxury & docs"},
+    {"id": "slide_snap",       "label": "Directional Slide Snap",     "ease": "expo.out",       "desc": "Fast crisp slide-in for tech & B2B specs"},
+    {"id": "kinetic_sweep",    "label": "Kinetic Mask Sweep",         "ease": "power2.inOut",   "desc": "Clean clip/wipe reveal synced to spoken beats"},
+    {"id": "type_reveal",      "label": "Type / Stagger Reveal",      "ease": "power1.out",     "desc": "Sequential word/line reveal for storytelling"},
+    {"id": "scale_punch",      "label": "Scale Punch Impact",         "ease": "back.out(1.5)",  "desc": "Bold scale hit for numbers, stats & offers"},
+    {"id": "minimal_fade",     "label": "Minimal Subtle Fade",        "ease": "sine.inOut",     "desc": "Calm understated opacity blend"},
+]
+
+BROLL_LAYOUTS: list[dict[str, str]] = [
+    {"id": "auto",         "label": "Auto (Best Per Beat)",       "desc": "Picks cutaway, framed card or split based on face & asset"},
+    {"id": "full_cutaway", "label": "Full-Screen Cutaway",        "desc": "Replaces frame briefly while voice continues seamlessly"},
+    {"id": "framed_card",  "label": "Floating Framed Card",       "desc": "Crisp rounded card beside/below speaker without hiding face"},
+    {"id": "split_screen", "label": "Split Screen (50/50)",       "desc": "Speaker + B-roll/product visual side by side or stacked"},
+    {"id": "pip_card",     "label": "Corner Picture-in-Picture",  "desc": "Compact corner overlay keeping speaker dominant"},
+    {"id": "none",         "label": "No B-Roll (A-Roll Only)",    "desc": "Pure speaker + motion graphics & captions only"},
 ]
 
 REEL_BLUEPRINTS: list[dict[str, Any]] = [
@@ -303,8 +346,12 @@ def build_dynamic_auto_mix(
 def get_public_presets() -> dict[str, Any]:
     return {
         "caption_styles": CAPTION_STYLES,
+        "caption_types": CAPTION_TYPES,
         "caption_placements": CAPTION_PLACEMENTS,
         "camera_styles": CAMERA_STYLES,
+        "focus_modes": FOCUS_MODES,
         "transition_styles": TRANSITION_STYLES,
+        "animation_presets": ANIMATION_PRESETS,
+        "broll_layouts": BROLL_LAYOUTS,
         "blueprints": REEL_BLUEPRINTS,
     }

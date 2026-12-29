@@ -55,12 +55,67 @@ def test_catalogs() -> None:
 def test_agent_first_core() -> None:
     sys.path.insert(0, str(ROOT / "src" / "core"))
     import creative_presets  # type: ignore
+    import edit_planner  # type: ignore
     import versioning  # type: ignore
     cp = creative_presets.get_public_presets()
     assert len(cp["caption_styles"]) >= 15 and len(cp["caption_placements"]) >= 12
+    assert len(cp["caption_types"]) >= 6 and len(cp["focus_modes"]) >= 6
+    assert len(cp["animation_presets"]) >= 7 and len(cp["broll_layouts"]) >= 5
     assert len(cp["camera_styles"]) >= 7 and len(cp["transition_styles"]) >= 18
     assert versioning.clean_base_stem("clip_EDIT_v2_PREVIEW_WM.mp4") == "clip"
-    print("PASS agent_first_core (presets + versioning)")
+
+    # End-to-end Plan-First + Storyboard test (zero ffmpeg/cv2 required!)
+    with tempfile.TemporaryDirectory(prefix="ovs_plan_test_") as td:
+        tmp = Path(td)
+        raw_dir = tmp / "ep01"
+        raw_dir.mkdir()
+        raw_vid = raw_dir / "sample_raw.mp4"
+        raw_vid.write_bytes(b"")  # placeholder path for offline planner unit test
+        (raw_dir / "script.txt").write_text(
+            "Stop wasting time on slow edits. In 3 steps our precision sensor delivers 40% faster setup. "
+            "Tested by 250 clients for 5 years. Order now to upgrade your workflow.",
+            encoding="utf-8",
+        )
+        # Matching local B-roll file
+        (raw_dir / "sensor_closeup.png").write_bytes(b"png")
+        out_dir = tmp / "analysis"
+        plan = edit_planner.create_plan(
+            raw_vid,
+            prompt="Clean modern tech explainer with crisp clarity",
+            out_dir=out_dir,
+            allow_transcribe=False,
+            render_frames=False,
+        )
+        assert plan["status"] == "draft"
+        assert len(plan["storyboard"]) >= 2
+        assert plan["settings"]["captions"]["cohesive_family"] is True
+        assert plan["settings"]["captions"]["type"] in {x["id"] for x in cp["caption_types"]}
+        assert plan["settings"]["camera_and_focus"]["focus_mode"] in {x["id"] for x in cp["focus_modes"]}
+        assert plan["settings"]["broll"]["matched_count"] >= 1
+        assert plan["edl_preview"]["scenes"]
+        assert (out_dir / "pre_edit_plan.json").exists()
+        assert (out_dir / "PRE_EDIT_PLAN.md").exists()
+        assert (out_dir / "STORYBOARD.md").exists()
+        # Update + approve via CLI and verify snapshot history
+        plan_json = out_dir / "pre_edit_plan.json"
+        subprocess.run([
+            *OVS, "plan", "--plan", str(plan_json),
+            "--caption", "glass_pill", "--caption-type", "phrase_block",
+            "--placement", "chin_track", "--camera", "ken_burns_push",
+            "--focus", "top_badge_locked", "--tx", "dissolve",
+            "--animation", "smooth_editorial", "--approve", "--no-frames", "--json",
+        ], check=True, capture_output=True, text=True)
+        updated = json.loads(plan_json.read_text(encoding="utf-8"))
+        assert updated["status"] == "approved"
+        assert updated["plan_version"] == 2
+        assert updated["settings"]["captions"]["style"] == "glass_pill"
+        assert updated["settings"]["captions"]["type"] == "phrase_block"
+        assert updated["settings"]["camera_and_focus"]["focus_mode"] == "top_badge_locked"
+        assert updated["settings"]["camera_and_focus"]["focus_anchor"]["y"] == 0.0
+        assert updated["settings"]["transitions"]["default_style"] == "dissolve"
+        assert updated["settings"]["animations"]["default_preset"] == "smooth_editorial"
+        assert list((out_dir / "plan_history").glob("*.json")), "Expected plan_history snapshot!"
+    print("PASS agent_first_core (presets + versioning + plan_first + storyboard)")
 
 
 def test_cinema_and_ads_pipeline() -> None:
@@ -118,10 +173,133 @@ def test_cinema_and_ads_pipeline() -> None:
         print(f"PASS ads_engine ({len(mp4s)} multi-format A/B videos + ad_copy.txt)")
 
 
+def test_expert_human_editor_suite() -> None:
+    sys.path.insert(0, str(ROOT / "src" / "core"))
+    sys.path.insert(0, str(ROOT / "src" / "audio"))
+    sys.path.insert(0, str(ROOT / "src" / "graphics"))
+    import bilingual_captions  # type: ignore
+    import edit_planner  # type: ignore
+    import editorial_cuts  # type: ignore
+    import finishing_qc  # type: ignore
+    import retention_editor  # type: ignore
+    import shoot_assembler  # type: ignore
+    import smart_tracker  # type: ignore
+    import sound_designer  # type: ignore
+    import taste_memory  # type: ignore
+
+    # 1. Editorial Cuts: retake detection + filler micro-cuts + J/L-cuts
+    segs = [
+        {"start": 0.0, "end": 2.4, "text": "Stop wasting hours on manual edits today", "words": []},
+        {"start": 2.5, "end": 5.2, "text": "Stop wasting hours on manual edits every single day", "words": [{"word": "um", "start": 2.6, "end": 2.85}, {"word": "Stop", "start": 2.9, "end": 3.2}]},
+        {"start": 5.3, "end": 8.5, "text": "Trusted by 250 clients for 5 years. Order now.", "words": []},
+    ]
+    ec = editorial_cuts.build_editorial_cut_plan(segs, 8.5, storyboard=[
+        {"id": "B01", "start": 0.0, "end": 4.0, "role": "hook", "broll": {"enabled": False}},
+        {"id": "B02", "start": 4.0, "end": 8.5, "role": "cta", "broll": {"enabled": True}},
+    ])
+    assert len(ec["retake_drops"]) >= 1, "Expected duplicate-take detection"
+    assert ec["exact_filler_cut_count"] >= 1, "Expected word-level filler micro-cut"
+    assert ec["jl_cuts"][0]["type"] == "j_cut", "Expected J-cut into B-roll"
+
+    # 2. Smooth keyframe tracking + safe-zone collision solver + multi-aspect reframe
+    sm = smart_tracker.smooth_keyframes([{"t": 0.0, "x": 0.5, "y": 0.35}, {"t": 0.5, "x": 0.51, "y": 0.35}, {"t": 1.0, "x": 0.72, "y": 0.42}])
+    assert sm[1]["x"] == 0.5, "Deadzone should suppress micro-jitter"
+    assert 0.5 < sm[2]["x"] < 0.72, "EMA smoothing should damp sudden jump"
+    sz = smart_tracker.solve_safe_zones("9:16", face_box={"x": 0.3, "y": 0.2, "w": 0.4, "h": 0.3}, protect_top_badge=True, has_broll_card=True)
+    assert sz["safe"] is True
+    rf = smart_tracker.build_reframe_plan(1080, 1920, {"x": 0.5, "y": 0.35}, ["9:16", "1:1", "16:9"], protect_top_badge=True)
+    assert set(rf.keys()) == {"9:16", "1:1", "16:9"} and rf["16:9"]["crop_px"]["y"] == 0
+
+    # 3. Semantic B-roll match + Shoot folder assembler
+    with tempfile.TemporaryDirectory(prefix="ovs_v83_test_") as td:
+        tmp = Path(td)
+        (tmp / "clip01_take1.mp4").write_bytes(b"a")
+        (tmp / "clip01_take2.mp4").write_bytes(b"ab")
+        (tmp / "detail_closeup.png").write_bytes(b"img")
+        (tmp / "vo_clean.wav").write_bytes(b"wav")
+        asm = shoot_assembler.assemble_shoot_folder(tmp, out_dir=tmp / "asm")
+        assert len(asm["selected_aroll"]) == 1 and len(asm["alternate_takes_skipped"]) == 1
+        assert len(asm["broll_pool"]) == 1 and len(asm["voiceover_tracks"]) == 1
+        hit, score, reason = shoot_assembler.semantic_match_broll("Look at the precision quality finish", [tmp / "detail_closeup.png"])
+        assert hit is not None and score >= 0.75 and "concept:" in reason
+
+        # 4. Taste Memory diff & recall (isolated base_dir)
+        draft = {"title": "T", "settings": {"captions": {"style": "hormozi_pop"}, "transitions": {"default_style": "whip_left"}}}
+        appr = {"title": "T", "settings": {"captions": {"style": "glass_pill"}, "transitions": {"default_style": "dissolve"}}}
+        res_t = taste_memory.record_taste_from_diff("demo_cli", draft, appr, base_dir=tmp)
+        assert res_t["changes"]["caption_style"]["to"] == "glass_pill"
+        assert res_t["preferences"]["avoid_flash_transitions"] is True
+        recalled = taste_memory.get_learned_overrides("demo_cli", explicit_fields={"transition_style"}, base_dir=tmp)
+        assert recalled == {"caption_style": "glass_pill"}
+
+        # 5. Bilingual / Hinglish script detection & smart line-wrap
+        bi_h = bilingual_captions.detect_script_profile("Aapka workflow bahut faster hai aur 40% time save hota hai")
+        assert bi_h["script"] == "hinglish_roman"
+        bi_m = bilingual_captions.detect_script_profile("आपका precision sensor gives 40% faster setup")
+        assert bi_m["script"] == "mixed" and bi_m["recommended_mode"] == "dual_line"
+        wrapped = bilingual_captions.smart_wrap_caption("Our tool saves 40 % time easily", max_words_per_line=4)
+        assert all(not ln.endswith("40") for ln in wrapped[:-1]), f"Should not split number from unit: {wrapped}"
+
+        # 6. Full integrated plan check (retention, sound_design, tracking_and_reframe, bilingual, finishing_qc)
+        raw_v = tmp / "sample.mp4"
+        raw_v.write_bytes(b"")
+        (tmp / "script.txt").write_text(
+            "Stop wasting hours on slow manual video editing every single week. "
+            "Our precision workflow automatically aligns every camera move, caption, and B-roll cutaway cleanly. "
+            "Trusted by 250 satisfied clients with 5 years of proven results across every campaign. "
+            "Order now and upgrade your entire production pipeline today.",
+            encoding="utf-8",
+        )
+        plan = edit_planner.create_plan(raw_v, prompt="Modern tech explainer", out_dir=tmp / "plan_out", allow_transcribe=False, render_frames=False)
+        for key in ("editorial_cuts", "tracking_and_reframe", "retention", "sound_design", "bilingual", "finishing_qc"):
+            assert key in plan, f"Missing integrated section: {key}"
+        assert plan["retention"]["hook_score"] >= 70
+        assert len(plan["retention"]["ab_hook_variants"]) >= 2
+        assert plan["sound_design"]["music_bar_sync"]["bars"] >= 1
+        assert plan["sound_design"]["room_tone_bed"]["enabled"] is True
+        assert plan["finishing_qc"]["overall"] in ("pass", "warn")
+        assert (tmp / "plan_out" / "draft_baseline.json").exists()
+        ret_cli = retention_editor.analyze_retention(plan)
+        assert ret_cli["hook_score"] == plan["retention"]["hook_score"]
+        snd_cli = sound_designer.build_sound_design_plan(plan, bpm=120.0)
+        assert snd_cli["music_bar_sync"]["bar_duration_sec"] == 2.0
+        fqc_cli = finishing_qc.run_finishing_qc(plan, out_dir=tmp / "qc_out")
+        assert (tmp / "qc_out" / "FINISHING_QC.md").exists() and fqc_cli["pass_count"] >= 3
+
+        # 7. De-AI / Human-Realism Suite (v8.4)
+        import human_realism  # type: ignore
+        hi_idx = human_realism.pick_meaning_keyword_index(["automatically", "cuts", "40%"])
+        assert hi_idx == 2, f"Expected '40%' over boring adverb 'automatically', got idx={hi_idx}"
+        assert human_realism.pick_meaning_keyword_index(["basically", "really", "actually"]) == -1
+        robotic_plan = {
+            "understanding": {"duration_sec": 20.0, "fps": 30.0, "width": 1080, "height": 1920, "face_box": {"x": 0.3, "y": 0.2, "w": 0.4, "h": 0.3}},
+            "settings": {"audio": {"rnnoise_wet_dry": 1.0, "sfx_variation": False}, "color_and_clarity": {"lut_strength": 1.0, "clarity": 0.22}},
+            "storyboard": [
+                {"id": "B01", "start": 0.0, "end": 4.0, "duration": 4.0, "role": "hook", "spoken_text": "We automatically do things", "captions": {"highlight_words": ["automatically"]}, "camera": {"drift_x": -8}, "transition_in": {"optical_kind": "none", "sfx_cue": "none"}, "animation": {"ease": "power2.out"}},
+                {"id": "B02", "start": 4.0, "end": 8.0, "duration": 4.0, "role": "context", "spoken_text": "Next step", "captions": {"highlight_words": []}, "camera": {"drift_x": 8}, "transition_in": {"optical_kind": "sweep", "sfx_cue": "whoosh"}, "animation": {"ease": "power2.out"}},
+                {"id": "B03", "start": 8.0, "end": 12.0, "duration": 4.0, "role": "context", "spoken_text": "Third step", "captions": {"highlight_words": []}, "camera": {"drift_x": -8}, "transition_in": {"optical_kind": "sweep", "sfx_cue": "whoosh"}, "animation": {"ease": "power2.out"}},
+                {"id": "B04", "start": 12.0, "end": 16.0, "duration": 4.0, "role": "proof", "spoken_text": "Save 40%", "captions": {"highlight_words": ["40%"]}, "camera": {"drift_x": 8}, "transition_in": {"optical_kind": "flash", "sfx_cue": "whoosh"}, "animation": {"ease": "power2.out"}},
+                {"id": "B05", "start": 16.0, "end": 20.0, "duration": 4.0, "role": "cta", "spoken_text": "Order now", "captions": {"highlight_words": []}, "camera": {"drift_x": -8}, "transition_in": {"optical_kind": "leak", "sfx_cue": "whoosh"}, "animation": {"ease": "power2.out"}},
+            ],
+        }
+        before = human_realism.audit_human_realism(robotic_plan)
+        assert before["human_realism_score"] < 55 and before["ai_tell_count"] >= 5
+        human_realism.apply_human_realism_pass(robotic_plan, sample_palette=False)
+        after = robotic_plan["human_realism"]
+        assert after["human_realism_score"] >= 80, f"Expected humanize lift >= 80, got {after}"
+        assert robotic_plan["settings"]["audio"]["rnnoise_wet_dry"] < 0.8
+        assert robotic_plan["settings"]["color_and_clarity"]["lut_strength"] <= 0.65
+        human_realism.write_realism_report(after, tmp / "hr_out")
+        assert (tmp / "hr_out" / "HUMAN_REALISM_REPORT.md").exists()
+        assert "human_realism" in plan and "human_realism_policy" in plan
+    print("PASS expert_human_editor_suite (all 9 v8.3-v8.4 modules integrated & verified)")
+
+
 def main() -> None:
     test_compile_all()
     test_catalogs()
     test_agent_first_core()
+    test_expert_human_editor_suite()
     test_cinema_and_ads_pipeline()
     print("\nSMOKE_TEST_V8_ALL_PASSED")
 

@@ -14,8 +14,19 @@ Zero web UI, zero server overhead — **you (Antigravity) are the director, visu
    - If `learned_style.json` is missing and a reference video exists, run:
      `python ovs.py style-learn <client>`
 
-2. **Audit Source Before Editing**
+2. **Audit Source & Build Plan + Visual Storyboard FIRST**
    - Run `python ovs.py audit-source "<raw.mp4>"` and `python ovs.py cine-score --video "<raw.mp4>" --out-dir "<analysis_dir>"`.
+   - Run the Plan-First gate to understand the video, detect face/top-edge badge, match local B-roll, and generate `pre_edit_plan.json`, `PRE_EDIT_PLAN.md`, `STORYBOARD.md`, and `STORYBOARD_FRAMES.jpg`:
+     ```powershell
+     python ovs.py plan --video "clients/<client>/01_raw_uploads/<ep>/<raw.mp4>" --prompt "<creative direction>"
+     ```
+   - Inspect `STORYBOARD_FRAMES.jpg` with `read_file`, share `PRE_EDIT_PLAN.md` + `STORYBOARD.md` with the user (caption style, caption type, placement, B-roll, camera motion & focus, transitions, animations, grade, audio & export settings).
+   - Tweak any requested setting & approve before rendering:
+     ```powershell
+     python ovs.py plan --plan "<pre_edit_plan.json>" --caption glass_pill --caption-type phrase_block --focus face_eyes --approve
+     ```
+   - `ovs.py plan` automatically attaches **Taste Memory**, **Editorial Cuts** (retakes, filler micro-cuts & J/L-cuts), **Keyframed Tracking & `9:16`/`1:1`/`16:9` Safe-Zones**, **Retention & A/B Hook Variants**, **Layered Sound Design** (room tone, micro-SFX, bar-synced music ending), **Bilingual / Hinglish Script Detection**, **De-AI Human-Realism Pass (`ai-tell-check`, 0–100 score)**, and **Pre-Render Finishing QC**.
+   - Standalone commands when needed: `taste`, `cut-plan`, `track`, `assemble` *(multi-clip shoot folder!)*, `retention`, `sound-plan`, `bilingual`, `finish-qc`, `ai-tell-check`.
    - Preserve native/4K resolution & source FPS (`grain=0`, never silently upscale sub-1080p).
 
 ## Two Editing Modes — Default to **Expert Bespoke Mode**!
@@ -23,8 +34,8 @@ Zero web UI, zero server overhead — **you (Antigravity) are the director, visu
 - **Mode A — Bespoke Expert Mode (DEFAULT for every client/hero video — Zero Template Ceiling!)**
   Never settle for fixed dropdown presets! Scaffold an editable **HyperFrames + GSAP** project, **hand-craft custom animations, SVG diagrams, kinetic captions, camera rigs & optical transitions tailored to that exact script**, then check & render:
   ```powershell
-  # 1. Scaffold versioned studio project (graded 4K video + RNNoise audio + Whisper word timing + YuNet anchor + DIRECTOR_BRIEF.md)
-  python ovs.py blueprint --video "clients/<client>/01_raw_uploads/<ep>/<raw.mp4>" --prompt "<creative direction>"
+  # 1. Scaffold versioned studio project consuming your approved pre_edit_plan.json!
+  python ovs.py blueprint --video "clients/<client>/01_raw_uploads/<ep>/<raw.mp4>" --plan "<pre_edit_plan.json>"
 
   # 2. EDIT the HTML/CSS/SVG/GSAP files directly like a senior motion designer!
   #    - index.html                      -> bespoke GSAP camera choreography (zooms, drifts, resets, top-logo safe!)
@@ -44,10 +55,10 @@ Zero web UI, zero server overhead — **you (Antigravity) are the director, visu
   ```powershell
   python ovs.py produce `
     --video "clients/<client>/01_raw_uploads/<ep>/<raw.mp4>" `
-    --prompt "<user creative direction>" `
-    --mode preview `
-    --caption auto --placement auto --camera auto --tx auto
+    --plan "<pre_edit_plan.json>" `
+    --mode preview
   ```
+  - Pass `--plan-first` to generate the plan & storyboard and stop before rendering.
   - Auto-engages **Dynamic Auto Multi-Mix** (multiple caption styles, spatial placements, animated `zoompan` cameras & optical transitions).
   - Unverified stock auto-fetching is **opt-in** (`--fetch-stock`) so blind Whisper words never pull off-topic images. Always visually inspect any fetched stock before rendering!
   - Run `python ovs.py presets` to see the fast-draft catalog.

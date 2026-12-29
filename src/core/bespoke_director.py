@@ -237,26 +237,44 @@ def _build_index_html(
     protect_top: bool,
     has_audio: bool,
     has_endcard: bool,
+    focus_anchor: dict[str, float] | None = None,
 ) -> str:
     total_dur = round(video_dur + (endcard_dur if has_endcard else 0.0), 2)
-    ox_pct = int(round((face_box["cx"] if face_box else 0.5) * 100))
-    # If raw footage has a burned-in top badge, anchor zoom at y=0% so logo NEVER crops!
-    oy_pct = 0 if protect_top else int(round((face_box["y"] if face_box else 0.36) * 100))
+    if focus_anchor and "x" in focus_anchor and "y" in focus_anchor:
+        ox_pct = int(round(max(0.0, min(1.0, float(focus_anchor["x"]))) * 100))
+        oy_pct = 0 if protect_top else int(round(max(0.0, min(1.0, float(focus_anchor["y"]))) * 100))
+    else:
+        ox_pct = int(round((face_box["cx"] if face_box else 0.5) * 100))
+        # If raw footage has a burned-in top badge, anchor zoom at y=0% so logo NEVER crops!
+        oy_pct = 0 if protect_top else int(round((face_box["y"] if face_box else 0.36) * 100))
 
     # Build bespoke per-beat camera choreography (GSAP timeline — unlimited moves!)
     cam_lines: list[str] = []
     for i, b in enumerate(beats):
         st, en = b["start"], b["end"]
         d = max(0.6, round(en - st, 2))
+        plan_cam = b.get("camera") if isinstance(b.get("camera"), dict) else {}
+        cam_style = str(plan_cam.get("style") or "")
+        z_to = float(plan_cam.get("zoom_to") or 0.0)
+        b_anc = plan_cam.get("focus_anchor") if isinstance(plan_cam.get("focus_anchor"), dict) else None
+        b_ox = int(round(float(b_anc["x"]) * 100)) if b_anc and "x" in b_anc else ox_pct
+        b_oy = 0 if protect_top else (int(round(float(b_anc["y"]) * 100)) if b_anc and "y" in b_anc else oy_pct)
+        if cam_style == "calm_tripod":
+            cam_lines.append(
+                f'      // Beat {i+1} (Locked Tripod): zero digital crop for max native sharpness\n'
+                f'      mainTl.to("#vid-main", {{ scale: 1.0, x: 0, y: 0, transformOrigin: "{b_ox}% {b_oy}%", duration: 0.25, ease: "power2.out", overwrite: "auto" }}, {st:.2f});'
+            )
+            continue
         if i == 0:
             # Fast snap-hook push + subtle settle (ends 0.08s early so beat 2 never overlaps!)
             hook_in = min(1.15, d * 0.35)
             hook_hold = max(0.3, d - hook_in - 0.08)
+            z_hook = round(z_to, 3) if z_to > 1.0 else 1.065
             cam_lines.append(
-                f'      // Beat {i+1} (Hook): exponential snap push-in anchored at ({ox_pct}%, {oy_pct}%)\n'
-                f'      mainTl.fromTo("#vid-main", {{ scale: 1.0, x: 0, y: 0, transformOrigin: "{ox_pct}% {oy_pct}%" }}, '
-                f'{{ scale: 1.065, x: 0, y: 0, duration: {hook_in:.2f}, ease: "power3.out" }}, {st:.2f});\n'
-                f'      mainTl.to("#vid-main", {{ scale: 1.078, duration: {hook_hold:.2f}, ease: "none" }}, {st + hook_in:.2f});'
+                f'      // Beat {i+1} (Hook): exponential snap push-in anchored at ({b_ox}%, {b_oy}%)\n'
+                f'      mainTl.fromTo("#vid-main", {{ scale: 1.0, x: 0, y: 0, transformOrigin: "{b_ox}% {b_oy}%" }}, '
+                f'{{ scale: {z_hook:.3f}, x: 0, y: 0, duration: {hook_in:.2f}, ease: "power3.out" }}, {st:.2f});\n'
+                f'      mainTl.to("#vid-main", {{ scale: {z_hook + 0.013:.3f}, duration: {hook_hold:.2f}, ease: "none" }}, {st + hook_in:.2f});'
             )
         elif i == len(beats) - 1:
             # Clean wide reset + slow confident close
@@ -267,26 +285,29 @@ def _build_index_html(
             )
         elif i % 3 == 1:
             # Subtle left parallax drift
-            dx = -8 if stage_w >= 1080 else -4
+            dx = int(plan_cam.get("drift_x")) if "drift_x" in plan_cam else (-8 if stage_w >= 1080 else -4)
+            z_mid = round(z_to, 3) if z_to > 1.0 else 1.072
             cam_lines.append(
                 f'      // Beat {i+1}: reset + left parallax drift\n'
-                f'      mainTl.to("#vid-main", {{ scale: 1.022, x: {dx//2}, duration: 0.32, ease: "power2.out", overwrite: "auto" }}, {st:.2f});\n'
-                f'      mainTl.to("#vid-main", {{ scale: 1.072, x: {dx}, duration: {max(0.4, d - 0.40):.2f}, ease: "sine.inOut" }}, {st + 0.32:.2f});'
+                f'      mainTl.to("#vid-main", {{ scale: 1.022, x: {dx//2}, transformOrigin: "{b_ox}% {b_oy}%", duration: 0.32, ease: "power2.out", overwrite: "auto" }}, {st:.2f});\n'
+                f'      mainTl.to("#vid-main", {{ scale: {z_mid:.3f}, x: {dx}, duration: {max(0.4, d - 0.40):.2f}, ease: "sine.inOut" }}, {st + 0.32:.2f});'
             )
         elif i % 3 == 2:
             # Counter-shift right parallax drift
-            dx = 8 if stage_w >= 1080 else 4
+            dx = int(plan_cam.get("drift_x")) if "drift_x" in plan_cam else (8 if stage_w >= 1080 else 4)
+            z_mid = round(z_to, 3) if z_to > 1.0 else 1.076
             cam_lines.append(
                 f'      // Beat {i+1}: counter-shift right parallax drift\n'
-                f'      mainTl.to("#vid-main", {{ scale: 1.026, x: {dx//2}, duration: 0.32, ease: "power2.out", overwrite: "auto" }}, {st:.2f});\n'
-                f'      mainTl.to("#vid-main", {{ scale: 1.076, x: {dx}, duration: {max(0.4, d - 0.40):.2f}, ease: "sine.inOut" }}, {st + 0.32:.2f});'
+                f'      mainTl.to("#vid-main", {{ scale: 1.026, x: {dx//2}, transformOrigin: "{b_ox}% {b_oy}%", duration: 0.32, ease: "power2.out", overwrite: "auto" }}, {st:.2f});\n'
+                f'      mainTl.to("#vid-main", {{ scale: {z_mid:.3f}, x: {dx}, duration: {max(0.4, d - 0.40):.2f}, ease: "sine.inOut" }}, {st + 0.32:.2f});'
             )
         else:
             # Wide breather reset + slow documentary dolly
+            z_mid = round(z_to, 3) if z_to > 1.0 else 1.048
             cam_lines.append(
                 f'      // Beat {i+1}: wide reset + gentle dolly push\n'
-                f'      mainTl.to("#vid-main", {{ scale: 1.008, x: 0, duration: 0.34, ease: "power2.out", overwrite: "auto" }}, {st:.2f});\n'
-                f'      mainTl.to("#vid-main", {{ scale: 1.048, duration: {max(0.4, d - 0.42):.2f}, ease: "power1.inOut" }}, {st + 0.34:.2f});'
+                f'      mainTl.to("#vid-main", {{ scale: 1.008, x: 0, transformOrigin: "{b_ox}% {b_oy}%", duration: 0.34, ease: "power2.out", overwrite: "auto" }}, {st:.2f});\n'
+                f'      mainTl.to("#vid-main", {{ scale: {z_mid:.3f}, duration: {max(0.4, d - 0.42):.2f}, ease: "power1.inOut" }}, {st + 0.34:.2f});'
             )
 
     audio_tag = (
@@ -388,6 +409,9 @@ def _build_captions_html(
     accent_soft: str,
     face_box: dict[str, float] | None,
     prompt: str = "",
+    mode_override: str = "",
+    want_multi_override: bool | None = None,
+    ease_override: str = "",
 ) -> str:
     """
     Generate ONE cohesive, brand-suited kinetic HTML/CSS/GSAP caption system
@@ -399,9 +423,11 @@ def _build_captions_html(
     chin_px = int(stage_h * min(0.71, max(0.56, ((face_box["y"] + face_box["h"] + 0.10) if face_box else 0.64)))) if is_vert else int(stage_h * 0.84)
 
     pl = (prompt or "").lower()
-    want_multi = any(k in pl for k in ("multi caption", "multiple caption", "different caption", "mix caption"))
+    want_multi = bool(want_multi_override) if want_multi_override is not None else any(
+        k in pl for k in ("multi caption", "multiple caption", "different caption", "mix caption")
+    )
     beat_modes = ["mode-pop", "mode-glass", "mode-editorial", "mode-underline", "mode-stack", "mode-badge"]
-    suited_mode = _pick_suited_caption_mode(prompt)
+    suited_mode = mode_override or _pick_suited_caption_mode(prompt)
 
     def _beat_idx(t: float) -> int:
         for i, b in enumerate(beats):
@@ -415,8 +441,13 @@ def _build_captions_html(
         st, en = grp["start"], grp["end"]
         dur = round(max(0.25, en - st), 3)
         bi = _beat_idx((st + en) * 0.5)
-        mode = beat_modes[bi % len(beat_modes)] if want_multi else suited_mode
-        hi_idx = max(range(len(grp["words"])), key=lambda k: len(re.sub(r"\W", "", grp["words"][k]["word"])))
+        b_cap = beats[bi].get("captions") if (beats and isinstance(beats[bi].get("captions"), dict)) else {}
+        mode = (b_cap.get("bespoke_mode") or beat_modes[bi % len(beat_modes)]) if want_multi else suited_mode
+        try:
+            import human_realism
+            hi_idx = human_realism.pick_meaning_keyword_index([wd["word"] for wd in grp["words"]])
+        except Exception:
+            hi_idx = max(range(len(grp["words"])), key=lambda k: len(re.sub(r"\W", "", grp["words"][k]["word"])))
         wspans = []
         for wi, wd in enumerate(grp["words"]):
             wtxt = html.escape(wd["word"])
@@ -424,15 +455,16 @@ def _build_captions_html(
             wid = f"c{gi}_w{wi}"
             wspans.append(f'<span id="{wid}" class="{cls}">{wtxt}</span>')
             rel_t = round(max(st, wd["start"]), 3)
+            tw_ease = ease_override or ""
             if mode == "mode-pop":
-                tweens.append(f'tl.fromTo("#{wid}", {{ scale: 0.72, y: 12, opacity: 0.0 }}, {{ scale: 1.0, y: 0, opacity: 1.0, duration: 0.16, ease: "back.out(2.0)" }}, {rel_t:.3f});')
+                tweens.append(f'tl.fromTo("#{wid}", {{ scale: 0.72, y: 12, opacity: 0.0 }}, {{ scale: 1.0, y: 0, opacity: 1.0, duration: 0.16, ease: "{tw_ease or "back.out(2.0)"}" }}, {rel_t:.3f});')
             elif mode == "mode-editorial":
-                tweens.append(f'tl.fromTo("#{wid}", {{ y: 18, opacity: 0.0 }}, {{ y: 0, opacity: 1.0, duration: 0.22, ease: "power3.out" }}, {rel_t:.3f});')
+                tweens.append(f'tl.fromTo("#{wid}", {{ y: 18, opacity: 0.0 }}, {{ y: 0, opacity: 1.0, duration: 0.22, ease: "{tw_ease or "power3.out"}" }}, {rel_t:.3f});')
             elif mode == "mode-stack":
                 dx = -20 if wi % 2 == 0 else 20
-                tweens.append(f'tl.fromTo("#{wid}", {{ x: {dx}, opacity: 0.0 }}, {{ x: 0, opacity: 1.0, duration: 0.18, ease: "power3.out" }}, {rel_t:.3f});')
+                tweens.append(f'tl.fromTo("#{wid}", {{ x: {dx}, opacity: 0.0 }}, {{ x: 0, opacity: 1.0, duration: 0.18, ease: "{tw_ease or "power3.out"}" }}, {rel_t:.3f});')
             else:
-                tweens.append(f'tl.fromTo("#{wid}", {{ y: 8, opacity: 0.35 }}, {{ y: 0, opacity: 1.0, duration: 0.14, ease: "power2.out" }}, {rel_t:.3f});')
+                tweens.append(f'tl.fromTo("#{wid}", {{ y: 8, opacity: 0.35 }}, {{ y: 0, opacity: 1.0, duration: 0.14, ease: "{tw_ease or "power2.out"}" }}, {rel_t:.3f});')
 
         inner_id = f"ci_{gi}"
         clips_html.append(
@@ -654,11 +686,14 @@ def _build_transitions_html(
         t_cut = beats[i]["start"]
         if t_cut <= 0.35 or t_cut >= total_dur - 0.35:
             continue
-        kind = fx_cycle[(i - 1) % len(fx_cycle)]
+        plan_tx = beats[i].get("transition_in") if isinstance(beats[i].get("transition_in"), dict) else {}
+        kind = str(plan_tx.get("optical_kind") or fx_cycle[(i - 1) % len(fx_cycle)])
+        if kind == "none":
+            continue
         cid = f"tx_{i}"
         iid = f"tx_in_{i}"
         st = round(max(0.0, t_cut - 0.18), 3)
-        dur = 0.42
+        dur = max(0.24, min(0.85, float(plan_tx.get("duration_sec") or 0.42)))
         if kind == "sweep":
             fx_nodes.append(f'    <div id="{cid}" class="clip tx-slot" data-start="{st:.3f}" data-duration="{dur:.2f}" data-track-index="1" data-layout-allow-overflow><div id="{iid}" class="tx-sweep"></div></div>')
             tweens.append(f'tl.fromTo("#{iid}", {{ x: "-120%", opacity: 0.9 }}, {{ x: "120%", opacity: 0.0, duration: {dur:.2f}, ease: "power2.inOut" }}, {st:.3f});')
@@ -795,6 +830,8 @@ def create_blueprint(
     cta: str = "",
     endcard_sec: float = 3.2,
     clarity: float = 0.14,
+    plan_path: Path | None = None,
+    no_plan: bool = False,
 ) -> dict[str, Any]:
     if not video_path.exists():
         raise FileNotFoundError(f"Video not found: {video_path}")
@@ -803,6 +840,38 @@ def create_blueprint(
     client_slug = client or inf_client
     ep_name = episode or inf_ep
     proj = resolve_project(ep_name, client=client_slug, must_exist=False).ensure()
+
+    # Load explicit or auto-discovered pre_edit_plan.json (Plan-First workflow!)
+    active_plan: dict[str, Any] = {}
+    active_plan_file = ""
+    if not no_plan:
+        cand_plan = Path(plan_path) if plan_path else (proj.analysis_dir / "pre_edit_plan.json")
+        if cand_plan.exists():
+            try:
+                loaded = json.loads(cand_plan.read_text(encoding="utf-8-sig"))
+                if isinstance(loaded, dict) and loaded.get("storyboard"):
+                    active_plan = loaded
+                    active_plan_file = str(cand_plan.resolve())
+                    print(f"LOADED_PLAN: {cand_plan.name} (status={active_plan.get('status', 'draft')}, v{active_plan.get('plan_version', 1)})", flush=True)
+            except Exception:
+                active_plan = {}
+    p_set = active_plan.get("settings") or {}
+    p_cap = p_set.get("captions") or {}
+    p_cam = p_set.get("camera_and_focus") or {}
+    p_anim = p_set.get("animations") or {}
+    p_col = p_set.get("color_and_clarity") or {}
+    p_aud = p_set.get("audio") or {}
+    p_exp = p_set.get("pacing_and_export") or {}
+    if not prompt and active_plan.get("prompt"):
+        prompt = str(active_plan["prompt"])
+    if not title and active_plan.get("title"):
+        title = str(active_plan["title"])
+    if not cta and p_exp.get("endcard_cta"):
+        cta = str(p_exp["endcard_cta"])
+    if "endcard_sec" in p_exp and endcard_sec == 3.2:
+        endcard_sec = float(p_exp["endcard_sec"])
+    if "clarity" in p_col and clarity == 0.14:
+        clarity = float(p_col["clarity"])
 
     # Load brand profile & style tokens (never locks motion creativity!)
     brand_name = client_slug.replace("_", " ").title()
@@ -828,8 +897,10 @@ def create_blueprint(
 
     learned = style_learner.load_learned_style(client_slug)
     l_prefs = learned.get("preferences") or {}
-    target_lufs = float(l_prefs.get("target_lufs") or -14.5)
-    if not lut_path and l_prefs.get("lut") and (LUTS_DIR / str(l_prefs["lut"])).exists():
+    target_lufs = float(p_aud.get("target_lufs") or l_prefs.get("target_lufs") or -14.5)
+    if p_col.get("lut") and (LUTS_DIR / str(p_col["lut"])).exists():
+        lut_path = LUTS_DIR / str(p_col["lut"])
+    elif not lut_path and l_prefs.get("lut") and (LUTS_DIR / str(l_prefs["lut"])).exists():
         lut_path = LUTS_DIR / str(l_prefs["lut"])
 
     # Allocate versioned project folder (never overwrites!)
@@ -887,8 +958,29 @@ def create_blueprint(
             except Exception:
                 pass
         segs = scene_builder.fix_transcript_brand_spelling(segs, brand_name, glossary)
-    beats = _split_script_beats(segs, video_dur)
-    cap_groups = _chunk_caption_beats(segs, max_words=3)
+    if active_plan.get("storyboard"):
+        beats = [
+            {
+                "index": int(b.get("index") or (idx + 1)),
+                "start": float(b["start"]),
+                "end": float(b["end"]),
+                "title": str(b.get("title") or f"Beat {idx + 1}"),
+                "text": str(b.get("spoken_text") or ""),
+                "callout": str(b.get("callout") or ""),
+                "captions": b.get("captions"),
+                "camera": b.get("camera"),
+                "transition_in": b.get("transition_in"),
+                "animation": b.get("animation"),
+                "broll": b.get("broll"),
+            }
+            for idx, b in enumerate(active_plan["storyboard"])
+        ]
+    else:
+        beats = _split_script_beats(segs, video_dur)
+    cap_max_words = max(1, min(10, int(p_cap.get("max_words") or 3)))
+    cap_groups = _chunk_caption_beats(segs, max_words=cap_max_words)
+    if p_cam.get("protect_top_badge"):
+        protect_top = True
 
     # 3. RNNoise neural voice repair + BPM-matched ducked music + SFX cues
     has_endcard = endcard_sec >= 1.0
@@ -956,6 +1048,7 @@ def create_blueprint(
             stage_w=stage_w, stage_h=stage_h, video_dur=video_dur, endcard_dur=endcard_sec,
             beats=beats, face_box=face_box, protect_top=protect_top,
             has_audio=(has_audio and audio_master.exists()), has_endcard=has_endcard,
+            focus_anchor=p_cam.get("focus_anchor") if isinstance(p_cam.get("focus_anchor"), dict) else None,
         ),
         encoding="utf-8",
     )
@@ -964,6 +1057,9 @@ def create_blueprint(
             cap_groups, beats, stage_w=stage_w, stage_h=stage_h,
             video_dur=video_dur, accent_soft=accent_soft, face_box=face_box,
             prompt=f"{prompt} {biz_summary}",
+            mode_override=str(p_cap.get("bespoke_mode") or ""),
+            want_multi_override=(not bool(p_cap.get("cohesive_family", True))) if p_cap else None,
+            ease_override=str(p_anim.get("ease") or ""),
         ),
         encoding="utf-8",
     )
@@ -1013,6 +1109,8 @@ def create_blueprint(
 - **Top-Edge Burned Badge Detected:** `{protect_top}` {"*(zoom anchored at y=0% so top badge NEVER crops!)*" if protect_top else ""}
 - **Audio Master:** `assets/audio/audio_master.wav` (RNNoise + `{music_used or 'no music'}` + SFX @ `{target_lufs:.1f} LUFS`)
 - **Creative Prompt:** {prompt or '(none supplied)'}
+{f"- **Pre-Edit Plan:** `{active_plan_file}` (`status={active_plan.get('status', 'draft')}`)" if active_plan_file else ""}
+{f"- **Visual Storyboard:** `{(active_plan.get('artifacts') or {}).get('storyboard_md', '')}`" if active_plan and (active_plan.get('artifacts') or {}).get('storyboard_md') else ""}
 {f"- **Brand Profile:** {biz_summary}" if biz_summary else ""}
 
 ## Spoken Beat Sheet (Design Custom Visuals Per Beat!)
@@ -1053,6 +1151,8 @@ python ovs.py studio-render --project "{studio_dir}" --mode preview {"--res 4k" 
         "beats": len(beats),
         "caption_groups": len(cap_groups),
         "brief_md": str((studio_dir / "DIRECTOR_BRIEF.md").resolve()),
+        "plan_json": active_plan_file,
+        "storyboard_md": str((active_plan.get("artifacts") or {}).get("storyboard_md") or "") if active_plan else "",
         "transcript_json": str(tr_json) if tr_json else "",
         "created_at": time.strftime("%Y-%m-%d %H:%M"),
     }
@@ -1177,6 +1277,8 @@ def main() -> None:
     p_c.add_argument("--cta", default="")
     p_c.add_argument("--endcard-sec", type=float, default=3.2)
     p_c.add_argument("--clarity", type=float, default=0.14)
+    p_c.add_argument("--plan", default="", help="Optional pre_edit_plan.json from `ovs.py plan`")
+    p_c.add_argument("--no-plan", action="store_true", help="Ignore auto-discovered pre_edit_plan.json")
     p_c.add_argument("--json", action="store_true")
 
     p_r = sub.add_parser("render", help="Check, render, version, watermark & QA-score a HyperFrames studio project")
@@ -1193,6 +1295,8 @@ def main() -> None:
         res = create_blueprint(
             Path(args.video), prompt=args.prompt, client=args.client, episode=args.episode,
             title=args.title, cta=args.cta, endcard_sec=args.endcard_sec, clarity=args.clarity,
+            plan_path=Path(args.plan) if args.plan else None,
+            no_plan=args.no_plan,
         )
         if args.json:
             print(json.dumps(res, indent=2))
