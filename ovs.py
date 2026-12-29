@@ -185,6 +185,15 @@ def main() -> None:
         extra_args = ["render", *extra_args]
     elif cmd_name == "wizard" and "--wizard" not in extra_args:
         extra_args = ["--wizard", *extra_args]
+    if cmd_name in ("desktop", "wizard") and sys.platform == "win32":
+        pyw = Path(py).with_name("pythonw.exe")
+        if pyw.exists():
+            py = str(pyw)
+        subprocess.Popen(
+            [py, str(COMMANDS[cmd_name]), *extra_args],
+            creationflags=subprocess.CREATE_NO_WINDOW,
+        )
+        return
     res = subprocess.run([py, str(COMMANDS[cmd_name]), *extra_args])
     sys.exit(res.returncode)
 

@@ -476,7 +476,7 @@ def create_shortcuts(desktop: bool = True, start_menu: bool = False) -> dict[str
 
     if os.name == "nt":
         pyw = pick_python(gui=True)
-        ovs_script = str(ROOT / "ovs.py")
+        app_script = str(ROOT / "src" / "desktop" / "app.py")
         ico = icons.get("ico", "")
 
         def _make_lnk(lnk_path: Path) -> None:
@@ -485,7 +485,7 @@ def create_shortcuts(desktop: bool = True, start_menu: bool = False) -> dict[str
                 "$ws = New-Object -ComObject WScript.Shell; "
                 f"$s = $ws.CreateShortcut('{str(lnk_path).replace(chr(39), chr(39)*2)}'); "
                 f"$s.TargetPath = '{pyw.replace(chr(39), chr(39)*2)}'; "
-                f"$s.Arguments = '\"{ovs_script.replace(chr(39), chr(39)*2)}\" desktop'; "
+                f"$s.Arguments = '\"{app_script.replace(chr(39), chr(39)*2)}\"'; "
                 f"$s.WorkingDirectory = '{str(ROOT).replace(chr(39), chr(39)*2)}'; "
                 "$s.WindowStyle = 7; "
                 "$s.Description = 'Open Video Studio Desktop'; "
