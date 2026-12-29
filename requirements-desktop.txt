@@ -1,0 +1,3 @@
+# Optional native desktop window wrapper (uses Edge WebView2 on Windows, WebKit on macOS)
+pywebview>=5.1
+# Optional standalone .exe builder: pip install pyinstaller

@@ -60,3 +60,5 @@ node_modules/
 Thumbs.db
 desktop.ini
 *.log
+
+out/

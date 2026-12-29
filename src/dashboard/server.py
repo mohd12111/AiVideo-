@@ -33,14 +33,28 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any
 
-ROOT = Path(__file__).resolve().parents[2]
-STATIC_DIR = Path(__file__).resolve().parent / "static"
+def _workspace_root() -> Path:
+    if getattr(sys, "frozen", False):
+        exe_dir = Path(sys.executable).resolve().parent
+        if exe_dir.name.lower() == "out" and (exe_dir.parent / "ovs.py").exists():
+            return exe_dir.parent
+        return exe_dir
+    return Path(__file__).resolve().parents[2]
+
+
+ROOT = _workspace_root()
+if getattr(sys, "frozen", False):
+    STATIC_DIR = Path(getattr(sys, "_MEIPASS", ROOT)) / "src" / "dashboard" / "static"
+else:
+    STATIC_DIR = Path(__file__).resolve().parent / "static"
 sys.path.insert(0, str(ROOT / "src" / "core"))
 sys.path.insert(0, str(ROOT / "src" / "agency"))
+sys.path.insert(0, str(ROOT / "src" / "desktop"))
 
 import brand_kit  # noqa: E402
 from paths import CLIENTS_DIR, resolve_project, safe_slug  # noqa: E402
 import quotation_maker  # noqa: E402
+import wizard  # noqa: E402
 
 VIDEO_EXTS = {".mp4", ".mov", ".mkv", ".avi", ".webm", ".m4v"}
 IMAGE_EXTS = {".jpg", ".jpeg", ".png", ".webp", ".gif"}
@@ -49,7 +63,11 @@ UPLOAD_EXTS = VIDEO_EXTS | IMAGE_EXTS | {".txt", ".json", ".wav", ".mp3", ".m4a"
 
 
 def _clients_root(override: Path | None = None) -> Path:
-    return (override or CLIENTS_DIR).resolve()
+    if override is not None:
+        return override.resolve()
+    if getattr(sys, "frozen", False):
+        return (ROOT / "clients").resolve()
+    return CLIENTS_DIR.resolve()
 
 
 def _safe_child(base: Path, rel_path: str) -> Path | None:
@@ -369,6 +387,12 @@ def make_handler(c_root: Path):
             if path == "/api/health":
                 self._send_json({"ok": True, "mode": "read_only_intake_delivery_and_quotes", "editing_endpoints": False})
                 return
+            if path == "/api/wizard/status":
+                self._send_json(wizard.get_system_status())
+                return
+            if path == "/api/wizard/job":
+                self._send_json(wizard.get_job_status())
+                return
             if path == "/api/pricing":
                 self._send_json(quotation_maker.get_pricing_catalog())
                 return
@@ -431,6 +455,35 @@ def make_handler(c_root: Path):
         def do_POST(self) -> None:  # noqa: N802
             parsed = urllib.parse.urlparse(self.path)
             path = parsed.path
+
+            # Installation & Setup Wizard endpoints (no video editing)
+            if path == "/api/wizard/install":
+                try:
+                    data = json.loads(self._read_body().decode("utf-8") or "{}")
+                    bundles = [str(x) for x in (data.get("bundles") or [])]
+                    dl_models = bool(data.get("download_models"))
+                    res = wizard.start_install_job(bundles, download_models=dl_models)
+                    self._send_json(res, 202 if res.get("ok") else 409)
+                except Exception as exc:
+                    self._send_json({"error": str(exc)}, 400)
+                return
+
+            if path == "/api/wizard/shortcut":
+                try:
+                    data = json.loads(self._read_body().decode("utf-8") or "{}")
+                    res = wizard.create_shortcuts(
+                        desktop=bool(data.get("desktop", True)),
+                        start_menu=bool(data.get("start_menu", False)),
+                    )
+                    self._send_json(res, 200 if res.get("ok") else 500)
+                except Exception as exc:
+                    self._send_json({"error": str(exc)}, 400)
+                return
+
+            if path == "/api/wizard/complete":
+                wizard.save_wizard_state({"desktop_wizard_completed": True})
+                self._send_json({"ok": True, "wizard_completed": True})
+                return
 
             # Create new client folder (canonical layout!)
             if path == "/api/clients":

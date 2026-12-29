@@ -79,6 +79,9 @@ COMMANDS: dict[str, Path] = {
     "publish-pack":     SRC / "agency" / "publish_pack.py",
     "quote":            SRC / "agency" / "quotation_maker.py",
     "dashboard":        SRC / "dashboard" / "server.py",
+    "desktop":          SRC / "desktop" / "app.py",
+    "wizard":           SRC / "desktop" / "app.py",
+    "build-desktop":    SRC / "desktop" / "packager.py",
     # Core, Style & QA
     "doctor":           SRC / "core" / "doctor.py",
     "download":         SRC / "core" / "download_assets.py",
@@ -180,6 +183,8 @@ def main() -> None:
         extra_args = ["create", *extra_args]
     elif cmd_name == "studio-render":
         extra_args = ["render", *extra_args]
+    elif cmd_name == "wizard" and "--wizard" not in extra_args:
+        extra_args = ["--wizard", *extra_args]
     res = subprocess.run([py, str(COMMANDS[cmd_name]), *extra_args])
     sys.exit(res.returncode)
 
