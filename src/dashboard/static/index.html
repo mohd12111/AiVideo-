@@ -430,7 +430,6 @@
       <span class="pill-ro">Editing in Antigravity Only · Portal, Leads &amp; Quotes</span>
     </div>
     <div class="top-actions">
-      <select id="clientSelect" aria-label="Select client"></select>
       <button type="button" class="btn btn-soft" id="newClientBtn">+ Client</button>
       <button type="button" class="btn" id="refreshBtn">Refresh</button>
     </div>
@@ -1204,13 +1203,13 @@
       if ($("cpTotalClients")) $("cpTotalClients").textContent = state.clients.length;
       const sel = $("clientSelect");
       if (!state.clients.length) {
-        sel.innerHTML = '<option value="">No clients yet</option>';
+        if (sel) sel.innerHTML = '<option value="">No clients yet</option>';
         state.client = "";
         renderClientDirectory();
         return;
       }
       if (!state.client || !state.clients.some((c) => c.slug === state.client)) state.client = state.clients[0].slug;
-      sel.innerHTML = state.clients.map((c) => `<option value="${esc(c.slug)}" ${c.slug === state.client ? "selected" : ""}>${esc(c.name)} (${c.episodes})</option>`).join("");
+      if (sel) sel.innerHTML = state.clients.map((c) => `<option value="${esc(c.slug)}" ${c.slug === state.client ? "selected" : ""}>${esc(c.name)} (${c.episodes})</option>`).join("");
       renderClientDirectory();
       await Promise.all([loadProjects(), loadQuotes(), loadClientProfile()]);
     }
@@ -1243,7 +1242,7 @@
     window.switchClient = async (slug) => {
       state.client = slug;
       state.episode = "";
-      $("clientSelect").value = slug;
+      if ($("clientSelect")) $("clientSelect").value = slug;
       renderClientDirectory();
       showView("folders");
       await Promise.all([loadProjects(), loadQuotes(), loadClientProfile()]);
@@ -1960,7 +1959,7 @@
     document.addEventListener("keydown", (e) => { if (e.key === "Escape" && !$("wizardModal").hidden) closeWizard(); });
 
     // Topbar & Upload Events
-    $("clientSelect").addEventListener("change", (e) => { state.client = e.target.value; state.episode = ""; Promise.all([loadProjects(), loadQuotes(), loadClientProfile()]); });
+    if ($("clientSelect")) $("clientSelect").addEventListener("change", (e) => { state.client = e.target.value; state.episode = ""; Promise.all([loadProjects(), loadQuotes(), loadClientProfile()]); });
     $("refreshBtn").addEventListener("click", () => { Promise.all([loadClients(), loadLeads(), loadSettings()]); toast("Refreshed"); });
     $("newClientBtn").addEventListener("click", async () => {
       const name = prompt("New client name (e.g. Acme Studio):");
@@ -2173,7 +2172,7 @@
     window.openProjectFolder = async (clientSlug, episode) => {
       state.client = clientSlug;
       state.episode = episode || "";
-      $("clientSelect").value = clientSlug;
+      if ($("clientSelect")) $("clientSelect").value = clientSlug;
       showView("folders");
       await Promise.all([loadProjects(), loadQuotes(), loadClientProfile()]);
     };
