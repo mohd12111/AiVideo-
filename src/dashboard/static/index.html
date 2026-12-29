@@ -246,6 +246,16 @@
     .client-card:hover { border-color: #93b4e6; box-shadow: var(--shadow-sm); }
     .client-card.active { border-color: var(--accent); background: var(--accent-soft); }
     .client-dot { width: 10px; height: 10px; border-radius: 50%; flex: none; display: inline-block; }
+    .folder-tabs {
+      display: flex; flex-wrap: wrap; gap: 6px; padding: 8px; background: #f8fafc;
+      border: 1px solid var(--line); border-radius: 10px; margin-bottom: 14px;
+    }
+    .folder-tab {
+      background: var(--surface); border: 1px solid var(--line); color: #334155;
+      border-radius: 8px; padding: 7px 12px; font-size: 12.5px; font-weight: 700; cursor: pointer;
+    }
+    .folder-tab:hover { background: var(--surface-2); border-color: #93b4e6; }
+    .folder-tab[aria-selected="true"] { background: var(--accent); color: #fff; border-color: var(--accent); }
     .thumb-actions { display: flex; gap: 6px; padding: 6px 8px; border-top: 1px solid var(--line); background: #f8fafc; }
     .mobile-menu-btn { display: none; }
     .mobile-url-box {
@@ -338,16 +348,8 @@
   <div class="shell">
     <aside aria-label="Studio navigation">
       <div class="side-section">
-        <div class="side-head">
-          <span>Episodes</span>
-          <button type="button" class="btn btn-sm" id="newEpBtn">+ New</button>
-        </div>
-        <div class="ep-list" id="epList"></div>
-      </div>
-
-      <div class="side-section">
-        <div class="side-head"><span>Management</span></div>
-        <button type="button" class="nav-item" id="nav-clients" data-view="clients" aria-current="false">
+        <div class="side-head"><span>Workspace</span></div>
+        <button type="button" class="nav-item" id="nav-clients" data-view="clients" aria-current="true">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
           <span>Clients</span>
           <span class="nav-count" id="navClientsCount">0</span>
@@ -365,10 +367,6 @@
 
       <div class="side-section side-bottom">
         <div class="side-head"><span>System</span></div>
-        <button type="button" class="nav-item" id="openWizardBtn">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2v4"/><path d="m16.2 7.8 2.9-2.9"/><path d="M18 12h4"/><path d="m16.2 16.2 2.9 2.9"/><path d="M12 18v4"/><path d="m4.9 19.1 2.9-2.9"/><path d="M2 12h4"/><path d="m4.9 4.9 2.9 2.9"/></svg>
-          <span>Setup Wizard</span>
-        </button>
         <button type="button" class="nav-item" id="nav-settings" data-view="settings" aria-current="false">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.604.852.997 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
           <span>Settings</span>
@@ -513,38 +511,53 @@
           </div>
           <div class="card">
             <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:10px;">
-              <h3 style="margin:0;" id="cpSelectedTitle">Selected Client Files</h3>
-              <select id="cpEpisodeSelect" aria-label="Select episode in client portal"></select>
-            </div>
-            <div class="grid-2" style="margin-bottom:12px;">
-              <div class="card" style="padding:14px;">
-                <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
-                  <h3 style="margin:0;">Raw Videos</h3>
-                  <label class="btn btn-sm btn-soft" style="cursor:pointer;">+ Upload<input type="file" id="cpRawUpload" multiple hidden accept=".mp4,.mov,.mkv,.avi,.webm,.m4v,.txt,.json" /></label>
-                </div>
-                <div id="cpRawList" class="item-list"></div>
-              </div>
-              <div class="card" style="padding:14px;">
-                <h3 style="margin:0 0 8px;">Previews (Download / Delete)</h3>
-                <div id="cpPreviewList" class="item-list"></div>
+              <h3 style="margin:0;" id="cpSelectedTitle">Selected Client Folders</h3>
+              <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+                <select id="cpEpisodeSelect" aria-label="Select project folder"></select>
+                <button type="button" class="btn btn-sm" id="cpNewEpBtn">+ New Folder</button>
               </div>
             </div>
-            <div class="grid-2" style="margin-bottom:12px;">
-              <div class="card" style="padding:14px;">
-                <h3 style="margin:0 0 8px;">Final Exports (Download / Delete)</h3>
-                <div id="cpFinalList" class="item-list"></div>
-              </div>
-              <div class="card" style="padding:14px;">
-                <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
-                  <h3 style="margin:0;">Thumbnails</h3>
-                  <label class="btn btn-sm btn-soft" style="cursor:pointer;">+ Add<input type="file" id="cpThumbUpload" multiple hidden accept=".jpg,.jpeg,.png,.webp" /></label>
-                </div>
-                <div id="cpThumbGrid" class="thumbs"></div>
-              </div>
+            <div class="folder-tabs" role="tablist" aria-label="Client folders" id="cpFolderTabs">
+              <button type="button" class="folder-tab" data-folder="raw" aria-selected="true">Raw</button>
+              <button type="button" class="folder-tab" data-folder="previews" aria-selected="false">Previews</button>
+              <button type="button" class="folder-tab" data-folder="finals" aria-selected="false">Final Exports</button>
+              <button type="button" class="folder-tab" data-folder="thumbnails" aria-selected="false">Thumbnails</button>
+              <button type="button" class="folder-tab" data-folder="plan" aria-selected="false">Storyboard &amp; Plan</button>
+              <button type="button" class="folder-tab" data-folder="others" aria-selected="false">B-Roll &amp; Others</button>
+              <button type="button" class="folder-tab" data-folder="profile" aria-selected="false">Profile</button>
             </div>
-            <div class="card" style="padding:14px;">
-              <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:8px;">
-                <h3 style="margin:0;">Storyboard &amp; Plan</h3>
+
+            <div class="cp-folder-pane" id="cpFolder-raw">
+              <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:10px;">
+                <strong>Raw Uploads Folder (<code>01_raw_uploads/</code>)</strong>
+                <label class="btn btn-sm btn-accent" style="cursor:pointer;">+ Upload Raw<input type="file" id="cpRawUpload" multiple hidden accept=".mp4,.mov,.mkv,.avi,.webm,.m4v,.txt,.json,.wav,.mp3" /></label>
+              </div>
+              <div id="cpRawList" class="item-list"></div>
+            </div>
+
+            <div class="cp-folder-pane" id="cpFolder-previews" hidden>
+              <div style="margin-bottom:8px;"><strong>Previews Folder (<code>02_auto_workspace/previews/</code>)</strong></div>
+              <video id="cpPreviewPlayer" class="player" controls preload="metadata" style="margin-bottom:10px;"></video>
+              <div id="cpPreviewList" class="item-list"></div>
+            </div>
+
+            <div class="cp-folder-pane" id="cpFolder-finals" hidden>
+              <div style="margin-bottom:8px;"><strong>Final Exports Folder (<code>03_final_deliveries/</code>)</strong></div>
+              <video id="cpFinalPlayer" class="player" controls preload="metadata" style="margin-bottom:10px;"></video>
+              <div id="cpFinalList" class="item-list"></div>
+            </div>
+
+            <div class="cp-folder-pane" id="cpFolder-thumbnails" hidden>
+              <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:10px;">
+                <strong>Thumbnails Folder (<code>03_final_deliveries/thumbnails/</code>)</strong>
+                <label class="btn btn-sm btn-accent" style="cursor:pointer;">+ Add Thumbnail<input type="file" id="cpThumbUpload" multiple hidden accept=".jpg,.jpeg,.png,.webp" /></label>
+              </div>
+              <div id="cpThumbGrid" class="thumbs"></div>
+            </div>
+
+            <div class="cp-folder-pane" id="cpFolder-plan" hidden>
+              <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:10px;">
+                <strong>Storyboard &amp; Edit Plan</strong>
                 <a id="cpReviewLink" class="btn btn-sm btn-soft" href="#" target="_blank" rel="noopener" hidden>Open Review Sheet</a>
               </div>
               <div id="cpSbSheet" style="margin-bottom:10px;"></div>
@@ -553,31 +566,58 @@
                 <pre id="cpSbMd" class="doc-pre">No storyboard yet.</pre>
               </div>
             </div>
-          </div>
-          <div class="card">
-            <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:12px;">
-              <h3 style="margin:0;">Client Profile &amp; Brand Details</h3>
-              <button type="button" class="btn btn-accent" id="cpSaveBtn">Save Client Profile</button>
+
+            <div class="cp-folder-pane" id="cpFolder-others" hidden>
+              <div class="grid-2" style="margin-bottom:12px;">
+                <div>
+                  <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
+                    <strong>B-Roll Pool (<code>assets/broll/</code>)</strong>
+                    <label class="btn btn-sm btn-soft" style="cursor:pointer;">+ Upload B-Roll<input type="file" id="cpBrollUpload" multiple hidden accept=".mp4,.mov,.mkv,.webm,.jpg,.jpeg,.png,.webp" /></label>
+                  </div>
+                  <div id="cpBrollList" class="item-list"></div>
+                </div>
+                <div>
+                  <div style="margin-bottom:8px;"><strong>Multi-Aspect Exports</strong></div>
+                  <div id="cpMultiList" class="item-list"></div>
+                </div>
+              </div>
+              <div class="grid-2">
+                <div>
+                  <div style="margin-bottom:8px;"><strong>Publish Pack (SRT / VTT / Copy)</strong></div>
+                  <div id="cpPublishList" class="item-list"></div>
+                </div>
+                <div>
+                  <div style="margin-bottom:8px;"><strong>QA Contact Sheets</strong></div>
+                  <div id="cpQaSheets" class="item-list"></div>
+                </div>
+              </div>
             </div>
-            <div class="form-row" style="margin-bottom:10px;">
-              <label class="field">Business / Client Name<input type="text" id="cpName" /></label>
-              <label class="field">Contact Person<input type="text" id="cpContact" /></label>
-              <label class="field">Email<input type="email" id="cpEmail" /></label>
-              <label class="field">Phone / WhatsApp<input type="text" id="cpPhone" /></label>
+
+            <div class="cp-folder-pane" id="cpFolder-profile" hidden>
+              <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:12px;">
+                <strong>Client Profile &amp; Brand Details</strong>
+                <button type="button" class="btn btn-accent" id="cpSaveBtn">Save Client Profile</button>
+              </div>
+              <div class="form-row" style="margin-bottom:10px;">
+                <label class="field">Business / Client Name<input type="text" id="cpName" /></label>
+                <label class="field">Contact Person<input type="text" id="cpContact" /></label>
+                <label class="field">Email<input type="email" id="cpEmail" /></label>
+                <label class="field">Phone / WhatsApp<input type="text" id="cpPhone" /></label>
+              </div>
+              <div class="form-row" style="margin-bottom:10px;">
+                <label class="field">Industry / Niche<input type="text" id="cpIndustry" placeholder="e.g. SaaS, Retail, Fitness" /></label>
+                <label class="field">Website<input type="text" id="cpWebsite" placeholder="https://..." /></label>
+                <label class="field">Social Handles<input type="text" id="cpSocials" placeholder="@brand / YouTube" /></label>
+                <label class="field">Brand Color<input type="text" id="cpColor" value="#2563eb" /></label>
+              </div>
+              <div class="form-row" style="margin-bottom:10px;">
+                <label class="field">Default CTA<input type="text" id="cpCta" placeholder="Book a demo" /></label>
+                <label class="field">Client Folder (local)<input type="text" id="cpFolder" readonly /></label>
+              </div>
+              <label class="field">Portal Notes / Brand Guidelines
+                <textarea id="cpNotes" rows="3" placeholder="Tone of voice, forbidden words, preferred caption style, delivery notes..."></textarea>
+              </label>
             </div>
-            <div class="form-row" style="margin-bottom:10px;">
-              <label class="field">Industry / Niche<input type="text" id="cpIndustry" placeholder="e.g. SaaS, Retail, Fitness" /></label>
-              <label class="field">Website<input type="text" id="cpWebsite" placeholder="https://..." /></label>
-              <label class="field">Social Handles<input type="text" id="cpSocials" placeholder="@brand / YouTube" /></label>
-              <label class="field">Brand Color<input type="text" id="cpColor" value="#2563eb" /></label>
-            </div>
-            <div class="form-row" style="margin-bottom:10px;">
-              <label class="field">Default CTA<input type="text" id="cpCta" placeholder="Book a demo" /></label>
-              <label class="field">Client Folder (local)<input type="text" id="cpFolder" readonly /></label>
-            </div>
-            <label class="field">Portal Notes / Brand Guidelines
-              <textarea id="cpNotes" rows="3" placeholder="Tone of voice, forbidden words, preferred caption style, delivery notes..."></textarea>
-            </label>
           </div>
           <div class="card">
             <h3>All Clients Directory</h3>
@@ -873,7 +913,7 @@
   </div>
 
   <script>
-    const state = { client: "", episode: "", view: "episode", activeEpTab: "upload", clients: [], projects: [], leads: [], pricing: null, settings: null };
+    const state = { client: "", episode: "", view: "clients", activeEpTab: "upload", activeFolder: "raw", clients: [], projects: [], leads: [], pricing: null, settings: null };
     const $ = (id) => document.getElementById(id);
     const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
     const fmtSize = (b) => b >= 1e9 ? (b / 1e9).toFixed(2) + " GB" : b >= 1e6 ? (b / 1e6).toFixed(1) + " MB" : Math.max(1, Math.round(b / 1e3)) + " KB";
@@ -1047,27 +1087,31 @@
     });
 
     async function loadProjects() {
-      if (!state.client) { $("epList").innerHTML = '<div class="empty">Create a client first.</div>'; return; }
+      if (!state.client) return;
       const r = await fetch(`/api/clients/${encodeURIComponent(state.client)}/projects`);
       const d = await r.json();
       state.projects = d.projects || [];
       const list = $("epList");
       if (!state.projects.length) {
-        list.innerHTML = '<div class="empty">No episodes yet. Click "+ New" to start.</div>';
-        $("epTitle").textContent = `${state.client} — No episodes yet`;
+        if (list) list.innerHTML = '<div class="empty">No folders yet.</div>';
+        const sel = $("cpEpisodeSelect");
+        if (sel) sel.innerHTML = '<option value="">No project folders</option>';
+        if ($("cpSelectedTitle")) $("cpSelectedTitle").textContent = `${state.client} — No folders yet`;
         return;
       }
       if (!state.episode || !state.projects.some((p) => p.episode === state.episode)) state.episode = state.projects[0].episode;
-      list.innerHTML = state.projects.map((p) => `
-        <button type="button" class="ep-btn" data-ep="${esc(p.episode)}" aria-current="${state.view === "episode" && p.episode === state.episode}">
-          <span class="ep-row"><span class="ep-name">${esc(p.episode)}</span><span class="badge ${esc(p.status)}">${esc(p.status)}</span></span>
-          <span class="ep-sub">v${p.latest_version} · ${p.raw_count} raw · ${p.preview_count} prev · ${p.final_count} final</span>
-        </button>`).join("");
-      list.querySelectorAll(".ep-btn").forEach((b) => b.addEventListener("click", () => {
-        state.episode = b.dataset.ep;
-        showView("episode");
-        loadEpisode();
-      }));
+      if (list) {
+        list.innerHTML = state.projects.map((p) => `
+          <button type="button" class="ep-btn" data-ep="${esc(p.episode)}" aria-current="${state.view === "episode" && p.episode === state.episode}">
+            <span class="ep-row"><span class="ep-name">${esc(p.episode)}</span><span class="badge ${esc(p.status)}">${esc(p.status)}</span></span>
+            <span class="ep-sub">v${p.latest_version} · ${p.raw_count} raw · ${p.preview_count} prev · ${p.final_count} final</span>
+          </button>`).join("");
+        list.querySelectorAll(".ep-btn").forEach((b) => b.addEventListener("click", () => {
+          state.episode = b.dataset.ep;
+          showView("episode");
+          loadEpisode();
+        }));
+      }
       await loadEpisode();
     }
 
@@ -1156,11 +1200,17 @@
       renderFileRows($("publishList"), m.publish_pack, { allowDelete: false });
       renderThumbCards($("thumbGrid"), m.thumbnails);
 
-      // Mirror into Clients Manager panel
+      // Mirror into Clients Manager separate folders
       if ($("cpRawList")) renderFileRows($("cpRawList"), m.raw_videos);
-      if ($("cpPreviewList")) renderFileRows($("cpPreviewList"), m.previews);
-      if ($("cpFinalList")) renderFileRows($("cpFinalList"), m.finals);
+      if ($("cpPreviewList")) renderFileRows($("cpPreviewList"), m.previews, { playId: "cpPreviewPlayer" });
+      if ($("cpPreviewPlayer") && m.previews?.length && !$("cpPreviewPlayer").src) $("cpPreviewPlayer").src = m.previews[0].url;
+      if ($("cpFinalList")) renderFileRows($("cpFinalList"), m.finals, { playId: "cpFinalPlayer" });
+      if ($("cpFinalPlayer") && m.finals?.length && !$("cpFinalPlayer").src) $("cpFinalPlayer").src = m.finals[0].url;
       if ($("cpThumbGrid")) renderThumbCards($("cpThumbGrid"), m.thumbnails);
+      if ($("cpBrollList")) renderFileRows($("cpBrollList"), m.broll_files);
+      if ($("cpMultiList")) renderFileRows($("cpMultiList"), m.multi_exports);
+      if ($("cpPublishList")) renderFileRows($("cpPublishList"), m.publish_pack, { allowDelete: false });
+      if ($("cpQaSheets")) $("cpQaSheets").innerHTML = m.qa_sheets?.length ? m.qa_sheets.map((q) => `<img class="sheet-img" src="${esc(q.url)}" alt="${esc(q.name)}" />`).join("") : '<div class="empty">No QA sheets yet.</div>';
       if ($("cpSbSheet")) {
         $("cpSbSheet").innerHTML = m.artifacts?.storyboard_sheet_url
           ? `<img class="sheet-img" src="${esc(m.artifacts.storyboard_sheet_url)}" alt="Storyboard contact sheet" />`
@@ -1533,7 +1583,7 @@
       if (j.logs?.length) { $("wizLog").textContent = j.logs.join("\n"); $("wizLog").scrollTop = $("wizLog").scrollHeight; }
       if (!j.running && wizPollTimer) { clearInterval(wizPollTimer); wizPollTimer = null; $("wizInstallBtn").disabled = false; loadWizardStatus(); }
     }
-    $("openWizardBtn").addEventListener("click", openWizard);
+    if ($("openWizardBtn")) $("openWizardBtn").addEventListener("click", openWizard);
     $("wizCloseBtn").addEventListener("click", closeWizard);
     $("wizBackBtn").addEventListener("click", () => setWizStep(wizStep - 1));
     $("wizNextBtn").addEventListener("click", () => setWizStep(wizStep + 1));
@@ -1568,13 +1618,35 @@
       const d = await r.json();
       if (r.ok) { state.client = d.slug; await loadClients(); toast(`Created ${d.slug}`); }
     });
-    $("newEpBtn").addEventListener("click", () => {
-      const ep = prompt("New episode folder name (e.g. ep01_launch):");
+    if ($("newEpBtn")) $("newEpBtn").addEventListener("click", () => {
+      const ep = prompt("New project folder name (e.g. ep01_launch):");
       if (!ep) return;
       $("upEpisode").value = ep.trim();
       state.episode = ep.trim();
-      selectTab($("tab-upload"));
+      loadEpisode();
     });
+    if ($("cpNewEpBtn")) $("cpNewEpBtn").addEventListener("click", () => {
+      const ep = prompt("New project folder name (e.g. ep01_launch):");
+      if (!ep) return;
+      $("upEpisode").value = ep.trim();
+      state.episode = ep.trim();
+      const sel = $("cpEpisodeSelect");
+      if (sel && !Array.from(sel.options).some((o) => o.value === state.episode)) {
+        const opt = document.createElement("option");
+        opt.value = state.episode; opt.textContent = state.episode; opt.selected = true;
+        sel.appendChild(opt);
+      }
+      toast(`Created folder target: ${state.episode} (upload a file to save)`);
+    });
+    document.querySelectorAll("#cpFolderTabs .folder-tab").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const f = btn.dataset.folder;
+        state.activeFolder = f;
+        document.querySelectorAll("#cpFolderTabs .folder-tab").forEach((x) => x.setAttribute("aria-selected", String(x === btn)));
+        document.querySelectorAll(".cp-folder-pane").forEach((p) => { p.hidden = p.id !== `cpFolder-${f}`; });
+      });
+    });
+    if ($("cpBrollUpload")) $("cpBrollUpload").addEventListener("change", (e) => { if (e.target.files.length) uploadFiles(e.target.files, "broll"); e.target.value = ""; });
     $("qCurrency").addEventListener("change", renderQuoteControls);
     ["qPackage", "qQty", "qCustomName", "qCustomPrice", "qDiscPct", "qTaxPct", "qAdvPct"].forEach((id) => $(id).addEventListener("input", updateQuotePreview));
 
@@ -1610,6 +1682,7 @@
     $("cpThumbUpload").addEventListener("change", (e) => { if (e.target.files.length) uploadFiles(e.target.files, "thumbnail"); e.target.value = ""; });
     $("thumbFileInput").addEventListener("change", (e) => { if (e.target.files.length) uploadFiles(e.target.files, "thumbnail"); e.target.value = ""; });
 
+    showView("clients");
     Promise.all([loadPricing(), loadSettings(), loadClients(), loadLeads()]);
     if (new URLSearchParams(window.location.search).get("wizard") === "1") openWizard();
   </script>

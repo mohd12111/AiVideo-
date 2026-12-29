@@ -91,9 +91,8 @@ def _find_chromium_app_browser() -> str | None:
 
 def launch_desktop(port: int = 8765, force_wizard: bool = False) -> int:
     icons = wizard.ensure_app_icon()
-    state = wizard.load_wizard_state()
     settings = wizard.get_studio_settings()
-    open_wizard = force_wizard or not bool(state.get("desktop_wizard_completed"))
+    open_wizard = force_wizard
     bind_host = "0.0.0.0" if settings.get("allow_mobile_lan", True) else "127.0.0.1"
 
     try:
