@@ -90,6 +90,13 @@ def _find_chromium_app_browser() -> str | None:
 
 
 def launch_desktop(port: int = 8765, force_wizard: bool = False) -> int:
+    # Set explicit Windows AppUserModelID so Taskbar & Task Manager show our blue app icon (not Python's).
+    if os.name == "nt":
+        try:
+            import ctypes
+            ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID("OpenVideoStudio.Desktop.8.6")
+        except Exception:
+            pass
     icons = wizard.ensure_app_icon()
     settings = wizard.get_studio_settings()
     open_wizard = force_wizard

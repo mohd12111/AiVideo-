@@ -198,20 +198,20 @@ def _collect_episode_manifest(c_root: Path, client: str, episode: str) -> dict[s
                 })
         return items
 
-    raw_videos = _list_files(raw_dir, VIDEO_EXTS)
-    broll_files = _list_files(broll_dir, VIDEO_EXTS | IMAGE_EXTS)
-    previews = _list_files(previews_dir, VIDEO_EXTS)
+    raw_videos = _list_files(raw_dir, VIDEO_EXTS, recursive=True)
+    broll_files = _list_files(broll_dir, VIDEO_EXTS | IMAGE_EXTS, recursive=True)
+    previews = _list_files(previews_dir, VIDEO_EXTS, recursive=True)
     # Also check flat previews dir for legacy naming `{ep}*`
     flat_prev = ws / "previews"
     if flat_prev.exists():
         for f in sorted(flat_prev.iterdir(), reverse=True):
             if f.is_file() and f.suffix.lower() in VIDEO_EXTS and f.name.startswith(ep):
                 previews.append({"name": f.name, "size_bytes": f.stat().st_size, "url": _media_url(c_root, cdir.name, f), "path": str(f)})
-    finals = _list_files(deliv_dir, VIDEO_EXTS)
+    finals = _list_files(deliv_dir, VIDEO_EXTS, recursive=False)
     multi_exports = _list_files(deliv_dir / "multi_export", VIDEO_EXTS, recursive=True)
-    thumbs = _list_files(deliv_dir / "thumbnails", IMAGE_EXTS)
-    publish_files = _list_files(deliv_dir / "publish_pack", TEXT_EXTS)
-    cuts = _list_files(merged_dir, VIDEO_EXTS)
+    thumbs = _list_files(deliv_dir / "thumbnails", IMAGE_EXTS, recursive=True)
+    publish_files = _list_files(deliv_dir / "publish_pack", TEXT_EXTS, recursive=True)
+    cuts = _list_files(merged_dir, VIDEO_EXTS, recursive=True)
 
     plan_json_p = analysis_dir / "pre_edit_plan.json"
     plan = _read_json_safe(plan_json_p)
@@ -326,7 +326,77 @@ def list_projects_data(c_root: Path, client: str) -> list[dict[str, Any]]:
             "final_count": len(m["finals"]),
             "scores": m["scores"],
         })
+    out.sort(key=lambda x: (-(x["final_count"] * 100 + x["preview_count"] * 10 + x["raw_count"]), x["episode"]))
     return out
+
+
+def collect_recent_edits(c_root: Path, limit: int = 16) -> list[dict[str, Any]]:
+    """Return newest edited FINAL & PREVIEW videos across all clients."""
+    import datetime as _dt
+    items: list[tuple[float, dict[str, Any]]] = []
+    if not c_root.exists():
+        return []
+    for cdir in c_root.iterdir():
+        if not cdir.is_dir() or cdir.name.startswith("."):
+            continue
+        brand = _read_json_safe(cdir / "brand.json")
+        cname = str(brand.get("business_name") or cdir.name.replace("_", " ").title())
+        scans = [
+            ("FINAL", cdir / "03_final_deliveries"),
+            ("PREVIEW", cdir / "02_auto_workspace" / "previews"),
+        ]
+        for kind, folder in scans:
+            if not folder.exists():
+                continue
+            for f in folder.rglob("*"):
+                if not f.is_file() or f.suffix.lower() not in VIDEO_EXTS:
+                    continue
+                if "_OLD_" in f.name.upper():
+                    continue
+                st = f.stat()
+                rel_parts = f.relative_to(folder).parts
+                ep = rel_parts[0] if len(rel_parts) > 1 else ""
+                items.append((
+                    st.st_mtime,
+                    {
+                        "client": cdir.name,
+                        "client_name": cname,
+                        "episode": ep,
+                        "name": f.name,
+                        "kind": kind,
+                        "size_bytes": st.st_size,
+                        "modified": _dt.datetime.fromtimestamp(st.st_mtime).strftime("%Y-%m-%d %H:%M"),
+                        "url": _media_url(c_root, cdir.name, f),
+                    },
+                ))
+    items.sort(key=lambda x: x[0], reverse=True)
+    return [x[1] for x in items[:limit]]
+
+
+def collect_pipeline_board(c_root: Path) -> list[dict[str, Any]]:
+    """Return all client projects grouped with stage status for the Pipeline view."""
+    rows: list[dict[str, Any]] = []
+    for c in list_clients_data(c_root):
+        for p in list_projects_data(c_root, c["slug"]):
+            if p["status"] == "EMPTY" and p["raw_count"] == 0 and p["preview_count"] == 0 and p["final_count"] == 0:
+                continue
+            rows.append({
+                "client": c["slug"],
+                "client_name": c["name"],
+                "brand_color": c["brand_color"],
+                **p,
+            })
+    return rows
+
+
+def _find_studio_logo(c_root: Path) -> Path | None:
+    if c_root.exists():
+        for ext in (".png", ".jpg", ".jpeg", ".webp", ".svg"):
+            cand = c_root / f".studio_logo{ext}"
+            if cand.exists() and cand.is_file():
+                return cand
+    fallback = wizard.ASSETS_DIR / "ovs_icon.png"
+    return fallback if fallback.exists() else None
 
 
 def make_handler(c_root: Path):
@@ -415,9 +485,27 @@ def make_handler(c_root: Path):
                 self.end_headers()
                 self.wfile.write(raw)
                 return
-            if path == "/favicon.ico":
-                self.send_response(HTTPStatus.NO_CONTENT)
-                self.end_headers()
+            if path in ("/favicon.ico", "/assets/ovs_icon.png"):
+                icon_p = wizard.ASSETS_DIR / ("ovs_icon.ico" if path.endswith(".ico") else "ovs_icon.png")
+                if icon_p.exists():
+                    self._send_file(icon_p)
+                else:
+                    self.send_response(HTTPStatus.NO_CONTENT)
+                    self.end_headers()
+                return
+            if path == "/api/studio-logo":
+                lp = _find_studio_logo(c_root)
+                if lp:
+                    self._send_file(lp)
+                else:
+                    self.send_response(HTTPStatus.NO_CONTENT)
+                    self.end_headers()
+                return
+            if path == "/api/recent-edits":
+                self._send_json({"videos": collect_recent_edits(c_root)})
+                return
+            if path == "/api/pipeline":
+                self._send_json({"items": collect_pipeline_board(c_root)})
                 return
             if path == "/api/health":
                 self._send_json({"ok": True, "mode": "read_only_intake_delivery_and_quotes", "editing_endpoints": False})
@@ -586,6 +674,23 @@ def make_handler(c_root: Path):
             if path == "/api/wizard/complete":
                 wizard.save_wizard_state({"desktop_wizard_completed": True})
                 self._send_json({"ok": True, "wizard_completed": True})
+                return
+
+            # Upload custom studio logo (stored in gitignored clients/.studio_logo.<ext>)
+            if path == "/api/studio-logo":
+                raw_name = urllib.parse.unquote(self.headers.get("X-Filename") or "logo.png")
+                ext = Path(raw_name).suffix.lower()
+                if ext not in {".png", ".jpg", ".jpeg", ".webp", ".svg"}:
+                    self._send_json({"error": "Logo must be PNG, JPG, WEBP, or SVG"}, 400)
+                    return
+                c_root.mkdir(parents=True, exist_ok=True)
+                for old_ext in (".png", ".jpg", ".jpeg", ".webp", ".svg"):
+                    old_p = c_root / f".studio_logo{old_ext}"
+                    if old_p.exists():
+                        old_p.unlink()
+                dest = c_root / f".studio_logo{ext}"
+                dest.write_bytes(self._read_body())
+                self._send_json({"ok": True, "url": f"/api/studio-logo?t={int(__import__('time').time())}"}, 201)
                 return
 
             # Save studio settings (profile.local.json)

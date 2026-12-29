@@ -236,6 +236,12 @@ def get_studio_settings() -> dict[str, Any]:
         "auto_check_updates": True,
         "allow_mobile_lan": True,
         "desktop_wizard_completed": bool(st.get("desktop_wizard_completed")),
+        "subscription_plans": [
+            {"id": "per_video", "name": "Per Video (Pay-as-you-go)", "videos_per_month": 1, "price_inr": 2500, "price_usd": 35, "billing": "per video", "badge": "Flexible"},
+            {"id": "starter_sub", "name": "Starter Subscription", "videos_per_month": 4, "price_inr": 8999, "price_usd": 119, "billing": "per month", "badge": "4 Videos/mo"},
+            {"id": "growth_sub", "name": "Growth Subscription", "videos_per_month": 12, "price_inr": 22999, "price_usd": 299, "billing": "per month", "badge": "Most Popular"},
+            {"id": "pro_sub", "name": "Pro Agency Subscription", "videos_per_month": 25, "price_inr": 39999, "price_usd": 549, "billing": "per month", "badge": "25 Videos/mo"},
+        ],
     }
     saved = st.get("studio_settings") if isinstance(st.get("studio_settings"), dict) else {}
     defaults.update(saved)
@@ -251,7 +257,7 @@ def save_studio_settings(updates: dict[str, Any]) -> dict[str, Any]:
     allowed = {
         "studio_name", "studio_email", "studio_phone", "studio_address", "studio_website",
         "default_currency", "default_tax_pct", "default_advance_pct", "default_valid_days",
-        "theme", "auto_check_updates", "allow_mobile_lan",
+        "theme", "auto_check_updates", "allow_mobile_lan", "subscription_plans",
     }
     st = load_wizard_state()
     cur = st.get("studio_settings") if isinstance(st.get("studio_settings"), dict) else {}

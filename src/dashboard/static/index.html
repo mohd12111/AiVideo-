@@ -3,6 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <link rel="icon" type="image/png" href="/assets/ovs_icon.png" />
   <title>Open Video Studio — Client Portal, Leads, Quotes &amp; Delivery</title>
   <style>
     :root {
@@ -284,6 +285,18 @@
       background: var(--accent-soft); border: 1px solid #bfdbfe; border-radius: 10px; padding: 12px 14px;
     }
     .mobile-url-box code { font-size: 14px; font-weight: 800; color: #1d4ed8; font-family: ui-monospace, Consolas, monospace; }
+    .pipeline-grid { display: grid; grid-template-columns: repeat(4, minmax(220px, 1fr)); gap: 12px; overflow-x: auto; }
+    .pipe-col { background: #f8fafc; border: 1px solid var(--line); border-radius: 12px; padding: 12px; display: flex; flex-direction: column; gap: 8px; min-height: 220px; }
+    .pipe-head { display: flex; justify-content: space-between; align-items: center; font-size: 12px; font-weight: 800; text-transform: uppercase; letter-spacing: 0.04em; color: #334155; padding-bottom: 6px; border-bottom: 1px solid var(--line); }
+    .pipe-card { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 10px 11px; cursor: pointer; text-align: left; display: flex; flex-direction: column; gap: 4px; box-shadow: var(--shadow-sm); }
+    .pipe-card:hover { border-color: var(--accent); background: var(--accent-soft); }
+    .sub-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 10px; margin-bottom: 14px; }
+    .sub-card { background: var(--surface); border: 1.5px solid var(--line); border-radius: 12px; padding: 14px; text-align: left; cursor: pointer; display: flex; flex-direction: column; gap: 6px; }
+    .sub-card:hover, .sub-card.active { border-color: var(--accent); background: var(--accent-soft); }
+    .sub-price { font-size: 20px; font-weight: 800; color: var(--accent); }
+    .logo-preview { width: 54px; height: 54px; object-fit: contain; border-radius: 10px; border: 1px solid var(--line); background: #fff; padding: 4px; }
+    @media (max-width: 1050px) { .pipeline-grid { grid-template-columns: repeat(2, minmax(200px, 1fr)); } }
+    @media (max-width: 620px) { .pipeline-grid { grid-template-columns: 1fr; } }
 
     /* Light-Mode Blue Setup Wizard Modal */
     .wiz-backdrop {
@@ -343,17 +356,7 @@
   <header class="topbar">
     <div class="brand">
       <button type="button" class="btn btn-sm mobile-menu-btn" id="mobileMenuBtn" aria-label="Toggle menu">Menu</button>
-      <svg class="brand-logo" viewBox="0 0 64 64" aria-hidden="true">
-        <defs>
-          <linearGradient id="ovsBlue" x1="0" y1="0" x2="1" y2="1">
-            <stop offset="0%" stop-color="#3b82f6"/>
-            <stop offset="100%" stop-color="#1d4ed8"/>
-          </linearGradient>
-        </defs>
-        <rect x="2" y="2" width="60" height="60" rx="14" fill="url(#ovsBlue)"/>
-        <polygon points="25,18 25,46 47,32" fill="#ffffff"/>
-        <circle cx="48" cy="16" r="4" fill="#93c5fd"/>
-      </svg>
+      <img id="topbarLogo" class="brand-logo" src="/api/studio-logo" alt="Open Video Studio logo" style="object-fit:contain;background:#fff;" />
       <div>
         <h1>Open Video Studio</h1>
       </div>
@@ -370,10 +373,19 @@
     <aside aria-label="Studio navigation">
       <div class="side-section">
         <div class="side-head"><span>Workspace</span></div>
-        <button type="button" class="nav-item" id="nav-clients" data-view="clients" aria-current="true">
+        <button type="button" class="nav-item" id="nav-dashboard" data-view="dashboard" aria-current="true">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="9" rx="1"/><rect x="14" y="3" width="7" height="5" rx="1"/><rect x="14" y="12" width="7" height="9" rx="1"/><rect x="3" y="16" width="7" height="5" rx="1"/></svg>
+          <span>Dashboard</span>
+        </button>
+        <button type="button" class="nav-item" id="nav-clients" data-view="clients" aria-current="false">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
           <span>Clients</span>
           <span class="nav-count" id="navClientsCount">0</span>
+        </button>
+        <button type="button" class="nav-item" id="nav-pipeline" data-view="pipeline" aria-current="false">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="5" height="16" rx="1"/><rect x="10" y="4" width="5" height="11" rx="1"/><rect x="17" y="4" width="4" height="14" rx="1"/></svg>
+          <span>Pipeline</span>
+          <span class="nav-count" id="navPipeCount">0</span>
         </button>
         <button type="button" class="nav-item" id="nav-leads" data-view="leads" aria-current="false">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3v18h18"/><path d="m19 9-5 5-4-4-3 3"/></svg>
@@ -514,8 +526,34 @@
         </div>
       </section>
 
+      <!-- TAB 0: DASHBOARD OVERVIEW -->
+      <section role="region" aria-labelledby="nav-dashboard" id="panel-dashboard">
+        <div class="panel-inner">
+          <div class="grid-4">
+            <div class="stat-card"><div class="lbl">Total Clients</div><div class="val" id="dbClients">0</div></div>
+            <div class="stat-card"><div class="lbl">Active Projects</div><div class="val" id="dbProjects">0</div></div>
+            <div class="stat-card"><div class="lbl">Final Videos</div><div class="val" id="dbFinals">0</div></div>
+            <div class="stat-card"><div class="lbl">Active Leads</div><div class="val" id="dbLeads">0</div></div>
+          </div>
+          <div class="card">
+            <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:10px;">
+              <h3 style="margin:0;">Recent Edited Videos</h3>
+              <button type="button" class="btn btn-sm btn-soft" onclick="showView('pipeline')">Open Pipeline</button>
+            </div>
+            <div id="dbRecentVideos" class="item-list"></div>
+          </div>
+          <div class="card">
+            <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:10px;">
+              <h3 style="margin:0;">Quick Access — Clients</h3>
+              <button type="button" class="btn btn-sm btn-accent" onclick="showView('clients')">View All Clients</button>
+            </div>
+            <div id="dbClientQuick" class="client-grid"></div>
+          </div>
+        </div>
+      </section>
+
       <!-- TAB 6A: CLIENTS LIST PAGE (SEPARATE FROM FOLDERS) -->
-      <section role="region" aria-labelledby="nav-clients" id="panel-clients">
+      <section role="region" aria-labelledby="nav-clients" id="panel-clients" hidden>
         <div class="panel-inner">
           <div class="grid-4" id="cpStats">
             <div class="stat-card"><div class="lbl">Total Clients</div><div class="val" id="cpTotalClients">0</div></div>
@@ -530,6 +568,17 @@
             </div>
             <div id="cpClientCards" class="client-grid"></div>
           </div>
+          <div class="card">
+            <h3 style="margin:0 0 10px;">Recent Edited Videos</h3>
+            <div id="cpRecentVideos" class="item-list"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- TAB 6C: PRODUCTION PIPELINE -->
+      <section role="region" aria-labelledby="nav-pipeline" id="panel-pipeline" hidden>
+        <div class="panel-inner">
+          <div class="pipeline-grid" id="pipelineBoard"></div>
         </div>
       </section>
 
@@ -716,6 +765,10 @@
       <section role="region" aria-labelledby="nav-quotes" id="panel-quotes" hidden>
         <div class="panel-inner">
           <div class="card">
+            <h3 style="margin:0 0 10px;">Subscriptions &amp; Per-Video Plans</h3>
+            <div id="subPlansGrid" class="sub-grid"></div>
+          </div>
+          <div class="card">
             <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:12px;">
               <h3 style="margin:0;">Quotation Maker (Existing &amp; New Clients)</h3>
               <div style="display:flex;gap:12px;align-items:center;flex-wrap:wrap;">
@@ -777,6 +830,17 @@
             <div class="update-banner" id="updateBanner">
               <span>Current Version: <strong id="setAppVer">v8.6.0</strong> · Click "Check for New Updates" to compare with GitHub.</span>
               <a id="updateLink" class="btn btn-sm" href="https://github.com/mohd12111/AiVideo-/releases" target="_blank" rel="noopener" hidden>View Release</a>
+            </div>
+          </div>
+
+          <div class="card">
+            <h3 style="margin:0 0 10px;">Studio Logo</h3>
+            <div style="display:flex;align-items:center;gap:14px;flex-wrap:wrap;">
+              <img id="setLogoPreview" class="logo-preview" src="/api/studio-logo" alt="Studio logo preview" />
+              <div style="display:flex;flex-direction:column;gap:6px;">
+                <label class="btn btn-sm btn-accent" style="cursor:pointer;width:fit-content;">Upload Logo (PNG / JPG / SVG / WEBP)<input type="file" id="setLogoInput" hidden accept=".png,.jpg,.jpeg,.webp,.svg" /></label>
+                <span class="ep-sub">Displayed in the top bar and your client portal.</span>
+              </div>
             </div>
           </div>
 
@@ -958,13 +1022,15 @@
 
     // Sidebar Views & Episode Tabs
     const MGMT_VIEWS = {
+      dashboard: { title: "Dashboard", meta: "Studio overview, recent edited videos, and quick client access." },
       clients: { title: "Clients", meta: "Select any client to open its separate Raw, Previews, Finals, Thumbnails & Plan folders." },
       folders: { title: "Client Folders", meta: "Manage Raw, Previews, Final Exports, Thumbnails, Storyboard, B-Roll & Profile." },
+      pipeline: { title: "Production Pipeline", meta: "Track every client project across Raw, Planned, Preview, and Final stages." },
       leads: { title: "Leads Management", meta: "Track prospects, follow-ups, convert won leads to clients, and send quotes." },
-      quotes: { title: "Pricing & Quotations", meta: "Create printable A4/PDF quotations for existing clients and new prospects." },
-      settings: { title: "Settings & Updates", meta: "Configure studio defaults, check for new updates, and manage desktop shortcuts." },
+      quotes: { title: "Pricing & Quotations", meta: "Per-video pricing, monthly subscriptions, and printable A4/PDF quotes." },
+      settings: { title: "Settings & Updates", meta: "Upload studio logo, configure defaults, check updates & mobile Wi-Fi link." },
     };
-    const ALL_PANELS = ["upload", "plan", "previews", "finals", "qa", "clients", "folders", "leads", "quotes", "settings"];
+    const ALL_PANELS = ["upload", "plan", "previews", "finals", "qa", "dashboard", "clients", "folders", "pipeline", "leads", "quotes", "settings"];
     const tabs = Array.from(document.querySelectorAll('#tablist [role="tab"]'));
     const navItems = Array.from(document.querySelectorAll('.nav-item[data-view]'));
 
@@ -992,6 +1058,8 @@
       } else if (MGMT_VIEWS[view]) {
         $("epTitle").textContent = MGMT_VIEWS[view].title;
         $("epMeta").textContent = MGMT_VIEWS[view].meta;
+        if (view === "dashboard" || view === "clients") loadRecentEdits();
+        if (view === "pipeline") loadPipeline();
       }
     }
 
@@ -1547,6 +1615,7 @@
           <strong style="color:var(--accent);">${fmtMoney(a[key], cur)}</strong>
         </label>`).join("");
       $("qAddons").querySelectorAll(".addon-chk").forEach((c) => c.addEventListener("change", updateQuotePreview));
+      renderSubscriptionPlans();
       updateQuotePreview();
     }
     function updateQuotePreview() {
@@ -1784,9 +1853,126 @@
     $("cpThumbUpload").addEventListener("change", (e) => { if (e.target.files.length) uploadFiles(e.target.files, "thumbnail"); e.target.value = ""; });
     $("thumbFileInput").addEventListener("change", (e) => { if (e.target.files.length) uploadFiles(e.target.files, "thumbnail"); e.target.value = ""; });
 
+    async function loadRecentEdits() {
+      const r = await fetch("/api/recent-edits");
+      if (!r.ok) return;
+      const d = await r.json();
+      const vids = d.videos || [];
+      const html = vids.length
+        ? vids.map((v) => `
+          <div class="item-row">
+            <span style="min-width:0;overflow:hidden;text-overflow:ellipsis;">
+              <span class="badge ${v.kind === "FINAL" ? "FINAL" : "PREVIEW"}" style="margin-right:6px;">${esc(v.kind)}</span>
+              <strong>${esc(v.name)}</strong>
+              <span class="ep-sub"> · ${esc(v.client_name)}${v.episode ? " / " + esc(v.episode) : ""} · ${esc(v.modified)} · ${fmtSize(v.size_bytes)}</span>
+            </span>
+            <span style="display:flex;gap:6px;flex-wrap:wrap;">
+              <button type="button" class="btn btn-sm btn-soft" onclick="openProjectFolder('${esc(v.client)}', '${esc(v.episode)}')">Open Folder</button>
+              <a class="btn btn-sm" href="${esc(downloadUrl(v.url))}" download="${esc(v.name)}">Download</a>
+            </span>
+          </div>`).join("")
+        : '<div class="empty">No edited videos yet.</div>';
+      if ($("dbRecentVideos")) $("dbRecentVideos").innerHTML = html;
+      if ($("cpRecentVideos")) $("cpRecentVideos").innerHTML = html;
+      if ($("dbFinals")) $("dbFinals").textContent = vids.filter((v) => v.kind === "FINAL").length;
+    }
+
+    async function loadPipeline() {
+      const r = await fetch("/api/pipeline");
+      if (!r.ok) return;
+      const d = await r.json();
+      const items = d.items || [];
+      if ($("navPipeCount")) $("navPipeCount").textContent = items.length;
+      if ($("dbProjects")) $("dbProjects").textContent = items.length;
+      if ($("dbClients")) $("dbClients").textContent = state.clients.length;
+      if ($("dbLeads")) $("dbLeads").textContent = state.leads.filter((x) => !["Won", "Lost"].includes(x.stage)).length;
+      const board = $("pipelineBoard");
+      if (!board) return;
+      const cols = [
+        { key: "RAW", label: "Raw Footage", match: (x) => x.status === "RAW" || x.status === "EMPTY" },
+        { key: "PLANNED", label: "Planned / Storyboard", match: (x) => x.status === "PLANNED" || x.status === "APPROVED" },
+        { key: "PREVIEW", label: "Preview Ready", match: (x) => x.status === "PREVIEW" },
+        { key: "FINAL", label: "Final Delivered", match: (x) => x.status === "FINAL" },
+      ];
+      board.innerHTML = cols.map((col) => {
+        const list = items.filter(col.match);
+        return `<div class="pipe-col">
+          <div class="pipe-head"><span>${esc(col.label)}</span><span class="nav-count">${list.length}</span></div>
+          ${list.length ? list.map((p) => `
+            <button type="button" class="pipe-card" onclick="openProjectFolder('${esc(p.client)}', '${esc(p.episode)}')">
+              <span style="display:flex;align-items:center;gap:6px;font-weight:800;font-size:13px;">
+                <span class="client-dot" style="background:${esc(p.brand_color || "#2563eb")}"></span>
+                ${esc(p.episode)}
+              </span>
+              <span class="ep-sub">${esc(p.client_name)}</span>
+              <span class="ep-sub">v${p.latest_version} · ${p.raw_count} raw · ${p.preview_count} prev · ${p.final_count} final</span>
+            </button>`).join("") : '<div class="ep-sub" style="padding:8px 2px;">Empty</div>'}
+        </div>`;
+      }).join("");
+    }
+
+    window.openProjectFolder = async (clientSlug, episode) => {
+      state.client = clientSlug;
+      state.episode = episode || "";
+      $("clientSelect").value = clientSlug;
+      showView("folders");
+      await Promise.all([loadProjects(), loadQuotes(), loadClientProfile()]);
+    };
+
+    function renderSubscriptionPlans() {
+      const grid = $("subPlansGrid");
+      if (!grid || !state.settings) return;
+      const cur = $("qCurrency").value || "INR";
+      const plans = state.settings.subscription_plans || [];
+      grid.innerHTML = plans.map((pl) => {
+        const price = cur === "INR" ? pl.price_inr : pl.price_usd;
+        return `<button type="button" class="sub-card" onclick="selectSubscriptionPlan('${esc(pl.id)}')">
+          <span style="display:flex;justify-content:space-between;align-items:center;width:100%;">
+            <strong style="font-size:13.5px;">${esc(pl.name)}</strong>
+            <span class="badge PLANNED">${esc(pl.badge || pl.billing)}</span>
+          </span>
+          <span class="sub-price">${fmtMoney(price, cur)}</span>
+          <span class="ep-sub">${pl.videos_per_month} video${pl.videos_per_month > 1 ? "s" : ""} · ${esc(pl.billing)}</span>
+        </button>`;
+      }).join("");
+    }
+    window.selectSubscriptionPlan = (id) => {
+      const plans = state.settings?.subscription_plans || [];
+      const pl = plans.find((x) => x.id === id);
+      if (!pl) return;
+      const cur = $("qCurrency").value || "INR";
+      const price = cur === "INR" ? pl.price_inr : pl.price_usd;
+      $("qTitle").value = `${pl.name} (${pl.videos_per_month} video${pl.videos_per_month > 1 ? "s" : ""})`;
+      $("qCustomName").value = `${pl.name} — ${pl.billing}`;
+      $("qCustomPrice").value = price;
+      $("qQty").value = 1;
+      updateQuotePreview();
+      toast(`Selected ${pl.name}`);
+    };
+
+    if ($("setLogoInput")) $("setLogoInput").addEventListener("change", async (e) => {
+      const file = e.target.files?.[0];
+      if (!file) return;
+      const r = await fetch("/api/studio-logo", {
+        method: "POST",
+        headers: { "X-Filename": encodeURIComponent(file.name) },
+        body: file,
+      });
+      const d = await r.json();
+      if (r.ok) {
+        if ($("topbarLogo")) $("topbarLogo").src = d.url;
+        if ($("setLogoPreview")) $("setLogoPreview").src = d.url;
+        toast("Studio logo updated!");
+      } else toast(d.error || "Logo upload failed");
+      e.target.value = "";
+    });
+
     if ($("backToClientsBtn")) $("backToClientsBtn").addEventListener("click", () => showView("clients"));
-    showView("clients");
-    Promise.all([loadPricing(), loadSettings(), loadClients(), loadLeads()]);
+    showView("dashboard");
+    Promise.all([loadPricing(), loadSettings(), loadClients(), loadLeads(), loadRecentEdits(), loadPipeline()]).then(() => {
+      renderSubscriptionPlans();
+      if ($("dbClientQuick")) $("dbClientQuick").innerHTML = $("cpClientCards")?.innerHTML || "";
+    });
     if (new URLSearchParams(window.location.search).get("wizard") === "1") openWizard();
   </script>
 </body>
