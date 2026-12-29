@@ -295,6 +295,21 @@
     .sub-card:hover, .sub-card.active { border-color: var(--accent); background: var(--accent-soft); }
     .sub-price { font-size: 20px; font-weight: 800; color: var(--accent); }
     .logo-preview { width: 54px; height: 54px; object-fit: contain; border-radius: 10px; border: 1px solid var(--line); background: #fff; padding: 4px; }
+    .video-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 14px; }
+    .video-card {
+      background: var(--surface); border: 1px solid var(--line); border-radius: 12px;
+      overflow: hidden; display: flex; flex-direction: column; box-shadow: var(--shadow-sm);
+      transition: border-color .14s, box-shadow .14s, transform .14s;
+    }
+    .video-card:hover { border-color: #93b4e6; box-shadow: var(--shadow-md); transform: translateY(-1px); }
+    .video-thumb-wrap { position: relative; background: #0f172a; aspect-ratio: 16 / 9; overflow: hidden; }
+    .video-thumb-wrap video, .video-thumb-wrap img { width: 100%; height: 100%; object-fit: cover; display: block; }
+    .video-thumb-badge { position: absolute; top: 8px; left: 8px; z-index: 2; }
+    .video-card-body { padding: 11px 12px; display: flex; flex-direction: column; gap: 4px; flex: 1; }
+    .video-card-title { font-size: 13px; font-weight: 700; color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .video-card-meta { font-size: 11.5px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .video-card-actions { display: flex; gap: 6px; padding: 9px 12px; border-top: 1px solid var(--line); background: #f8fafc; flex-wrap: wrap; }
+    .video-card-actions .btn { flex: 1; text-align: center; }
     @media (max-width: 1050px) { .pipeline-grid { grid-template-columns: repeat(2, minmax(200px, 1fr)); } }
     @media (max-width: 620px) { .pipeline-grid { grid-template-columns: 1fr; } }
 
@@ -540,7 +555,7 @@
               <h3 style="margin:0;">Recent Edited Videos</h3>
               <button type="button" class="btn btn-sm btn-soft" onclick="showView('pipeline')">Open Pipeline</button>
             </div>
-            <div id="dbRecentVideos" class="item-list"></div>
+            <div id="dbRecentVideos" class="video-grid"></div>
           </div>
           <div class="card">
             <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:10px;">
@@ -570,7 +585,7 @@
           </div>
           <div class="card">
             <h3 style="margin:0 0 10px;">Recent Edited Videos</h3>
-            <div id="cpRecentVideos" class="item-list"></div>
+            <div id="cpRecentVideos" class="video-grid"></div>
           </div>
         </div>
       </section>
@@ -620,19 +635,19 @@
                 <strong>Raw Videos</strong>
                 <label class="btn btn-sm btn-accent" style="cursor:pointer;">+ Upload Raw<input type="file" id="cpRawUpload" multiple hidden accept=".mp4,.mov,.mkv,.avi,.webm,.m4v,.txt,.json,.wav,.mp3" /></label>
               </div>
-              <div id="cpRawList" class="item-list"></div>
+              <div id="cpRawList" class="video-grid"></div>
             </div>
 
             <div class="cp-folder-pane" id="cpFolder-previews" hidden>
               <div style="margin-bottom:8px;"><strong>Previews</strong></div>
               <video id="cpPreviewPlayer" class="player" controls preload="metadata" style="margin-bottom:10px;"></video>
-              <div id="cpPreviewList" class="item-list"></div>
+              <div id="cpPreviewList" class="video-grid"></div>
             </div>
 
             <div class="cp-folder-pane" id="cpFolder-finals" hidden>
               <div style="margin-bottom:8px;"><strong>Final Exports</strong></div>
               <video id="cpFinalPlayer" class="player" controls preload="metadata" style="margin-bottom:10px;"></video>
-              <div id="cpFinalList" class="item-list"></div>
+              <div id="cpFinalList" class="video-grid"></div>
             </div>
 
             <div class="cp-folder-pane" id="cpFolder-thumbnails" hidden>
@@ -1280,6 +1295,36 @@
         toast(d.error || "Could not delete file");
       }
     };
+    function renderVideoCards(container, items, opts = {}) {
+      if (!items || !items.length) { container.innerHTML = '<div class="empty">None yet.</div>'; return; }
+      container.innerHTML = items.map((f) => {
+        const rel = mediaRelFromUrl(f.url, state.client);
+        const allowDel = opts.allowDelete !== false && Boolean(rel);
+        const isImg = /\.(jpg|jpeg|png|webp|gif)$/i.test(f.name || "");
+        const thumb = isImg
+          ? `<img src="${esc(f.url)}" alt="${esc(f.name)}" loading="lazy" />`
+          : `<video src="${esc(f.url)}#t=0.5" preload="metadata" muted playsinline></video>`;
+        const badge = opts.badge ? `<span class="badge ${esc(opts.badge)} video-thumb-badge">${esc(opts.badge)}</span>` : "";
+        return `<div class="video-card">
+          <div class="video-thumb-wrap">${badge}${thumb}</div>
+          <div class="video-card-body">
+            <div class="video-card-title" title="${esc(f.name)}">${esc(f.name)}</div>
+            <div class="video-card-meta">${fmtSize(f.size_bytes)}</div>
+          </div>
+          <div class="video-card-actions">
+            ${opts.playId && !isImg ? `<button type="button" class="btn btn-sm btn-soft" data-play="${esc(f.url)}">Play</button>` : `<a class="btn btn-sm btn-soft" href="${esc(f.url)}" target="_blank" rel="noopener">Open</a>`}
+            <a class="btn btn-sm" href="${esc(downloadUrl(f.url))}" download="${esc(f.name)}">Save</a>
+            ${allowDel ? `<button type="button" class="btn btn-sm btn-danger" onclick="deleteMediaFile('${esc(rel)}', '${esc(f.name)}')">Del</button>` : ""}
+          </div>
+        </div>`;
+      }).join("");
+      if (opts.playId) {
+        container.querySelectorAll("[data-play]").forEach((btn) => btn.addEventListener("click", () => {
+          const v = $(opts.playId); v.hidden = false; v.src = btn.dataset.play; v.play().catch(() => {}); v.scrollIntoView({ behavior: "smooth", block: "center" });
+        }));
+      }
+    }
+
     function renderFileRows(container, items, opts = {}) {
       if (!items || !items.length) { container.innerHTML = '<div class="empty">None yet.</div>'; return; }
       container.innerHTML = items.map((f) => {
@@ -1350,13 +1395,13 @@
       renderFileRows($("publishList"), m.publish_pack, { allowDelete: false });
       renderThumbCards($("thumbGrid"), m.thumbnails);
 
-      // Mirror into Clients Manager separate folders
+      // Mirror into Clients Manager separate folders (modern video card grids!)
       if ($("cpRawList")) {
-        if ((m.raw_videos || []).length) renderFileRows($("cpRawList"), m.raw_videos);
+        if ((m.raw_videos || []).length) renderVideoCards($("cpRawList"), m.raw_videos, { badge: "RAW" });
         else $("cpRawList").innerHTML = emptyCardHtml("No raw videos yet", "Upload footage, audio, or script files for this folder.", `<button type="button" class="btn btn-sm btn-accent" style="margin-top:4px;" onclick="document.getElementById('cpRawUpload').click()">+ Upload Raw Files</button>`);
       }
       if ($("cpPreviewList")) {
-        if ((m.previews || []).length) renderFileRows($("cpPreviewList"), m.previews, { playId: "cpPreviewPlayer" });
+        if ((m.previews || []).length) renderVideoCards($("cpPreviewList"), m.previews, { playId: "cpPreviewPlayer", badge: "PREVIEW" });
         else $("cpPreviewList").innerHTML = emptyCardHtml("No previews yet", "Rendered draft previews will appear here for review and download.");
       }
       if ($("cpPreviewPlayer")) {
@@ -1365,7 +1410,7 @@
         if (hasP) $("cpPreviewPlayer").src = m.previews[0].url; else $("cpPreviewPlayer").removeAttribute("src");
       }
       if ($("cpFinalList")) {
-        if ((m.finals || []).length) renderFileRows($("cpFinalList"), m.finals, { playId: "cpFinalPlayer" });
+        if ((m.finals || []).length) renderVideoCards($("cpFinalList"), m.finals, { playId: "cpFinalPlayer", badge: "FINAL" });
         else $("cpFinalList").innerHTML = emptyCardHtml("No final exports yet", "Approved 1080p / 4K final masters will appear here.");
       }
       if ($("cpFinalPlayer")) {
@@ -1860,16 +1905,20 @@
       const vids = d.videos || [];
       const html = vids.length
         ? vids.map((v) => `
-          <div class="item-row">
-            <span style="min-width:0;overflow:hidden;text-overflow:ellipsis;">
-              <span class="badge ${v.kind === "FINAL" ? "FINAL" : "PREVIEW"}" style="margin-right:6px;">${esc(v.kind)}</span>
-              <strong>${esc(v.name)}</strong>
-              <span class="ep-sub"> · ${esc(v.client_name)}${v.episode ? " / " + esc(v.episode) : ""} · ${esc(v.modified)} · ${fmtSize(v.size_bytes)}</span>
-            </span>
-            <span style="display:flex;gap:6px;flex-wrap:wrap;">
-              <button type="button" class="btn btn-sm btn-soft" onclick="openProjectFolder('${esc(v.client)}', '${esc(v.episode)}')">Open Folder</button>
-              <a class="btn btn-sm" href="${esc(downloadUrl(v.url))}" download="${esc(v.name)}">Download</a>
-            </span>
+          <div class="video-card">
+            <div class="video-thumb-wrap">
+              <span class="badge ${v.kind === "FINAL" ? "FINAL" : "PREVIEW"} video-thumb-badge">${esc(v.kind)}</span>
+              <video src="${esc(v.url)}#t=0.5" preload="metadata" muted playsinline></video>
+            </div>
+            <div class="video-card-body">
+              <div class="video-card-title" title="${esc(v.name)}">${esc(v.name)}</div>
+              <div class="video-card-meta">${esc(v.client_name)}${v.episode ? " · " + esc(v.episode) : ""}</div>
+              <div class="video-card-meta">${esc(v.modified)} · ${fmtSize(v.size_bytes)}</div>
+            </div>
+            <div class="video-card-actions">
+              <button type="button" class="btn btn-sm btn-soft" onclick="openProjectFolder('${esc(v.client)}', '${esc(v.episode)}')">Open</button>
+              <a class="btn btn-sm" href="${esc(downloadUrl(v.url))}" download="${esc(v.name)}">Save</a>
+            </div>
           </div>`).join("")
         : '<div class="empty">No edited videos yet.</div>';
       if ($("dbRecentVideos")) $("dbRecentVideos").innerHTML = html;
