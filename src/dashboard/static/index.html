@@ -32,6 +32,7 @@
       --shadow-md: 0 8px 24px rgba(15, 23, 42, 0.08);
     }
     * { box-sizing: border-box; }
+    [hidden] { display: none !important; }
     html, body {
       margin: 0; height: 100%;
       font-family: "Segoe UI", Inter, -apple-system, BlinkMacSystemFont, sans-serif;
@@ -528,15 +529,6 @@
               <button type="button" class="btn btn-sm btn-accent" id="cpNewClientBtn">+ New Client</button>
             </div>
             <div id="cpClientCards" class="client-grid"></div>
-          </div>
-          <div class="card">
-            <h3>Clients Directory</h3>
-            <div class="table-wrap">
-              <table>
-                <thead><tr><th>Client</th><th>Contact</th><th>Industry</th><th class="num">Folders</th><th class="num">Action</th></tr></thead>
-                <tbody id="cpDirectoryRows"></tbody>
-              </table>
-            </div>
           </div>
         </div>
       </section>
@@ -1058,6 +1050,7 @@
           : '<div class="empty">No clients yet. Click "+ New Client" to create one.</div>';
       }
       const tbody = $("cpDirectoryRows");
+      if (!tbody) return;
       if (!state.clients.length) {
         tbody.innerHTML = '<tr><td colspan="5" class="empty">No clients yet. Click "+ Client" to add your first client.</td></tr>';
         return;
