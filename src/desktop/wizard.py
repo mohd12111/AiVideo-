@@ -184,31 +184,149 @@ def _check_cli_tools() -> list[dict[str, Any]]:
     return out
 
 
-def ensure_app_icon() -> dict[str, str]:
-    """Generate a crisp dark + gold Open Video Studio icon (.png & .ico) if missing."""
+APP_VERSION = "8.6.0"
+GITHUB_REPO = "mohd12111/AiVideo-"
+
+
+def ensure_app_icon(force: bool = False) -> dict[str, str]:
+    """Generate a crisp Blue + White Open Video Studio icon (.png & .ico)."""
     ASSETS_DIR.mkdir(parents=True, exist_ok=True)
     png_path = ASSETS_DIR / "ovs_icon.png"
     ico_path = ASSETS_DIR / "ovs_icon.ico"
-    if png_path.exists() and ico_path.exists():
+    if not force and png_path.exists() and ico_path.exists():
         return {"png": str(png_path), "ico": str(ico_path)}
     try:
-        from PIL import Image, ImageDraw, ImageFont
+        from PIL import Image, ImageDraw
 
         size = 512
         img = Image.new("RGBA", (size, size), (0, 0, 0, 0))
         d = ImageDraw.Draw(img)
-        # Rounded dark tile
-        d.rounded_rectangle([16, 16, size - 16, size - 16], radius=104, fill=(10, 14, 21, 255), outline=(245, 201, 106, 255), width=18)
-        # Inner play triangle in warm gold
-        tri = [(190, 152), (190, 360), (366, 256)]
-        d.polygon(tri, fill=(245, 201, 106, 255))
-        # Subtle accent ring dot
-        d.ellipse([362, 112, 410, 160], fill=(52, 211, 153, 255))
+        # Modern blue gradient-style rounded tile
+        d.rounded_rectangle([16, 16, size - 16, size - 16], radius=112, fill=(37, 99, 235, 255))
+        d.rounded_rectangle([16, 16, size - 16, int(size * 0.54)], radius=112, fill=(59, 130, 246, 255))
+        d.rectangle([16, int(size * 0.36), size - 16, int(size * 0.58)], fill=(37, 99, 235, 255))
+        # Subtle inner border ring
+        d.rounded_rectangle([24, 24, size - 24, size - 24], radius=104, outline=(147, 197, 253, 180), width=10)
+        # Crisp white rounded play triangle
+        tri = [(196, 152), (196, 360), (368, 256)]
+        d.polygon(tri, fill=(255, 255, 255, 255))
+        # Small cyan accent indicator dot
+        d.ellipse([364, 110, 412, 158], fill=(125, 211, 252, 255))
         img.save(png_path, format="PNG")
         img.save(ico_path, format="ICO", sizes=[(16, 16), (32, 32), (48, 48), (64, 64), (128, 128), (256, 256)])
     except Exception:
         return {"png": "", "ico": ""}
     return {"png": str(png_path), "ico": str(ico_path)}
+
+
+def get_studio_settings() -> dict[str, Any]:
+    """Return studio configuration & defaults stored in profile.local.json."""
+    st = load_wizard_state()
+    defaults = {
+        "studio_name": "Your Video Editing Studio",
+        "studio_email": "",
+        "studio_phone": "",
+        "studio_address": "",
+        "studio_website": "",
+        "default_currency": "INR",
+        "default_tax_pct": 18.0,
+        "default_advance_pct": 50.0,
+        "default_valid_days": 14,
+        "theme": "light",
+        "auto_check_updates": True,
+        "desktop_wizard_completed": bool(st.get("desktop_wizard_completed")),
+    }
+    saved = st.get("studio_settings") if isinstance(st.get("studio_settings"), dict) else {}
+    defaults.update(saved)
+    defaults["app_version"] = APP_VERSION
+    defaults["github_repo"] = GITHUB_REPO
+    defaults["workspace_root"] = str(ROOT)
+    defaults["clients_dir"] = str(ROOT / "clients")
+    return defaults
+
+
+def save_studio_settings(updates: dict[str, Any]) -> dict[str, Any]:
+    """Persist allowed studio settings into gitignored profile.local.json."""
+    allowed = {
+        "studio_name", "studio_email", "studio_phone", "studio_address", "studio_website",
+        "default_currency", "default_tax_pct", "default_advance_pct", "default_valid_days",
+        "theme", "auto_check_updates",
+    }
+    st = load_wizard_state()
+    cur = st.get("studio_settings") if isinstance(st.get("studio_settings"), dict) else {}
+    for k, v in updates.items():
+        if k in allowed:
+            cur[k] = v
+    st["studio_settings"] = cur
+    PROFILE_PATH.write_text(json.dumps(st, indent=2) + "\n", encoding="utf-8")
+    return get_studio_settings()
+
+
+def _parse_ver(v: str) -> tuple[int, ...]:
+    nums = []
+    for part in str(v or "").lstrip("vV").split("."):
+        digits = "".join(ch for ch in part if ch.isdigit())
+        nums.append(int(digits) if digits else 0)
+    return tuple(nums) if nums else (0,)
+
+
+def check_for_updates() -> dict[str, Any]:
+    """Check GitHub for latest Open Video Studio release/version (read-only, 5s timeout)."""
+    import urllib.request
+
+    result: dict[str, Any] = {
+        "current_version": APP_VERSION,
+        "latest_version": APP_VERSION,
+        "update_available": False,
+        "release_url": f"https://github.com/{GITHUB_REPO}/releases",
+        "checked_at": time.strftime("%Y-%m-%d %H:%M:%S"),
+        "status": "up_to_date",
+        "message": f"You are running Open Video Studio v{APP_VERSION}.",
+    }
+    # Check GitHub releases API first, then fallback to raw pyproject.toml on main
+    try:
+        req = urllib.request.Request(
+            f"https://api.github.com/repos/{GITHUB_REPO}/releases/latest",
+            headers={"User-Agent": f"OpenVideoStudio/{APP_VERSION}"},
+        )
+        with urllib.request.urlopen(req, timeout=5) as resp:
+            data = json.loads(resp.read().decode("utf-8"))
+        tag = str(data.get("tag_name") or "").lstrip("vV")
+        if tag:
+            result["latest_version"] = tag
+            result["release_url"] = str(data.get("html_url") or result["release_url"])
+            if _parse_ver(tag) > _parse_ver(APP_VERSION):
+                result["update_available"] = True
+                result["status"] = "update_available"
+                result["message"] = f"Update available: v{tag} (you have v{APP_VERSION})."
+            else:
+                result["message"] = f"You are on the latest version (v{APP_VERSION})."
+            return result
+    except Exception:
+        pass
+
+    try:
+        req2 = urllib.request.Request(
+            f"https://raw.githubusercontent.com/{GITHUB_REPO}/main/pyproject.toml",
+            headers={"User-Agent": f"OpenVideoStudio/{APP_VERSION}"},
+        )
+        with urllib.request.urlopen(req2, timeout=5) as resp2:
+            txt = resp2.read().decode("utf-8", errors="ignore")
+        for line in txt.splitlines():
+            if line.strip().startswith("version"):
+                ver = line.split("=", 1)[1].strip().strip('"').strip("'")
+                result["latest_version"] = ver
+                if _parse_ver(ver) > _parse_ver(APP_VERSION):
+                    result["update_available"] = True
+                    result["status"] = "update_available"
+                    result["message"] = f"Newer version on GitHub main: v{ver} (you have v{APP_VERSION})."
+                else:
+                    result["message"] = f"You are up to date (v{APP_VERSION})."
+                return result
+    except Exception as exc:
+        result["status"] = "offline"
+        result["message"] = f"Could not reach GitHub right now ({type(exc).__name__}). Current version: v{APP_VERSION}."
+    return result
 
 
 def get_system_status() -> dict[str, Any]:

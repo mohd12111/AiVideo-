@@ -128,6 +128,27 @@ def _unique_dest(folder: Path, filename: str) -> Path:
     return cand
 
 
+def _leads_path(c_root: Path) -> Path:
+    return c_root / ".leads.json"
+
+
+def _read_leads(c_root: Path) -> list[dict[str, Any]]:
+    p = _leads_path(c_root)
+    if not p.exists():
+        return []
+    try:
+        data = json.loads(p.read_text(encoding="utf-8-sig"))
+        return data if isinstance(data, list) else []
+    except Exception:
+        return []
+
+
+def _write_leads(c_root: Path, leads: list[dict[str, Any]]) -> None:
+    p = _leads_path(c_root)
+    p.parent.mkdir(parents=True, exist_ok=True)
+    p.write_text(json.dumps(leads, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+
+
 def list_clients_data(c_root: Path) -> list[dict[str, Any]]:
     if not c_root.exists():
         return []
@@ -140,7 +161,11 @@ def list_clients_data(c_root: Path) -> list[dict[str, Any]]:
         out.append({
             "slug": d.name,
             "name": str(brand.get("business_name") or d.name.replace("_", " ").title()),
-            "brand_color": str(brand.get("brand_color") or "#f5c96a"),
+            "brand_color": str(brand.get("brand_color") or "#2563eb"),
+            "contact_person": str(brand.get("contact_person") or ""),
+            "email": str(brand.get("email") or ""),
+            "phone": str(brand.get("phone") or ""),
+            "industry": str(brand.get("industry") or ""),
             "episodes": ep_count,
             "taste_approvals": int(taste.get("approved_plans") or 0),
         })
@@ -393,11 +418,54 @@ def make_handler(c_root: Path):
             if path == "/api/wizard/job":
                 self._send_json(wizard.get_job_status())
                 return
+            if path == "/api/settings":
+                self._send_json(wizard.get_studio_settings())
+                return
+            if path == "/api/settings/check-updates":
+                self._send_json(wizard.check_for_updates())
+                return
+            if path == "/api/leads":
+                self._send_json({"leads": _read_leads(c_root)})
+                return
             if path == "/api/pricing":
                 self._send_json(quotation_maker.get_pricing_catalog())
                 return
             if path == "/api/clients":
                 self._send_json({"clients": list_clients_data(c_root)})
+                return
+
+            # /api/clients/<client>/profile
+            m_prof = re.fullmatch(r"/api/clients/([^/]+)/profile", path)
+            if m_prof:
+                slug = safe_slug(urllib.parse.unquote(m_prof.group(1)))
+                cdir = _safe_child(c_root, slug)
+                if cdir is None or not cdir.exists():
+                    self._send_json({"error": "Client not found"}, 404)
+                    return
+                brand = _read_json_safe(cdir / "brand.json")
+                taste = _read_json_safe(cdir / "taste_memory.json")
+                projects = list_projects_data(c_root, slug)
+                qdir = cdir / "02_auto_workspace" / "quotes"
+                quote_count = len(list(qdir.glob("quote_v*.json"))) if qdir.exists() else 0
+                self._send_json({
+                    "slug": slug,
+                    "business_name": str(brand.get("business_name") or slug.replace("_", " ").title()),
+                    "contact_person": str(brand.get("contact_person") or ""),
+                    "email": str(brand.get("email") or ""),
+                    "phone": str(brand.get("phone") or ""),
+                    "website": str(brand.get("website") or ""),
+                    "industry": str(brand.get("industry") or ""),
+                    "brand_color": str(brand.get("brand_color") or "#2563eb"),
+                    "default_cta": str(brand.get("default_cta") or "Contact us"),
+                    "socials": str(brand.get("socials") or ""),
+                    "notes": str(brand.get("notes") or ""),
+                    "folder_path": str(cdir),
+                    "episodes_count": len(projects),
+                    "finals_count": sum(1 for x in projects if x["final_count"] > 0),
+                    "quotes_count": quote_count,
+                    "taste_approvals": int(taste.get("approved_plans") or 0),
+                    "projects": projects,
+                })
                 return
 
             # /api/clients/<client>/quotes
@@ -485,6 +553,82 @@ def make_handler(c_root: Path):
                 self._send_json({"ok": True, "wizard_completed": True})
                 return
 
+            # Save studio settings (profile.local.json)
+            if path == "/api/settings":
+                try:
+                    data = json.loads(self._read_body().decode("utf-8") or "{}")
+                    self._send_json(wizard.save_studio_settings(data))
+                except Exception as exc:
+                    self._send_json({"error": str(exc)}, 400)
+                return
+
+            # Create a new lead
+            if path == "/api/leads":
+                import time as _t
+                import uuid as _uuid
+                try:
+                    data = json.loads(self._read_body().decode("utf-8") or "{}")
+                    name = str(data.get("name") or "").strip()
+                    if not name:
+                        self._send_json({"error": "Lead name is required"}, 400)
+                        return
+                    lead = {
+                        "id": f"lead_{_uuid.uuid4().hex[:8]}",
+                        "name": name,
+                        "company": str(data.get("company") or "").strip(),
+                        "email": str(data.get("email") or "").strip(),
+                        "phone": str(data.get("phone") or "").strip(),
+                        "source": str(data.get("source") or "Direct").strip(),
+                        "service": str(data.get("service") or "Reels / Editing").strip(),
+                        "budget": str(data.get("budget") or "").strip(),
+                        "stage": str(data.get("stage") or "New").strip(),
+                        "follow_up": str(data.get("follow_up") or "").strip(),
+                        "notes": str(data.get("notes") or "").strip(),
+                        "client_slug": "",
+                        "created_at": _t.strftime("%Y-%m-%d"),
+                    }
+                    leads = _read_leads(c_root)
+                    leads.insert(0, lead)
+                    _write_leads(c_root, leads)
+                    self._send_json(lead, 201)
+                except Exception as exc:
+                    self._send_json({"error": str(exc)}, 400)
+                return
+
+            # Convert lead -> canonical client folder
+            m_lconv = re.fullmatch(r"/api/leads/([^/]+)/convert", path)
+            if m_lconv:
+                lead_id = urllib.parse.unquote(m_lconv.group(1))
+                leads = _read_leads(c_root)
+                target_lead = next((x for x in leads if x.get("id") == lead_id), None)
+                if not target_lead:
+                    self._send_json({"error": "Lead not found"}, 404)
+                    return
+                label = target_lead.get("company") or target_lead.get("name") or "new_client"
+                slug = safe_slug(str(label))
+                cdir = _safe_child(c_root, slug)
+                if cdir is None:
+                    self._send_json({"error": "Invalid client slug"}, 400)
+                    return
+                brand_kit.ensure_client_tree(cdir, label)
+                bp = cdir / "brand.json"
+                cur = _read_json_safe(bp)
+                cur.update({
+                    "business_name": label,
+                    "contact_person": target_lead.get("name", ""),
+                    "email": target_lead.get("email", ""),
+                    "phone": target_lead.get("phone", ""),
+                    "industry": target_lead.get("service", ""),
+                    "brand_color": cur.get("brand_color") or "#2563eb",
+                    "notes": target_lead.get("notes", ""),
+                })
+                bp.write_text(json.dumps(cur, indent=2) + "\n", encoding="utf-8")
+                target_lead["stage"] = "Won"
+                target_lead["client_slug"] = slug
+                _write_leads(c_root, leads)
+                self._send_json({"ok": True, "slug": slug, "lead": target_lead}, 201)
+                return
+
             # Create new client folder (canonical layout!)
             if path == "/api/clients":
                 try:
@@ -564,7 +708,21 @@ def make_handler(c_root: Path):
             if path == "/api/quotes":
                 try:
                     data = json.loads(self._read_body().decode("utf-8"))
-                    c_slug = safe_slug(str(data.get("client") or "demo_client"))
+                    if data.get("create_client") and (data.get("client_name") or data.get("client")):
+                        raw_c = str(data.get("client_name") or data.get("client"))
+                        c_slug = safe_slug(raw_c)
+                        cdir = _safe_child(c_root, c_slug)
+                        if cdir is not None:
+                            brand_kit.ensure_client_tree(cdir, raw_c)
+                            bp = cdir / "brand.json"
+                            bcur = _read_json_safe(bp)
+                            bcur.setdefault("business_name", raw_c)
+                            bcur.setdefault("brand_color", "#2563eb")
+                            if data.get("client_contact"):
+                                bcur.setdefault("email", str(data.get("client_contact")))
+                            bp.write_text(json.dumps(bcur, indent=2) + "\n", encoding="utf-8")
+                    else:
+                        c_slug = safe_slug(str(data.get("client") or "demo_client"))
                     qdir = _safe_child(c_root, f"{c_slug}/02_auto_workspace/quotes")
                     if qdir is None:
                         self._send_json({"error": "Invalid client slug"}, 400)
@@ -598,6 +756,80 @@ def make_handler(c_root: Path):
 
             # Explicitly NO edit/render endpoints
             self._send_json({"error": "Endpoint not available (read-only intake/delivery/quotation dashboard)"}, 404)
+
+        def do_PUT(self) -> None:  # noqa: N802
+            parsed = urllib.parse.urlparse(self.path)
+            path = parsed.path
+
+            # Update client profile (brand.json)
+            m_prof = re.fullmatch(r"/api/clients/([^/]+)/profile", path)
+            if m_prof:
+                slug = safe_slug(urllib.parse.unquote(m_prof.group(1)))
+                cdir = _safe_child(c_root, slug)
+                if cdir is None or not cdir.exists():
+                    self._send_json({"error": "Client not found"}, 404)
+                    return
+                try:
+                    data = json.loads(self._read_body().decode("utf-8") or "{}")
+                except Exception:
+                    self._send_json({"error": "Invalid JSON"}, 400)
+                    return
+                bp = cdir / "brand.json"
+                cur = _read_json_safe(bp)
+                for k in ("business_name", "contact_person", "email", "phone", "website", "industry", "brand_color", "default_cta", "socials", "notes"):
+                    if k in data:
+                        cur[k] = str(data[k] or "").strip()
+                bp.write_text(json.dumps(cur, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+                self._send_json({"ok": True, "slug": slug, "profile": cur})
+                return
+
+            # Update lead
+            m_lead = re.fullmatch(r"/api/leads/([^/]+)", path)
+            if m_lead:
+                lead_id = urllib.parse.unquote(m_lead.group(1))
+                try:
+                    data = json.loads(self._read_body().decode("utf-8") or "{}")
+                except Exception:
+                    self._send_json({"error": "Invalid JSON"}, 400)
+                    return
+                leads = _read_leads(c_root)
+                found = next((x for x in leads if x.get("id") == lead_id), None)
+                if not found:
+                    self._send_json({"error": "Lead not found"}, 404)
+                    return
+                for k in ("name", "company", "email", "phone", "source", "service", "budget", "stage", "follow_up", "notes"):
+                    if k in data:
+                        found[k] = str(data[k] or "").strip()
+                _write_leads(c_root, leads)
+                self._send_json({"ok": True, "lead": found})
+                return
+
+            # Save studio settings
+            if path == "/api/settings":
+                try:
+                    data = json.loads(self._read_body().decode("utf-8") or "{}")
+                    self._send_json(wizard.save_studio_settings(data))
+                except Exception as exc:
+                    self._send_json({"error": str(exc)}, 400)
+                return
+
+            self._send_json({"error": "Not found"}, 404)
+
+        def do_DELETE(self) -> None:  # noqa: N802
+            parsed = urllib.parse.urlparse(self.path)
+            path = parsed.path
+            m_lead = re.fullmatch(r"/api/leads/([^/]+)", path)
+            if m_lead:
+                lead_id = urllib.parse.unquote(m_lead.group(1))
+                leads = _read_leads(c_root)
+                new_leads = [x for x in leads if x.get("id") != lead_id]
+                if len(new_leads) == len(leads):
+                    self._send_json({"error": "Lead not found"}, 404)
+                    return
+                _write_leads(c_root, new_leads)
+                self._send_json({"ok": True})
+                return
+            self._send_json({"error": "Not found"}, 404)
 
     return DashboardHandler
 

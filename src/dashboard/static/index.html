@@ -3,187 +3,286 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Open Video Studio — Intake, Delivery &amp; Quotation Dashboard</title>
+  <title>Open Video Studio — Client Portal, Leads, Quotes &amp; Delivery</title>
   <style>
     :root {
-      color-scheme: dark;
-      --bg: #0a0e15;
-      --surface: #121824;
-      --surface-2: #182031;
-      --line: #253045;
-      --text: #eef2f7;
-      --muted: #93a1b7;
-      --accent: #f5c96a;
-      --accent-ink: #0c1018;
-      --ok: #34d399;
-      --warn: #fbbf24;
-      --info: #60a5fa;
+      color-scheme: light;
+      --bg: #f4f7fb;
+      --surface: #ffffff;
+      --surface-2: #f0f5fc;
+      --surface-3: #e8f0fe;
+      --line: #dbe4f0;
+      --line-strong: #c2d1e5;
+      --text: #0f172a;
+      --muted: #5b6b82;
+      --accent: #2563eb;
+      --accent-hover: #1d4ed8;
+      --accent-soft: #eff6ff;
+      --accent-ink: #ffffff;
+      --ok: #059669;
+      --ok-bg: #ecfdf5;
+      --warn: #d97706;
+      --warn-bg: #fffbeb;
+      --danger: #dc2626;
+      --danger-bg: #fef2f2;
+      --info: #2563eb;
+      --info-bg: #eff6ff;
       --radius: 12px;
+      --shadow-sm: 0 1px 2px rgba(15, 23, 42, 0.05);
+      --shadow-md: 0 8px 24px rgba(15, 23, 42, 0.08);
     }
     * { box-sizing: border-box; }
-    html, body { margin: 0; height: 100%; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, sans-serif; background: var(--bg); color: var(--text); }
+    html, body {
+      margin: 0; height: 100%;
+      font-family: "Segoe UI", Inter, -apple-system, BlinkMacSystemFont, sans-serif;
+      background: var(--bg); color: var(--text);
+    }
     button, input, select, textarea { font: inherit; color: inherit; }
 
     /* Top Header */
     .topbar {
       display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px;
       padding: 12px 20px; background: var(--surface); border-bottom: 1px solid var(--line);
-      position: sticky; top: 0; z-index: 20;
+      position: sticky; top: 0; z-index: 20; box-shadow: var(--shadow-sm);
     }
-    .brand { display: flex; align-items: center; gap: 10px; }
-    .brand-dot { width: 10px; height: 10px; border-radius: 50%; background: var(--accent); flex: none; }
-    .brand h1 { margin: 0; font-size: 16px; font-weight: 800; letter-spacing: -0.01em; }
-    .pill-ro { font-size: 11px; font-weight: 700; padding: 3px 8px; border-radius: 999px; background: rgba(96,165,250,0.14); color: var(--info); border: 1px solid rgba(96,165,250,0.3); }
+    .brand { display: flex; align-items: center; gap: 11px; }
+    .brand-logo { width: 32px; height: 32px; flex: none; display: block; border-radius: 8px; }
+    .brand h1 { margin: 0; font-size: 16px; font-weight: 800; letter-spacing: -0.015em; color: var(--text); }
+    .pill-ro {
+      font-size: 11px; font-weight: 700; padding: 4px 10px; border-radius: 999px;
+      background: var(--accent-soft); color: var(--accent); border: 1px solid #bfdbfe;
+    }
     .top-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
-    select, input[type="text"], input[type="number"], textarea {
-      background: #0c111b; border: 1px solid var(--line); border-radius: 8px; padding: 7px 10px; font-size: 13px;
+    select, input[type="text"], input[type="email"], input[type="number"], input[type="date"], textarea {
+      background: #ffffff; border: 1px solid var(--line-strong); border-radius: 8px;
+      padding: 8px 10px; font-size: 13px; color: var(--text);
     }
     select:focus-visible, input:focus-visible, textarea:focus-visible, button:focus-visible, [tabindex="0"]:focus-visible {
-      outline: 2px solid var(--accent); outline-offset: 2px;
+      outline: 2px solid var(--accent); outline-offset: 2px; border-color: var(--accent);
     }
     .btn {
-      background: var(--surface-2); border: 1px solid var(--line); color: var(--text);
+      background: var(--surface); border: 1px solid var(--line-strong); color: var(--text);
       border-radius: 8px; padding: 7px 12px; font-size: 13px; font-weight: 600; cursor: pointer;
+      transition: background .12s, border-color .12s, box-shadow .12s;
     }
-    .btn:hover { border-color: #3a4a68; }
-    .btn-accent { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); font-weight: 800; }
-    .btn-accent:hover { filter: brightness(1.06); }
+    .btn:hover { background: var(--surface-2); border-color: #9bb4d4; }
+    .btn-accent {
+      background: var(--accent); color: var(--accent-ink); border-color: var(--accent); font-weight: 700;
+      box-shadow: 0 1px 2px rgba(37, 99, 235, 0.25);
+    }
+    .btn-accent:hover { background: var(--accent-hover); border-color: var(--accent-hover); }
+    .btn-soft { background: var(--accent-soft); color: var(--accent); border-color: #bfdbfe; font-weight: 700; }
+    .btn-soft:hover { background: #dbeafe; }
+    .btn-danger { background: var(--danger-bg); color: var(--danger); border-color: #fecaca; }
+    .btn-danger:hover { background: #fee2e2; }
+    .btn-sm { padding: 4px 9px; font-size: 12px; }
 
     /* Shell Layout */
-    .shell { display: grid; grid-template-columns: 270px minmax(0, 1fr); min-height: calc(100vh - 57px); }
-    aside { background: #0e131d; border-right: 1px solid var(--line); padding: 14px; display: flex; flex-direction: column; gap: 10px; }
-    .side-head { display: flex; justify-content: space-between; align-items: center; font-size: 11px; text-transform: uppercase; letter-spacing: 0.08em; color: var(--muted); font-weight: 700; }
+    .shell { display: grid; grid-template-columns: 270px minmax(0, 1fr); min-height: calc(100vh - 59px); }
+    aside {
+      background: var(--surface); border-right: 1px solid var(--line); padding: 14px;
+      display: flex; flex-direction: column; gap: 10px;
+    }
+    .side-head {
+      display: flex; justify-content: space-between; align-items: center;
+      font-size: 11px; text-transform: uppercase; letter-spacing: 0.08em; color: var(--muted); font-weight: 800;
+    }
     .ep-list { display: flex; flex-direction: column; gap: 6px; overflow-y: auto; }
     .ep-btn {
       width: 100%; text-align: left; background: transparent; border: 1px solid transparent; border-radius: 10px;
       padding: 10px; cursor: pointer; display: flex; flex-direction: column; gap: 4px;
     }
-    .ep-btn:hover { background: var(--surface); }
-    .ep-btn[aria-current="true"] { background: var(--surface-2); border-color: var(--accent); }
+    .ep-btn:hover { background: var(--surface-2); border-color: var(--line); }
+    .ep-btn[aria-current="true"] { background: var(--accent-soft); border-color: var(--accent); }
     .ep-row { display: flex; justify-content: space-between; align-items: center; gap: 6px; }
-    .ep-name { font-size: 13px; font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-    .badge { font-size: 10px; font-weight: 800; padding: 2px 6px; border-radius: 5px; letter-spacing: 0.04em; background: var(--surface-2); color: var(--muted); }
-    .badge.FINAL { background: rgba(52,211,153,0.16); color: var(--ok); }
-    .badge.PREVIEW { background: rgba(245,201,106,0.16); color: var(--accent); }
-    .badge.APPROVED, .badge.PLANNED { background: rgba(96,165,250,0.16); color: var(--info); }
-    .ep-sub { font-size: 11px; color: var(--muted); }
+    .ep-name { font-size: 13px; font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text); }
+    .badge {
+      font-size: 10px; font-weight: 800; padding: 2px 7px; border-radius: 999px; letter-spacing: 0.03em;
+      background: var(--surface-2); color: var(--muted); border: 1px solid var(--line);
+    }
+    .badge.FINAL, .badge.OK, .badge.Won { background: var(--ok-bg); color: var(--ok); border-color: #a7f3d0; }
+    .badge.PREVIEW, .badge.MISS, .badge.Negotiation, .badge.Contacted { background: var(--warn-bg); color: var(--warn); border-color: #fde68a; }
+    .badge.APPROVED, .badge.PLANNED, .badge.New, .badge.Proposal { background: var(--info-bg); color: var(--info); border-color: #bfdbfe; }
+    .badge.Lost { background: var(--danger-bg); color: var(--danger); border-color: #fecaca; }
+    .ep-sub { font-size: 11.5px; color: var(--muted); }
 
     /* Main Workspace */
-    main { padding: 18px 22px 36px; min-width: 0; }
-    .ep-banner { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 14px; margin-bottom: 14px; }
-    .ep-title { margin: 0; font-size: 20px; font-weight: 800; }
-    .ep-meta { color: var(--muted); font-size: 12px; margin-top: 3px; }
+    main { padding: 20px 24px 40px; min-width: 0; }
+    .ep-banner {
+      display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 14px;
+      margin-bottom: 14px;
+    }
+    .ep-title { margin: 0; font-size: 21px; font-weight: 800; letter-spacing: -0.015em; }
+    .ep-meta { color: var(--muted); font-size: 12.5px; margin-top: 3px; }
     .kpis { display: flex; flex-wrap: wrap; gap: 8px; }
-    .kpi { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 7px 12px; font-size: 11px; color: var(--muted); }
-    .kpi strong { display: block; font-size: 15px; color: var(--accent); margin-top: 1px; }
+    .kpi {
+      background: var(--surface); border: 1px solid var(--line); border-radius: 10px;
+      padding: 8px 13px; font-size: 11px; color: var(--muted); box-shadow: var(--shadow-sm); min-width: 72px;
+    }
+    .kpi strong { display: block; font-size: 16px; color: var(--accent); margin-top: 1px; font-weight: 800; }
 
     /* Accessible Single-Row Scrollable Tablist */
     .tablist {
       display: flex; overflow-x: auto; gap: 4px; border-bottom: 1px solid var(--line);
-      margin-bottom: 16px; scroll-snap-type: inline proximity;
+      margin-bottom: 16px; scroll-snap-type: inline proximity; background: var(--surface);
+      padding: 0 8px; border-radius: 12px 12px 0 0; border: 1px solid var(--line);
     }
     .tablist [role="tab"] {
-      position: relative; flex: none; background: transparent; border: 0; padding: 10px 14px 12px;
+      position: relative; flex: none; background: transparent; border: 0; padding: 11px 13px 12px;
       color: var(--muted); font-size: 13px; font-weight: 700; cursor: pointer; scroll-snap-align: start;
       white-space: nowrap;
     }
     .tablist [role="tab"]:hover { color: var(--text); }
     .tablist [role="tab"][aria-selected="true"] { color: var(--accent); }
     .tablist [role="tab"][aria-selected="true"]::after {
-      content: ""; position: absolute; inset: auto 6px 0; border-block-end: 3px solid var(--accent);
+      content: ""; position: absolute; inset: auto 8px 0; border-block-end: 3px solid var(--accent); border-radius: 3px 3px 0 0;
     }
 
     /* Cards & Grids */
     .panel-inner { display: flex; flex-direction: column; gap: 14px; }
-    .card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 16px; }
-    .card h3 { margin: 0 0 10px; font-size: 14px; font-weight: 800; }
+    .card {
+      background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius);
+      padding: 18px; box-shadow: var(--shadow-sm);
+    }
+    .card h3 { margin: 0 0 11px; font-size: 14.5px; font-weight: 800; color: var(--text); }
     .grid-2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 14px; }
     .grid-3 { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; }
-    .dropzone {
-      border: 2px dashed #34445f; border-radius: 12px; padding: 26px 18px; text-align: center;
-      background: #0d131f; cursor: pointer; transition: border-color .15s;
+    .grid-4 { display: grid; grid-template-columns: repeat(auto-fit, minmax(165px, 1fr)); gap: 12px; }
+    .stat-card {
+      background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius);
+      padding: 14px 16px; box-shadow: var(--shadow-sm);
     }
-    .dropzone.drag { border-color: var(--accent); background: rgba(245,201,106,0.06); }
+    .stat-card .lbl { font-size: 11.5px; font-weight: 700; color: var(--muted); text-transform: uppercase; letter-spacing: 0.04em; }
+    .stat-card .val { font-size: 24px; font-weight: 800; color: var(--accent); margin-top: 4px; }
+    .dropzone {
+      border: 2px dashed #93b4e6; border-radius: 12px; padding: 28px 18px; text-align: center;
+      background: var(--accent-soft); cursor: pointer; transition: border-color .15s, background .15s;
+    }
+    .dropzone:hover, .dropzone.drag { border-color: var(--accent); background: #dbeafe; }
     .dropzone p { margin: 6px 0 0; color: var(--muted); font-size: 12px; }
-    .form-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 10px; }
-    label.field { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--muted); }
-    .player { width: 100%; max-height: 440px; border-radius: 10px; background: #000; border: 1px solid var(--line); }
-    .sheet-img { width: 100%; border-radius: 10px; border: 1px solid var(--line); display: block; background: #000; }
+    .form-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(185px, 1fr)); gap: 10px; }
+    label.field { display: flex; flex-direction: column; gap: 4px; font-size: 12px; font-weight: 600; color: var(--muted); }
+    .player { width: 100%; max-height: 440px; border-radius: 10px; background: #0f172a; border: 1px solid var(--line); }
+    .sheet-img { width: 100%; border-radius: 10px; border: 1px solid var(--line); display: block; background: #f8fafc; }
     .doc-pre {
-      white-space: pre-wrap; word-break: break-word; background: #0b0f18; border: 1px solid var(--line);
+      white-space: pre-wrap; word-break: break-word; background: #f8fafc; border: 1px solid var(--line);
       border-radius: 10px; padding: 12px; font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
-      font-size: 12px; line-height: 1.5; max-height: 360px; overflow: auto; margin: 0; color: #dbe6f5;
+      font-size: 12px; line-height: 1.5; max-height: 360px; overflow: auto; margin: 0; color: #1e293b;
     }
     .item-list { display: flex; flex-direction: column; gap: 8px; }
     .item-row {
       display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px;
-      padding: 10px 12px; border-radius: 8px; background: #0d131f; border: 1px solid var(--line); font-size: 13px;
+      padding: 10px 12px; border-radius: 9px; background: #f8fafc; border: 1px solid var(--line); font-size: 13px;
     }
-    .cmd-box { display: flex; justify-content: space-between; align-items: center; gap: 10px; background: #0b0f18; border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; }
-    .cmd-box code { font-size: 12px; color: #cde2ff; overflow-x: auto; white-space: nowrap; }
-    .table-wrap { overflow: auto; max-inline-size: 100%; container-type: inline-size; border: 1px solid var(--line); border-radius: 10px; }
+    .cmd-box {
+      display: flex; justify-content: space-between; align-items: center; gap: 10px;
+      background: #f8fafc; border: 1px solid var(--line); border-radius: 9px; padding: 10px 12px;
+    }
+    .cmd-box code { font-size: 12px; color: #1e3a8a; overflow-x: auto; white-space: nowrap; font-family: ui-monospace, Consolas, monospace; }
+    .table-wrap { overflow: auto; max-inline-size: 100%; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); }
     table { width: 100%; border-collapse: collapse; font-size: 13px; }
     thead { position: sticky; inset-block-start: 0; background: var(--surface-2); }
-    th, td { padding: 9px 10px; border-bottom: 1px solid var(--line); text-align: left; }
+    th, td { padding: 9px 11px; border-bottom: 1px solid var(--line); text-align: left; }
+    th { font-size: 11.5px; text-transform: uppercase; letter-spacing: 0.04em; color: var(--muted); font-weight: 800; }
     th.num, td.num { text-align: right; white-space: nowrap; }
     .addon-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 8px; }
-    .addon-opt { display: flex; align-items: center; justify-content: space-between; gap: 8px; background: #0d131f; border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; font-size: 12px; cursor: pointer; }
-    .quote-summary { background: #0d131f; border: 1px solid var(--line); border-radius: 10px; padding: 14px; display: flex; flex-direction: column; gap: 6px; font-size: 13px; }
-    .quote-total { font-size: 20px; font-weight: 800; color: var(--accent); border-top: 1px solid var(--line); padding-top: 8px; margin-top: 4px; display: flex; justify-content: space-between; }
-    .empty { color: var(--muted); font-size: 13px; padding: 12px 0; }
-    .toast { position: fixed; bottom: 18px; right: 18px; background: var(--accent); color: var(--accent-ink); padding: 10px 16px; border-radius: 10px; font-weight: 800; font-size: 13px; box-shadow: 0 12px 30px rgba(0,0,0,0.4); z-index: 50; }
+    .addon-opt {
+      display: flex; align-items: center; justify-content: space-between; gap: 8px;
+      background: #f8fafc; border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px;
+      font-size: 12px; cursor: pointer;
+    }
+    .addon-opt:hover { border-color: #93b4e6; background: var(--accent-soft); }
+    .quote-summary {
+      background: var(--accent-soft); border: 1px solid #bfdbfe; border-radius: 10px;
+      padding: 14px; display: flex; flex-direction: column; gap: 6px; font-size: 13px;
+    }
+    .quote-total {
+      font-size: 20px; font-weight: 800; color: var(--accent); border-top: 1px solid #bfdbfe;
+      padding-top: 8px; margin-top: 4px; display: flex; justify-content: space-between;
+    }
+    .empty { color: var(--muted); font-size: 13px; padding: 10px 0; }
+    .toast {
+      position: fixed; bottom: 20px; right: 20px; background: #0f172a; color: #ffffff;
+      padding: 10px 16px; border-radius: 10px; font-weight: 700; font-size: 13px;
+      box-shadow: var(--shadow-md); z-index: 80;
+    }
     .thumbs { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 10px; }
-    .thumb-card { background: #0d131f; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
+    .thumb-card { background: var(--surface); border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
     .thumb-card img { width: 100%; height: 118px; object-fit: cover; display: block; }
-    .thumb-card a { display: block; padding: 6px 8px; font-size: 11px; color: var(--info); text-decoration: none; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-    /* Installation & Setup Wizard Modal */
+    .thumb-card a { display: block; padding: 6px 8px; font-size: 11px; color: var(--accent); text-decoration: none; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .update-banner {
+      display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 10px;
+      padding: 12px 14px; border-radius: 10px; border: 1px solid var(--line); background: #f8fafc; font-size: 13px;
+    }
+    .update-banner.ok { background: var(--ok-bg); border-color: #a7f3d0; color: #065f46; }
+    .update-banner.warn { background: var(--warn-bg); border-color: #fde68a; color: #92400e; }
+    .inline-check { display: inline-flex; align-items: center; gap: 6px; font-size: 12.5px; font-weight: 600; color: var(--text); cursor: pointer; }
+
+    /* Light-Mode Blue Setup Wizard Modal */
     .wiz-backdrop {
-      position: fixed; inset: 0; background: rgba(4, 7, 12, 0.82); backdrop-filter: blur(6px);
+      position: fixed; inset: 0; background: rgba(15, 23, 42, 0.42); backdrop-filter: blur(5px);
       display: flex; align-items: center; justify-content: center; padding: 20px; z-index: 60;
     }
     .wiz-backdrop[hidden] { display: none; }
     .wiz-dialog {
-      width: min(820px, 100%); max-height: min(88vh, 760px); display: flex; flex-direction: column;
+      width: min(860px, 100%); max-height: min(90vh, 780px); display: flex; flex-direction: column;
       background: var(--surface); border: 1px solid var(--line); border-radius: 16px;
-      box-shadow: 0 24px 64px rgba(0,0,0,0.65); overflow: hidden;
+      box-shadow: 0 24px 64px rgba(15, 23, 42, 0.22); overflow: hidden;
     }
-    .wiz-head { display: flex; justify-content: space-between; align-items: center; padding: 16px 20px; border-bottom: 1px solid var(--line); background: #0e131d; }
-    .wiz-head h2 { margin: 0; font-size: 17px; font-weight: 800; }
-    .wiz-steps { display: grid; grid-template-columns: repeat(4, 1fr); border-bottom: 1px solid var(--line); background: #0c111b; }
+    .wiz-head {
+      display: flex; justify-content: space-between; align-items: center; padding: 16px 22px;
+      border-bottom: 1px solid var(--line); background: linear-gradient(135deg, #eff6ff 0%, #ffffff 70%);
+    }
+    .wiz-head h2 { margin: 0; font-size: 17px; font-weight: 800; color: var(--text); }
+    .wiz-steps { display: grid; grid-template-columns: repeat(4, 1fr); border-bottom: 1px solid var(--line); background: #f8fafc; }
     .wiz-step {
-      padding: 10px 12px; font-size: 12px; font-weight: 700; color: var(--muted); text-align: center;
-      border-bottom: 2px solid transparent;
+      padding: 11px 12px; font-size: 12px; font-weight: 700; color: var(--muted); text-align: center;
+      border-bottom: 3px solid transparent;
     }
-    .wiz-step.active { color: var(--accent); border-bottom-color: var(--accent); background: rgba(245,201,106,0.06); }
+    .wiz-step.active { color: var(--accent); border-bottom-color: var(--accent); background: var(--accent-soft); }
     .wiz-step.done { color: var(--ok); }
-    .wiz-body { padding: 18px 20px; overflow-y: auto; flex: 1; display: flex; flex-direction: column; gap: 14px; }
-    .wiz-foot { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 14px 20px; border-top: 1px solid var(--line); background: #0e131d; }
+    .wiz-body { padding: 18px 22px; overflow-y: auto; flex: 1; display: flex; flex-direction: column; gap: 14px; background: var(--bg); }
+    .wiz-foot {
+      display: flex; justify-content: space-between; align-items: center; gap: 10px;
+      padding: 14px 22px; border-top: 1px solid var(--line); background: var(--surface);
+    }
     .wiz-bundle {
       display: flex; align-items: flex-start; gap: 10px; padding: 11px 12px; border-radius: 10px;
-      background: #0d131f; border: 1px solid var(--line); cursor: pointer;
+      background: #f8fafc; border: 1px solid var(--line); cursor: pointer;
     }
-    .wiz-bundle input { margin-top: 3px; }
-    .wiz-progress { height: 8px; border-radius: 999px; background: #0b0f18; border: 1px solid var(--line); overflow: hidden; }
+    .wiz-bundle:hover { border-color: #93b4e6; background: var(--accent-soft); }
+    .wiz-bundle input { margin-top: 3px; accent-color: var(--accent); }
+    .wiz-progress { height: 9px; border-radius: 999px; background: #e2e8f0; overflow: hidden; }
     .wiz-progress > span { display: block; height: 100%; background: var(--accent); width: 0%; transition: width .2s ease; }
     .wiz-log {
-      background: #070a10; border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px;
-      font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size: 11.5px; line-height: 1.45;
-      color: #cfe0f5; max-height: 190px; overflow: auto; white-space: pre-wrap; margin: 0;
+      background: #0f172a; border: 1px solid #1e293b; border-radius: 10px; padding: 11px 13px;
+      font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size: 11.5px; line-height: 1.48;
+      color: #e2e8f0; max-height: 190px; overflow: auto; white-space: pre-wrap; margin: 0;
     }
-    .badge.OK { background: rgba(52,211,153,0.16); color: var(--ok); }
-    .badge.MISS { background: rgba(251,191,36,0.16); color: var(--warn); }
     @media (max-width: 820px) { .shell { grid-template-columns: 1fr; } aside { border-right: 0; border-bottom: 1px solid var(--line); } }
   </style>
 </head>
 <body>
   <header class="topbar">
     <div class="brand">
-      <span class="brand-dot" aria-hidden="true"></span>
-      <h1>Open Video Studio</h1>
-      <span class="pill-ro">Intake · Preview · Export · Quotes (No Editing)</span>
+      <svg class="brand-logo" viewBox="0 0 64 64" aria-hidden="true">
+        <defs>
+          <linearGradient id="ovsBlue" x1="0" y1="0" x2="1" y2="1">
+            <stop offset="0%" stop-color="#3b82f6"/>
+            <stop offset="100%" stop-color="#1d4ed8"/>
+          </linearGradient>
+        </defs>
+        <rect x="2" y="2" width="60" height="60" rx="14" fill="url(#ovsBlue)"/>
+        <polygon points="25,18 25,46 47,32" fill="#ffffff"/>
+        <circle cx="48" cy="16" r="4" fill="#93c5fd"/>
+      </svg>
+      <div>
+        <h1>Open Video Studio</h1>
+      </div>
+      <span class="pill-ro">Editing in Antigravity Only · Portal, Leads &amp; Quotes</span>
     </div>
     <div class="top-actions">
-      <button type="button" class="btn" id="openWizardBtn">Setup Wizard</button>
+      <button type="button" class="btn btn-soft" id="openWizardBtn">Setup Wizard</button>
       <select id="clientSelect" aria-label="Select client"></select>
       <button type="button" class="btn" id="newClientBtn">+ Client</button>
       <button type="button" class="btn" id="refreshBtn">Refresh</button>
@@ -194,7 +293,7 @@
     <aside aria-label="Episodes">
       <div class="side-head">
         <span>Episodes</span>
-        <button type="button" class="btn" id="newEpBtn" style="padding:3px 8px;font-size:11px;">+ New</button>
+        <button type="button" class="btn btn-sm" id="newEpBtn">+ New</button>
       </div>
       <div class="ep-list" id="epList"></div>
     </aside>
@@ -203,7 +302,7 @@
       <div class="ep-banner">
         <div>
           <h2 class="ep-title" id="epTitle">Select or create an episode</h2>
-          <div class="ep-meta" id="epMeta">All video editing happens in Antigravity / Claude Code / CLI — never in the browser.</div>
+          <div class="ep-meta" id="epMeta">All video editing happens strictly in Antigravity / Claude Code / CLI.</div>
         </div>
         <div class="kpis" id="kpis">
           <div class="kpi">Hook<strong id="kpiHook">-</strong></div>
@@ -219,8 +318,11 @@
         <button type="button" role="tab" id="tab-previews" aria-selected="false">Previews</button>
         <button type="button" role="tab" id="tab-finals" aria-selected="false">Final Exports</button>
         <button type="button" role="tab" id="tab-qa" aria-selected="false">QA &amp; Scores</button>
-        <button type="button" role="tab" id="tab-commands" aria-selected="false">Commands</button>
+        <button type="button" role="tab" id="tab-clients" aria-selected="false">Clients Portal</button>
+        <button type="button" role="tab" id="tab-leads" aria-selected="false">Leads</button>
         <button type="button" role="tab" id="tab-quotes" aria-selected="false">Pricing &amp; Quotes</button>
+        <button type="button" role="tab" id="tab-commands" aria-selected="false">Commands</button>
+        <button type="button" role="tab" id="tab-settings" aria-selected="false">Settings</button>
       </div>
 
       <!-- TAB 1: UPLOAD -->
@@ -314,24 +416,111 @@
         </div>
       </section>
 
-      <!-- TAB 6: COMMANDS -->
-      <section role="tabpanel" aria-labelledby="tab-commands" id="panel-commands" hidden>
+      <!-- TAB 6: CLIENTS PORTAL & PROFILE -->
+      <section role="tabpanel" aria-labelledby="tab-clients" id="panel-clients" hidden>
         <div class="panel-inner">
+          <div class="grid-4" id="cpStats">
+            <div class="stat-card"><div class="lbl">Episodes</div><div class="val" id="cpEps">0</div></div>
+            <div class="stat-card"><div class="lbl">Final Deliveries</div><div class="val" id="cpFinals">0</div></div>
+            <div class="stat-card"><div class="lbl">Saved Quotes</div><div class="val" id="cpQuotes">0</div></div>
+            <div class="stat-card"><div class="lbl">Taste Approvals</div><div class="val" id="cpTaste">0</div></div>
+          </div>
           <div class="card">
-            <h3>Run Editing in Antigravity / Claude Code / Terminal</h3>
-            <p class="ep-meta" style="margin-top:0;">This dashboard intentionally has zero editing controls. Copy any command below to plan, revise, render, and package cleanly.</p>
-            <div id="cmdList" class="item-list"></div>
+            <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:12px;">
+              <h3 style="margin:0;">Client Profile &amp; Brand Portal</h3>
+              <button type="button" class="btn btn-accent" id="cpSaveBtn">Save Client Profile</button>
+            </div>
+            <div class="form-row" style="margin-bottom:10px;">
+              <label class="field">Business / Client Name<input type="text" id="cpName" /></label>
+              <label class="field">Contact Person<input type="text" id="cpContact" /></label>
+              <label class="field">Email<input type="email" id="cpEmail" /></label>
+              <label class="field">Phone / WhatsApp<input type="text" id="cpPhone" /></label>
+            </div>
+            <div class="form-row" style="margin-bottom:10px;">
+              <label class="field">Industry / Niche<input type="text" id="cpIndustry" placeholder="e.g. SaaS, Retail, Fitness" /></label>
+              <label class="field">Website<input type="text" id="cpWebsite" placeholder="https://..." /></label>
+              <label class="field">Social Handles<input type="text" id="cpSocials" placeholder="@brand / YouTube" /></label>
+              <label class="field">Brand Color<input type="text" id="cpColor" value="#2563eb" /></label>
+            </div>
+            <div class="form-row" style="margin-bottom:10px;">
+              <label class="field">Default CTA<input type="text" id="cpCta" placeholder="Book a demo" /></label>
+              <label class="field">Client Folder (local)<input type="text" id="cpFolder" readonly /></label>
+            </div>
+            <label class="field">Portal Notes / Brand Guidelines
+              <textarea id="cpNotes" rows="3" placeholder="Tone of voice, forbidden words, preferred caption style, delivery notes..."></textarea>
+            </label>
+          </div>
+          <div class="card">
+            <h3>All Clients Directory</h3>
+            <div class="table-wrap">
+              <table>
+                <thead><tr><th>Client</th><th>Contact</th><th>Industry</th><th class="num">Episodes</th><th class="num">Action</th></tr></thead>
+                <tbody id="cpDirectoryRows"></tbody>
+              </table>
+            </div>
           </div>
         </div>
       </section>
 
-      <!-- TAB 7: PRICING & QUOTES -->
+      <!-- TAB 7: LEADS MANAGEMENT -->
+      <section role="tabpanel" aria-labelledby="tab-leads" id="panel-leads" hidden>
+        <div class="panel-inner">
+          <div class="grid-4">
+            <div class="stat-card"><div class="lbl">Total Leads</div><div class="val" id="ldTotal">0</div></div>
+            <div class="stat-card"><div class="lbl">Active Pipeline</div><div class="val" id="ldActive">0</div></div>
+            <div class="stat-card"><div class="lbl">Won Clients</div><div class="val" id="ldWon">0</div></div>
+            <div class="stat-card"><div class="lbl">Conversion</div><div class="val" id="ldConv">0%</div></div>
+          </div>
+          <div class="card">
+            <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:10px;">
+              <h3 style="margin:0;">Add New Lead</h3>
+              <button type="button" class="btn btn-accent" id="ldAddBtn">+ Add Lead</button>
+            </div>
+            <div class="form-row" style="margin-bottom:10px;">
+              <label class="field">Lead Name *<input type="text" id="ldName" placeholder="Full name" /></label>
+              <label class="field">Company / Brand<input type="text" id="ldCompany" placeholder="Company name" /></label>
+              <label class="field">Email<input type="email" id="ldEmail" placeholder="name@company.com" /></label>
+              <label class="field">Phone / WhatsApp<input type="text" id="ldPhone" placeholder="+91 / +1..." /></label>
+            </div>
+            <div class="form-row" style="margin-bottom:10px;">
+              <label class="field">Source
+                <select id="ldSource"><option>Instagram</option><option>LinkedIn</option><option>YouTube</option><option>Referral</option><option>Website</option><option>Direct</option></select>
+              </label>
+              <label class="field">Service Interest<input type="text" id="ldService" value="Monthly Reels / Editing" /></label>
+              <label class="field">Estimated Budget<input type="text" id="ldBudget" placeholder="e.g. ₹25,000 / $500" /></label>
+              <label class="field">Stage
+                <select id="ldStage"><option>New</option><option>Contacted</option><option>Proposal Sent</option><option>Negotiation</option><option>Won</option><option>Lost</option></select>
+              </label>
+              <label class="field">Next Follow-Up<input type="date" id="ldFollowUp" /></label>
+            </div>
+            <label class="field">Notes<input type="text" id="ldNotes" placeholder="Project scope, deadline, or call summary..." /></label>
+          </div>
+          <div class="card">
+            <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:10px;">
+              <h3 style="margin:0;">Leads Pipeline</h3>
+              <select id="ldFilterStage" aria-label="Filter leads by stage">
+                <option value="ALL">All Stages</option>
+                <option>New</option><option>Contacted</option><option>Proposal Sent</option><option>Negotiation</option><option>Won</option><option>Lost</option>
+              </select>
+            </div>
+            <div class="table-wrap">
+              <table>
+                <thead><tr><th>Lead / Company</th><th>Contact</th><th>Service / Budget</th><th>Stage</th><th>Follow-Up</th><th>Actions</th></tr></thead>
+                <tbody id="ldRows"></tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- TAB 8: PRICING & QUOTES -->
       <section role="tabpanel" aria-labelledby="tab-quotes" id="panel-quotes" hidden>
         <div class="panel-inner">
           <div class="card">
             <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:12px;">
-              <h3 style="margin:0;">Quotation Maker &amp; Service Pricing</h3>
-              <div style="display:flex;gap:8px;align-items:center;">
+              <h3 style="margin:0;">Quotation Maker (Existing &amp; New Clients)</h3>
+              <div style="display:flex;gap:12px;align-items:center;flex-wrap:wrap;">
+                <label class="inline-check"><input type="checkbox" id="qCreateClient" /> Create as new client folder</label>
                 <label class="field" style="flex-direction:row;align-items:center;gap:6px;">Currency
                   <select id="qCurrency"><option value="INR">INR (₹)</option><option value="USD">USD ($)</option></select>
                 </label>
@@ -341,7 +530,7 @@
             <div class="form-row" style="margin-bottom:12px;">
               <label class="field">Your Studio Name (Seller)<input type="text" id="qSeller" value="Your Video Editing Studio" /></label>
               <label class="field">Seller Contact / Email<input type="text" id="qSellerContact" placeholder="hello@yourstudio.com" /></label>
-              <label class="field">Client Name<input type="text" id="qClientName" placeholder="Client Brand Name" /></label>
+              <label class="field">Client / Prospect Name<input type="text" id="qClientName" placeholder="New or existing client name" /></label>
               <label class="field">Client Contact<input type="text" id="qClientContact" placeholder="Phone or email" /></label>
             </div>
             <div class="form-row" style="margin-bottom:12px;">
@@ -357,51 +546,104 @@
             </div>
 
             <div class="form-row" style="margin-bottom:12px;">
-              <label class="field">Custom Item Name (optional)<input type="text" id="qCustomName" placeholder="e.g. Voiceover Cleanup" /></label>
-              <label class="field">Custom Unit Price<input type="number" id="qCustomPrice" min="0" value="0" /></label>
-              <label class="field">Discount %<input type="number" id="qDiscPct" min="0" max="90" value="0" /></label>
-              <label class="field">GST / Tax %<input type="number" id="qTaxPct" min="0" max="40" value="18" /></label>
-              <label class="field">Advance %<input type="number" id="qAdvPct" min="0" max="100" value="50" /></label>
+              <label class="field">Custom Line Item<input type="text" id="qCustomName" placeholder="Optional extra service" /></label>
+              <label class="field">Custom Price<input type="number" id="qCustomPrice" min="0" value="0" /></label>
+              <label class="field">Discount (%)<input type="number" id="qDiscPct" min="0" max="90" value="0" /></label>
+              <label class="field">GST / Tax (%)<input type="number" id="qTaxPct" min="0" max="40" value="18" /></label>
+              <label class="field">Advance (%)<input type="number" id="qAdvPct" min="0" max="100" value="50" /></label>
             </div>
+            <label class="field" style="margin-bottom:12px;">Payment Terms / Notes<input type="text" id="qNotes" placeholder="e.g. 2 revision rounds included. Delivery in 5 business days." /></label>
 
-            <label class="field" style="margin-bottom:12px;">Notes / Terms
-              <textarea id="qNotes" rows="2">Scope includes Plan-First Storyboard approval before final render. Additional revision rounds billed at standard add-on rate.</textarea>
-            </label>
-
-            <div class="grid-2" style="align-items:start;">
+            <div class="grid-2">
               <div class="quote-summary" id="qSummary"></div>
-              <div style="display:flex;flex-direction:column;gap:10px;">
-                <button type="button" class="btn btn-accent" id="genQuoteBtn" style="padding:12px 16px;font-size:14px;">Save Printable Quotation (HTML / PDF / JSON)</button>
-                <div id="qResult" class="item-list"></div>
+              <div style="display:flex;flex-direction:column;justify-content:space-between;gap:10px;">
+                <div class="ep-meta" style="margin:0;">Generates a clean printable A4/PDF quotation saved directly inside the client's <code>02_auto_workspace/quotes/</code> folder.</div>
+                <button type="button" class="btn btn-accent" id="genQuoteBtn" style="padding:11px 16px;">Generate Printable Quotation</button>
+                <div id="qResult"></div>
               </div>
+            </div>
+          </div>
+          <div class="card"><h3>Saved Quotations for Selected Client</h3><div id="savedQuotes" class="item-list"></div></div>
+        </div>
+      </section>
+
+      <!-- TAB 9: COMMANDS -->
+      <section role="tabpanel" aria-labelledby="tab-commands" id="panel-commands" hidden>
+        <div class="panel-inner">
+          <div class="card">
+            <h3>Run Editing in Antigravity / Claude Code / Terminal</h3>
+            <p class="ep-meta" style="margin-top:0;">This desktop portal intentionally has zero video editing controls. All planning, cutting, grading, and rendering run cleanly in Antigravity / CLI.</p>
+            <div id="cmdList" class="item-list"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- TAB 10: SETTINGS & UPDATES -->
+      <section role="tabpanel" aria-labelledby="tab-settings" id="panel-settings" hidden>
+        <div class="panel-inner">
+          <div class="card">
+            <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:10px;">
+              <h3 style="margin:0;">Software Updates &amp; Version</h3>
+              <button type="button" class="btn btn-accent" id="checkUpdateBtn">Check for New Updates</button>
+            </div>
+            <div class="update-banner" id="updateBanner">
+              <span>Current Version: <strong id="setAppVer">v8.6.0</strong> · Click "Check for New Updates" to compare with GitHub.</span>
+              <a id="updateLink" class="btn btn-sm" href="https://github.com/mohd12111/AiVideo-/releases" target="_blank" rel="noopener" hidden>View Release</a>
             </div>
           </div>
 
           <div class="card">
-            <h3>Service Pricing Catalog</h3>
-            <div class="table-wrap" tabindex="0" role="region" aria-label="Service pricing catalog">
-              <table>
-                <thead><tr><th>Package</th><th>Includes</th><th class="num">INR (₹)</th><th class="num">USD ($)</th><th class="num">Turnaround</th></tr></thead>
-                <tbody id="catalogRows"></tbody>
-              </table>
+            <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:12px;">
+              <h3 style="margin:0;">Studio Profile &amp; Quotation Defaults</h3>
+              <button type="button" class="btn btn-accent" id="saveSettingsBtn">Save Settings</button>
+            </div>
+            <div class="form-row" style="margin-bottom:10px;">
+              <label class="field">Studio Name<input type="text" id="setStudioName" /></label>
+              <label class="field">Studio Email<input type="email" id="setStudioEmail" /></label>
+              <label class="field">Studio Phone<input type="text" id="setStudioPhone" /></label>
+              <label class="field">Website<input type="text" id="setStudioWebsite" placeholder="https://..." /></label>
+            </div>
+            <label class="field" style="margin-bottom:10px;">Business Address<input type="text" id="setStudioAddress" placeholder="City, State, Country" /></label>
+            <div class="form-row">
+              <label class="field">Default Currency
+                <select id="setCurrency"><option value="INR">INR (₹)</option><option value="USD">USD ($)</option></select>
+              </label>
+              <label class="field">Default GST / Tax (%)<input type="number" id="setTaxPct" min="0" max="40" value="18" /></label>
+              <label class="field">Default Advance (%)<input type="number" id="setAdvPct" min="0" max="100" value="50" /></label>
+              <label class="field">Quote Validity (Days)<input type="number" id="setValidDays" min="1" value="14" /></label>
             </div>
           </div>
 
-          <div class="card"><h3>Saved Client Quotations</h3><div id="savedQuotes" class="item-list"></div></div>
+          <div class="card">
+            <h3>System &amp; Installation</h3>
+            <div class="grid-2" style="margin-bottom:12px;">
+              <div class="item-row"><span>Workspace Root</span><code id="setRootPath" style="font-size:11.5px;color:#1e3a8a;">-</code></div>
+              <div class="item-row"><span>Clients Data Folder</span><code id="setClientsPath" style="font-size:11.5px;color:#1e3a8a;">-</code></div>
+            </div>
+            <div style="display:flex;gap:8px;flex-wrap:wrap;">
+              <button type="button" class="btn btn-soft" id="setOpenWizardBtn">Open Setup Wizard</button>
+              <button type="button" class="btn" id="setShortcutBtn">Create / Repair Desktop Shortcut</button>
+            </div>
+          </div>
         </div>
       </section>
     </main>
   </div>
 
-  <div id="toast" class="toast" hidden></div>
-
-  <!-- DESKTOP INSTALLATION & SETUP WIZARD MODAL -->
+  <!-- LIGHT-MODE BLUE DESKTOP SETUP WIZARD MODAL -->
   <div class="wiz-backdrop" id="wizardModal" hidden role="dialog" aria-modal="true" aria-labelledby="wizTitle">
     <div class="wiz-dialog">
       <div class="wiz-head">
-        <div>
-          <h2 id="wizTitle">Open Video Studio — Desktop Setup Wizard</h2>
-          <div class="ep-meta">100% local installation assistant · Zero cloud fees · Native desktop app</div>
+        <div style="display:flex;align-items:center;gap:12px;">
+          <svg class="brand-logo" viewBox="0 0 64 64" aria-hidden="true" style="width:36px;height:36px;">
+            <rect x="2" y="2" width="60" height="60" rx="14" fill="#2563eb"/>
+            <polygon points="25,18 25,46 47,32" fill="#ffffff"/>
+            <circle cx="48" cy="16" r="4" fill="#93c5fd"/>
+          </svg>
+          <div>
+            <h2 id="wizTitle">Open Video Studio — Setup Wizard</h2>
+            <div class="ep-meta">100% local desktop software · Editing in Antigravity only</div>
+          </div>
         </div>
         <button type="button" class="btn" id="wizCloseBtn" aria-label="Close wizard">Close</button>
       </div>
@@ -415,14 +657,14 @@
         <div id="wizPane1" class="wiz-pane">
           <div class="card">
             <h3>Welcome to Open Video Studio Desktop</h3>
-            <p class="ep-meta" style="font-size:13px;line-height:1.55;">
-              This wizard checks your local tools, installs optional Python components (native desktop window,
-              Whisper transcription, 3D actor cutout, audio beat sync, CC0 models), and creates a one-click
-              <strong>Desktop Shortcut</strong> so you can launch Open Video Studio like a native desktop software.
+            <p class="ep-meta" style="font-size:13px;line-height:1.6;">
+              This guided wizard verifies your local tools, installs optional Python components (native desktop window,
+              Whisper transcription, 3D actor cutout, audio beat sync, and free CC0 models), and creates a one-click
+              <strong>Desktop Shortcut</strong>. All video editing runs strictly inside <strong>Antigravity / CLI</strong>.
             </p>
             <div class="grid-2" style="margin-top:12px;">
-              <div class="item-row"><span>Workspace</span><code id="wizRootPath" style="font-size:11px;color:#cde2ff;">-</code></div>
-              <div class="item-row"><span>Projects Folder</span><code id="wizClientsPath" style="font-size:11px;color:#cde2ff;">-</code></div>
+              <div class="item-row"><span>Workspace</span><code id="wizRootPath" style="font-size:11px;color:#1e3a8a;">-</code></div>
+              <div class="item-row"><span>Projects Folder</span><code id="wizClientsPath" style="font-size:11px;color:#1e3a8a;">-</code></div>
               <div class="item-row"><span>Operating System</span><strong id="wizOs">-</strong></div>
               <div class="item-row"><span>Python Runtime</span><strong id="wizPy">-</strong></div>
             </div>
@@ -433,7 +675,7 @@
           <div class="card">
             <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
               <h3 style="margin:0;">Runtime &amp; Local CLI Tool Check</h3>
-              <button type="button" class="btn" id="wizRecheckBtn">Re-check</button>
+              <button type="button" class="btn btn-sm" id="wizRecheckBtn">Re-check</button>
             </div>
             <div class="table-wrap">
               <table>
@@ -460,7 +702,7 @@
               <span class="ep-sub" id="wizJobLabel">Ready.</span>
             </div>
             <div class="wiz-progress" style="margin-top:10px;"><span id="wizProgressBar"></span></div>
-            <pre class="wiz-log" id="wizLog" style="margin-top:10px;">Select components and click "Install Selected" to run inside your local environment.</pre>
+            <pre class="wiz-log" id="wizLog" style="margin-top:10px;">Select components and click "Install Selected" to install locally.</pre>
           </div>
         </div>
 
@@ -470,7 +712,7 @@
             <div class="item-list">
               <label class="wiz-bundle">
                 <input type="checkbox" id="wizChkDesktop" checked />
-                <div><strong>Desktop Shortcut</strong><div class="ep-sub">Adds "Open Video Studio" icon to your Desktop</div></div>
+                <div><strong>Desktop Shortcut</strong><div class="ep-sub">Adds the blue "Open Video Studio" icon to your Desktop</div></div>
               </label>
               <label class="wiz-bundle">
                 <input type="checkbox" id="wizChkStartMenu" checked />
@@ -483,11 +725,11 @@
             </div>
           </div>
           <div class="card">
-            <h3>Optional: Build Standalone .EXE Installer Wizard</h3>
-            <p class="ep-meta" style="margin-top:0;">Want to package this software into a single Windows <code>out\OpenVideoStudio-Setup.exe</code>?</p>
+            <h3>Optional: Standalone Windows Setup in <code>out\</code></h3>
+            <p class="ep-meta" style="margin-top:0;">Rebuild <code>out\OpenVideoStudio.exe</code> or compile <code>out\OpenVideoStudio-Setup.exe</code>:</p>
             <div class="cmd-box">
               <code>python ovs.py build-desktop --build-exe</code>
-              <button type="button" class="btn" id="wizCopyBuildBtn">Copy</button>
+              <button type="button" class="btn btn-sm" id="wizCopyBuildBtn">Copy</button>
             </div>
           </div>
         </div>
@@ -503,38 +745,39 @@
   </div>
 
   <script>
-    const state = { client: "", episode: "", clients: [], projects: [], pricing: null };
-
+    const state = { client: "", episode: "", clients: [], projects: [], leads: [], pricing: null, settings: null };
     const $ = (id) => document.getElementById(id);
     const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
-    const fmtSize = (b) => b > 1048576 ? `${(b / 1048576).toFixed(1)} MB` : `${Math.max(1, Math.round((b || 0) / 1024))} KB`;
+    const fmtSize = (b) => b >= 1e9 ? (b / 1e9).toFixed(2) + " GB" : b >= 1e6 ? (b / 1e6).toFixed(1) + " MB" : Math.max(1, Math.round(b / 1e3)) + " KB";
     const fmtMoney = (n, cur) => (cur === "INR" ? "₹" : "$") + Number(n || 0).toLocaleString(cur === "INR" ? "en-IN" : "en-US", { maximumFractionDigits: 2 });
 
     function toast(msg) {
-      const el = $("toast");
-      el.textContent = msg;
-      el.hidden = false;
-      clearTimeout(toast._t);
-      toast._t = setTimeout(() => { el.hidden = true; }, 2600);
+      const el = document.createElement("div");
+      el.className = "toast"; el.textContent = msg;
+      document.body.appendChild(el);
+      setTimeout(() => el.remove(), 2600);
     }
 
-    // Accessible tablist with arrow-key support
-    const tabs = Array.from(document.querySelectorAll('[role="tab"]'));
+    // Accessible Tabs
+    const tabs = Array.from(document.querySelectorAll('#tablist [role="tab"]'));
     function selectTab(tab) {
       tabs.forEach((t) => {
         const active = t === tab;
         t.setAttribute("aria-selected", String(active));
         t.tabIndex = active ? 0 : -1;
-        const panel = $(t.id.replace("tab-", "panel-"));
+        const panel = $(`panel-${t.id.replace("tab-", "")}`);
         if (panel) panel.hidden = !active;
       });
-      tab.scrollIntoView({ block: "nearest", inline: "nearest" });
     }
     tabs.forEach((t, i) => {
       t.addEventListener("click", () => selectTab(t));
       t.addEventListener("keydown", (e) => {
-        if (e.key === "ArrowRight") { e.preventDefault(); const n = tabs[(i + 1) % tabs.length]; n.focus(); selectTab(n); }
-        if (e.key === "ArrowLeft") { e.preventDefault(); const p = tabs[(i - 1 + tabs.length) % tabs.length]; p.focus(); selectTab(p); }
+        let next = -1;
+        if (e.key === "ArrowRight") next = (i + 1) % tabs.length;
+        else if (e.key === "ArrowLeft") next = (i - 1 + tabs.length) % tabs.length;
+        else if (e.key === "Home") next = 0;
+        else if (e.key === "End") next = tabs.length - 1;
+        if (next >= 0) { e.preventDefault(); selectTab(tabs[next]); tabs[next].focus(); }
       });
     });
 
@@ -543,182 +786,392 @@
       const d = await r.json();
       state.clients = d.clients || [];
       const sel = $("clientSelect");
-      sel.innerHTML = state.clients.length
-        ? state.clients.map((c) => `<option value="${esc(c.slug)}">${esc(c.name)} (${c.episodes})</option>`).join("")
-        : `<option value="">No clients yet</option>`;
-      if (state.client && state.clients.some((c) => c.slug === state.client)) sel.value = state.client;
-      else if (state.clients.length) state.client = state.clients[0].slug;
-      else state.client = "";
-      if (state.client) {
-        await Promise.all([loadProjects(), loadQuotes()]);
-      } else {
-        $("epList").innerHTML = `<div class="empty">Click "+ Client" to add your first client.</div>`;
+      if (!state.clients.length) {
+        sel.innerHTML = '<option value="">No clients yet</option>';
+        state.client = "";
+        renderClientDirectory();
+        return;
       }
+      if (!state.client || !state.clients.some((c) => c.slug === state.client)) state.client = state.clients[0].slug;
+      sel.innerHTML = state.clients.map((c) => `<option value="${esc(c.slug)}" ${c.slug === state.client ? "selected" : ""}>${esc(c.name)} (${c.episodes})</option>`).join("");
+      renderClientDirectory();
+      await Promise.all([loadProjects(), loadQuotes(), loadClientProfile()]);
     }
 
-    async function loadProjects() {
+    function renderClientDirectory() {
+      const tbody = $("cpDirectoryRows");
+      if (!state.clients.length) {
+        tbody.innerHTML = '<tr><td colspan="5" class="empty">No clients yet. Click "+ Client" to add your first client.</td></tr>';
+        return;
+      }
+      tbody.innerHTML = state.clients.map((c) => `
+        <tr>
+          <td><strong>${esc(c.name)}</strong><div class="ep-sub">${esc(c.slug)}</div></td>
+          <td>${esc(c.contact_person || c.email || c.phone || "-")}</td>
+          <td>${esc(c.industry || "-")}</td>
+          <td class="num">${c.episodes}</td>
+          <td class="num"><button type="button" class="btn btn-sm" onclick="switchClient('${esc(c.slug)}')">Open</button></td>
+        </tr>`).join("");
+    }
+    window.switchClient = async (slug) => {
+      state.client = slug;
+      state.episode = "";
+      $("clientSelect").value = slug;
+      await Promise.all([loadProjects(), loadQuotes(), loadClientProfile()]);
+      toast(`Opened ${slug}`);
+    };
+
+    async function loadClientProfile() {
       if (!state.client) return;
+      const r = await fetch(`/api/clients/${encodeURIComponent(state.client)}/profile`);
+      if (!r.ok) return;
+      const p = await r.json();
+      $("cpEps").textContent = p.episodes_count ?? 0;
+      $("cpFinals").textContent = p.finals_count ?? 0;
+      $("cpQuotes").textContent = p.quotes_count ?? 0;
+      $("cpTaste").textContent = p.taste_approvals ?? 0;
+      $("cpName").value = p.business_name || "";
+      $("cpContact").value = p.contact_person || "";
+      $("cpEmail").value = p.email || "";
+      $("cpPhone").value = p.phone || "";
+      $("cpIndustry").value = p.industry || "";
+      $("cpWebsite").value = p.website || "";
+      $("cpSocials").value = p.socials || "";
+      $("cpColor").value = p.brand_color || "#2563eb";
+      $("cpCta").value = p.default_cta || "";
+      $("cpFolder").value = p.folder_path || "";
+      $("cpNotes").value = p.notes || "";
+      if (!$("qClientName").value) $("qClientName").value = p.business_name || "";
+      if (!$("qClientContact").value) $("qClientContact").value = p.email || p.phone || "";
+    }
+
+    $("cpSaveBtn").addEventListener("click", async () => {
+      if (!state.client) { toast("Select a client first"); return; }
+      const r = await fetch(`/api/clients/${encodeURIComponent(state.client)}/profile`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          business_name: $("cpName").value.trim(),
+          contact_person: $("cpContact").value.trim(),
+          email: $("cpEmail").value.trim(),
+          phone: $("cpPhone").value.trim(),
+          industry: $("cpIndustry").value.trim(),
+          website: $("cpWebsite").value.trim(),
+          socials: $("cpSocials").value.trim(),
+          brand_color: $("cpColor").value.trim() || "#2563eb",
+          default_cta: $("cpCta").value.trim(),
+          notes: $("cpNotes").value.trim(),
+        }),
+      });
+      if (r.ok) { await loadClients(); toast("Client profile saved!"); }
+      else toast("Failed to save profile");
+    });
+
+    async function loadProjects() {
+      if (!state.client) { $("epList").innerHTML = '<div class="empty">Create a client first.</div>'; return; }
       const r = await fetch(`/api/clients/${encodeURIComponent(state.client)}/projects`);
       const d = await r.json();
       state.projects = d.projects || [];
       const list = $("epList");
       if (!state.projects.length) {
-        list.innerHTML = `<div class="empty">No episodes yet. Use Upload or "+ New".</div>`;
+        list.innerHTML = '<div class="empty">No episodes yet. Click "+ New" to start.</div>';
+        $("epTitle").textContent = `${state.client} — No episodes yet`;
         return;
       }
-      if (!state.episode || !state.projects.some((p) => p.episode === state.episode)) {
-        state.episode = state.projects[0].episode;
-      }
+      if (!state.episode || !state.projects.some((p) => p.episode === state.episode)) state.episode = state.projects[0].episode;
       list.innerHTML = state.projects.map((p) => `
         <button type="button" class="ep-btn" data-ep="${esc(p.episode)}" aria-current="${p.episode === state.episode}">
-          <div class="ep-row">
-            <span class="ep-name">${esc(p.episode)}</span>
-            <span class="badge ${esc(p.status)}">${esc(p.status)}</span>
-          </div>
-          <div class="ep-sub">v${p.latest_version || 0} · ${p.raw_count} raw · ${p.preview_count} prev · ${p.final_count} final</div>
+          <span class="ep-row"><span class="ep-name">${esc(p.episode)}</span><span class="badge ${esc(p.status)}">${esc(p.status)}</span></span>
+          <span class="ep-sub">v${p.latest_version} · ${p.raw_count} raw · ${p.preview_count} prev · ${p.final_count} final</span>
         </button>`).join("");
       list.querySelectorAll(".ep-btn").forEach((b) => b.addEventListener("click", () => {
         state.episode = b.dataset.ep;
-        loadProjects();
+        list.querySelectorAll(".ep-btn").forEach((x) => x.setAttribute("aria-current", String(x === b)));
+        loadEpisode();
       }));
       await loadEpisode();
     }
 
-    function renderFileRows(containerId, items, playerId = null, emptyMsg = "None yet.") {
-      const el = $(containerId);
-      if (!items || !items.length) { el.innerHTML = `<div class="empty">${esc(emptyMsg)}</div>`; return; }
-      el.innerHTML = items.map((it) => `
+    function renderFileRows(container, items, opts = {}) {
+      if (!items || !items.length) { container.innerHTML = '<div class="empty">None yet.</div>'; return; }
+      container.innerHTML = items.map((f) => `
         <div class="item-row">
-          <span style="overflow:hidden;text-overflow:ellipsis;"><strong>${esc(it.name)}</strong> ${it.size_bytes ? `<span class="ep-sub">(${fmtSize(it.size_bytes)})</span>` : ""}</span>
+          <span><strong>${esc(f.name)}</strong> <span class="ep-sub">(${fmtSize(f.size_bytes)})</span></span>
           <span style="display:flex;gap:6px;">
-            ${playerId ? `<button type="button" class="btn" data-play="${esc(it.url)}">Play</button>` : ""}
-            <a class="btn" href="${esc(it.url)}" target="_blank" rel="noopener" download="${esc(it.name)}">Download</a>
+            ${opts.playId ? `<button type="button" class="btn btn-sm btn-soft" data-play="${esc(f.url)}">Play</button>` : ""}
+            <a class="btn btn-sm" href="${esc(f.url)}" target="_blank" rel="noopener">Open</a>
           </span>
         </div>`).join("");
-      if (playerId) {
-        const pl = $(playerId);
-        if (!pl.src && items[0].url) pl.src = items[0].url;
-        el.querySelectorAll("[data-play]").forEach((btn) => btn.addEventListener("click", () => { pl.src = btn.dataset.play; pl.play().catch(() => {}); }));
+      if (opts.playId) {
+        container.querySelectorAll("[data-play]").forEach((btn) => btn.addEventListener("click", () => {
+          const v = $(opts.playId); v.src = btn.dataset.play; v.play().catch(() => {});
+        }));
       }
     }
 
     async function loadEpisode() {
       if (!state.client || !state.episode) return;
+      $("upEpisode").value = state.episode;
       const r = await fetch(`/api/clients/${encodeURIComponent(state.client)}/projects/${encodeURIComponent(state.episode)}`);
       const m = await r.json();
       $("epTitle").textContent = `${m.client} / ${m.episode}`;
-      $("epMeta").textContent = `Status: ${m.status}${m.prompt ? " · Prompt: " + m.prompt : ""}`;
-      $("upEpisode").value = m.episode;
-      $("kpiHook").textContent = m.scores.hook_score != null ? `${m.scores.hook_score}/100` : "-";
-      $("kpiRealism").textContent = m.scores.human_realism_score != null ? `${m.scores.human_realism_score}/100` : "-";
-      $("kpiQc").textContent = m.scores.qc_overall ? m.scores.qc_overall.toUpperCase() : "-";
+      $("epMeta").textContent = m.prompt ? `Prompt: ${m.prompt}` : `Status: ${m.status} · Editing runs strictly in Antigravity / CLI`;
+      $("kpiHook").textContent = m.scores?.hook_score ?? "-";
+      $("kpiRealism").textContent = m.scores?.human_realism_score ?? "-";
+      $("kpiQc").textContent = m.scores?.qc_overall ?? "-";
       $("kpiVer").textContent = m.latest_version ? `v${m.latest_version}` : "-";
 
-      renderFileRows("rawList", m.raw_videos, null, "No raw videos uploaded yet.");
-      renderFileRows("brollList", m.broll_files, null, "No B-roll files yet.");
-      renderFileRows("previewList", m.previews, "previewPlayer", "No previews rendered yet.");
-      renderFileRows("finalList", m.finals, "finalPlayer", "No final masters delivered yet.");
-      renderFileRows("multiExportList", m.multi_exports, null, "Run `ovs.py multi-export` to create 9:16/1:1/16:9 + A/B hooks.");
-      renderFileRows("publishList", m.publish_pack, null, "Run `ovs.py publish-pack` to create SRT/VTT/chapters/copy.");
+      renderFileRows($("rawList"), m.raw_videos);
+      renderFileRows($("brollList"), m.broll_files);
+      renderFileRows($("previewList"), m.previews, { playId: "previewPlayer" });
+      if (m.previews?.length && !$("previewPlayer").src) $("previewPlayer").src = m.previews[0].url;
+      renderFileRows($("finalList"), m.finals, { playId: "finalPlayer" });
+      if (m.finals?.length && !$("finalPlayer").src) $("finalPlayer").src = m.finals[0].url;
+      renderFileRows($("multiExportList"), m.multi_exports, { playId: "finalPlayer" });
+      renderFileRows($("publishList"), m.publish_pack);
 
-      $("planMd").textContent = m.artifacts.plan_md || "No pre-edit plan generated yet.";
-      $("sbMd").textContent = m.artifacts.storyboard_md || "No storyboard generated yet.";
-      $("qcMd").textContent = m.artifacts.finishing_qc_md || "No finishing QC report yet.";
-      $("hrMd").textContent = m.artifacts.human_realism_md || "No AI-tell report yet.";
+      $("thumbGrid").innerHTML = m.thumbnails?.length
+        ? m.thumbnails.map((t) => `<div class="thumb-card"><img src="${esc(t.url)}" alt="${esc(t.name)}" /><a href="${esc(t.url)}" target="_blank" rel="noopener">${esc(t.name)}</a></div>`).join("")
+        : '<div class="empty">No thumbnails yet.</div>';
 
-      const revLink = $("openReviewHtml");
-      if (m.artifacts.storyboard_review_url) { revLink.href = m.artifacts.storyboard_review_url; revLink.hidden = false; }
-      else revLink.hidden = true;
-
-      $("sbSheetWrap").innerHTML = m.artifacts.storyboard_sheet_url
+      const sbWrap = $("sbSheetWrap");
+      sbWrap.innerHTML = m.artifacts?.storyboard_sheet_url
         ? `<img class="sheet-img" src="${esc(m.artifacts.storyboard_sheet_url)}" alt="Storyboard contact sheet" />`
-        : `<div class="empty">No storyboard sheet yet. Run <code>python ovs.py plan</code> from the Commands tab.</div>`;
+        : '<div class="empty">No storyboard yet. Run <code>python ovs.py plan</code> from the Commands tab.</div>';
+      const rev = $("openReviewHtml");
+      if (m.artifacts?.storyboard_review_url) { rev.href = m.artifacts.storyboard_review_url; rev.hidden = false; } else rev.hidden = true;
+      $("planMd").textContent = m.artifacts?.plan_md || "No pre-edit plan generated yet.";
+      $("sbMd").textContent = m.artifacts?.storyboard_md || "No storyboard generated yet.";
+      $("qcMd").textContent = m.artifacts?.finishing_qc_md || "No finishing QC report yet.";
+      $("hrMd").textContent = m.artifacts?.human_realism_md || "No AI-tell report yet.";
 
-      $("qaSheets").innerHTML = m.qa_sheets.length
-        ? m.qa_sheets.map((q) => `<div style="margin-bottom:8px;"><div class="ep-sub" style="margin-bottom:4px;">${esc(q.name)}</div><img class="sheet-img" src="${esc(q.url)}" alt="${esc(q.name)}" /></div>`).join("")
-        : `<div class="empty">No QA sheets yet.</div>`;
-      $("cineOverlays").innerHTML = m.cine_overlays.length
-        ? m.cine_overlays.map((q) => `<div style="margin-bottom:8px;"><div class="ep-sub" style="margin-bottom:4px;">${esc(q.name)}</div><img class="sheet-img" src="${esc(q.url)}" alt="${esc(q.name)}" /></div>`).join("")
-        : `<div class="empty">No Cine Score overlays yet.</div>`;
-      $("thumbGrid").innerHTML = m.thumbnails.length
-        ? m.thumbnails.map((t) => `<div class="thumb-card"><img src="${esc(t.url)}" alt="${esc(t.name)}" /><a href="${esc(t.url)}" target="_blank" rel="noopener" download="${esc(t.name)}">${esc(t.name)}</a></div>`).join("")
-        : `<div class="empty">No thumbnails generated yet.</div>`;
+      $("qaSheets").innerHTML = m.qa_sheets?.length ? m.qa_sheets.map((q) => `<img class="sheet-img" src="${esc(q.url)}" alt="${esc(q.name)}" />`).join("") : '<div class="empty">No QA sheets yet.</div>';
+      $("cineOverlays").innerHTML = m.cine_overlays?.length ? m.cine_overlays.map((q) => `<img class="sheet-img" src="${esc(q.url)}" alt="${esc(q.name)}" />`).join("") : '<div class="empty">No cine score overlays yet.</div>';
 
-      $("cmdList").innerHTML = m.commands.map((c) => `
-        <div>
-          <div class="ep-sub" style="margin-bottom:4px;font-weight:700;">${esc(c.label)}</div>
-          <div class="cmd-box"><code>${esc(c.cmd)}</code><button type="button" class="btn" data-copy="${esc(c.cmd)}">Copy</button></div>
+      $("cmdList").innerHTML = (m.commands || []).map((c) => `
+        <div class="cmd-box">
+          <div style="min-width:0;overflow:hidden;"><div class="ep-sub" style="margin-bottom:2px;font-weight:700;">${esc(c.label)}</div><code>${esc(c.cmd)}</code></div>
+          <button type="button" class="btn btn-sm" data-copy="${esc(c.cmd)}">Copy</button>
         </div>`).join("");
-      $("cmdList").querySelectorAll("[data-copy]").forEach((btn) => btn.addEventListener("click", async () => {
-        try { await navigator.clipboard.writeText(btn.dataset.copy); toast("Command copied!"); }
-        catch { toast("Select and copy manually."); }
+      $("cmdList").querySelectorAll("[data-copy]").forEach((b) => b.addEventListener("click", () => {
+        navigator.clipboard?.writeText(b.dataset.copy);
+        toast("Command copied");
       }));
     }
 
-    async function uploadFiles(files) {
-      if (!state.client) { toast("Create or select a client first."); return; }
-      const ep = ($("upEpisode").value || state.episode || "ep01_new").trim();
+    async function uploadFiles(fileList) {
+      if (!state.client) { toast("Create or select a client first"); return; }
+      const ep = ($("upEpisode").value || state.episode || "ep01_launch").trim();
       const target = $("upTarget").value;
       const prompt = $("upPrompt").value.trim();
       const log = $("uploadLog");
-      for (const f of files) {
+      for (const file of fileList) {
         const row = document.createElement("div");
         row.className = "item-row";
-        row.textContent = `Uploading ${f.name}...`;
+        row.innerHTML = `<span>Uploading <strong>${esc(file.name)}</strong>...</span><span class="badge PLANNED">WAIT</span>`;
         log.prepend(row);
         const r = await fetch(`/api/clients/${encodeURIComponent(state.client)}/projects/${encodeURIComponent(ep)}/upload`, {
           method: "POST",
-          headers: {
-            "X-Filename": encodeURIComponent(f.name),
-            "X-Target": target,
-            "X-Prompt": encodeURIComponent(prompt),
-          },
-          body: f,
+          headers: { "X-Filename": encodeURIComponent(file.name), "X-Target": target, "X-Prompt": encodeURIComponent(prompt) },
+          body: file,
         });
         const d = await r.json();
-        row.textContent = r.ok ? `Uploaded ${d.saved_as} (${fmtSize(d.size_bytes)}) → ${d.target}` : `Error: ${d.error || r.status}`;
+        row.innerHTML = r.ok
+          ? `<span>Saved <strong>${esc(d.saved_as)}</strong> (${fmtSize(d.size_bytes)})</span><span class="badge FINAL">OK</span>`
+          : `<span>Failed <strong>${esc(file.name)}</strong>: ${esc(d.error)}</span><span class="badge Lost">ERR</span>`;
       }
       state.episode = ep;
       await loadProjects();
-      toast("Upload complete!");
+      toast("Upload complete");
     }
 
-    // Pricing & Quotation Maker
+    // --- LEADS MANAGEMENT ---
+    async function loadLeads() {
+      const r = await fetch("/api/leads");
+      const d = await r.json();
+      state.leads = d.leads || [];
+      renderLeads();
+    }
+    function renderLeads() {
+      const filter = $("ldFilterStage").value;
+      const list = filter === "ALL" ? state.leads : state.leads.filter((x) => x.stage === filter);
+      const total = state.leads.length;
+      const won = state.leads.filter((x) => x.stage === "Won").length;
+      const active = state.leads.filter((x) => !["Won", "Lost"].includes(x.stage)).length;
+      $("ldTotal").textContent = total;
+      $("ldActive").textContent = active;
+      $("ldWon").textContent = won;
+      $("ldConv").textContent = total ? `${Math.round((won / total) * 100)}%` : "0%";
+      const tbody = $("ldRows");
+      if (!list.length) {
+        tbody.innerHTML = '<tr><td colspan="6" class="empty">No leads in this view yet.</td></tr>';
+        return;
+      }
+      tbody.innerHTML = list.map((l) => {
+        const badgeCls = l.stage === "Proposal Sent" ? "Proposal" : l.stage;
+        return `
+        <tr>
+          <td><strong>${esc(l.name)}</strong><div class="ep-sub">${esc(l.company || l.source || "")}</div></td>
+          <td><div>${esc(l.email || "-")}</div><div class="ep-sub">${esc(l.phone || "")}</div></td>
+          <td><div>${esc(l.service || "-")}</div><div class="ep-sub">${esc(l.budget || "")}</div></td>
+          <td>
+            <select class="btn-sm" onchange="updateLeadStage('${esc(l.id)}', this.value)" style="padding:3px 6px;">
+              ${["New", "Contacted", "Proposal Sent", "Negotiation", "Won", "Lost"].map((s) => `<option ${l.stage === s ? "selected" : ""}>${s}</option>`).join("")}
+            </select>
+          </td>
+          <td>${esc(l.follow_up || "-")}</td>
+          <td style="white-space:nowrap;">
+            <button type="button" class="btn btn-sm btn-soft" onclick="quoteFromLead('${esc(l.id)}')">Quote</button>
+            <button type="button" class="btn btn-sm" onclick="convertLead('${esc(l.id)}')" ${l.client_slug ? "disabled" : ""}>${l.client_slug ? "Client" : "Convert"}</button>
+            <button type="button" class="btn btn-sm btn-danger" onclick="deleteLead('${esc(l.id)}')">Del</button>
+          </td>
+        </tr>`;
+      }).join("");
+    }
+    $("ldAddBtn").addEventListener("click", async () => {
+      const name = $("ldName").value.trim();
+      if (!name) { toast("Lead name is required"); return; }
+      const r = await fetch("/api/leads", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          name,
+          company: $("ldCompany").value.trim(),
+          email: $("ldEmail").value.trim(),
+          phone: $("ldPhone").value.trim(),
+          source: $("ldSource").value,
+          service: $("ldService").value.trim(),
+          budget: $("ldBudget").value.trim(),
+          stage: $("ldStage").value,
+          follow_up: $("ldFollowUp").value,
+          notes: $("ldNotes").value.trim(),
+        }),
+      });
+      if (r.ok) {
+        ["ldName", "ldCompany", "ldEmail", "ldPhone", "ldBudget", "ldFollowUp", "ldNotes"].forEach((id) => { $(id).value = ""; });
+        await loadLeads();
+        toast("Lead added!");
+      }
+    });
+    $("ldFilterStage").addEventListener("change", renderLeads);
+    window.updateLeadStage = async (id, stage) => {
+      await fetch(`/api/leads/${encodeURIComponent(id)}`, { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ stage }) });
+      await loadLeads();
+      toast(`Stage -> ${stage}`);
+    };
+    window.deleteLead = async (id) => {
+      await fetch(`/api/leads/${encodeURIComponent(id)}`, { method: "DELETE" });
+      await loadLeads();
+      toast("Lead removed");
+    };
+    window.convertLead = async (id) => {
+      const r = await fetch(`/api/leads/${encodeURIComponent(id)}/convert`, { method: "POST" });
+      const d = await r.json();
+      if (r.ok) {
+        state.client = d.slug;
+        await Promise.all([loadLeads(), loadClients()]);
+        toast(`Converted to client: ${d.slug}`);
+      } else toast(d.error || "Conversion failed");
+    };
+    window.quoteFromLead = (id) => {
+      const l = state.leads.find((x) => x.id === id);
+      if (!l) return;
+      $("qClientName").value = l.company || l.name;
+      $("qClientContact").value = l.email || l.phone || "";
+      $("qTitle").value = l.service || "Video Editing & Motion Production";
+      $("qCreateClient").checked = !l.client_slug;
+      selectTab($("tab-quotes"));
+      toast("Pre-filled quotation from lead");
+    };
+
+    // --- SETTINGS & UPDATES ---
+    async function loadSettings() {
+      const r = await fetch("/api/settings");
+      if (!r.ok) return;
+      const s = await r.json();
+      state.settings = s;
+      $("setAppVer").textContent = `v${s.app_version || "8.6.0"}`;
+      $("setStudioName").value = s.studio_name || "";
+      $("setStudioEmail").value = s.studio_email || "";
+      $("setStudioPhone").value = s.studio_phone || "";
+      $("setStudioWebsite").value = s.studio_website || "";
+      $("setStudioAddress").value = s.studio_address || "";
+      $("setCurrency").value = s.default_currency || "INR";
+      $("setTaxPct").value = s.default_tax_pct ?? 18;
+      $("setAdvPct").value = s.default_advance_pct ?? 50;
+      $("setValidDays").value = s.default_valid_days ?? 14;
+      $("setRootPath").textContent = s.workspace_root || "-";
+      $("setClientsPath").textContent = s.clients_dir || "-";
+      // Apply defaults to quote form
+      $("qSeller").value = s.studio_name || "Your Video Editing Studio";
+      $("qSellerContact").value = s.studio_email || s.studio_phone || "";
+      $("qCurrency").value = s.default_currency || "INR";
+      $("qTaxPct").value = s.default_tax_pct ?? 18;
+      $("qAdvPct").value = s.default_advance_pct ?? 50;
+      $("qValidDays").value = s.default_valid_days ?? 14;
+    }
+    $("saveSettingsBtn").addEventListener("click", async () => {
+      const r = await fetch("/api/settings", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          studio_name: $("setStudioName").value.trim(),
+          studio_email: $("setStudioEmail").value.trim(),
+          studio_phone: $("setStudioPhone").value.trim(),
+          studio_website: $("setStudioWebsite").value.trim(),
+          studio_address: $("setStudioAddress").value.trim(),
+          default_currency: $("setCurrency").value,
+          default_tax_pct: Number($("setTaxPct").value || 0),
+          default_advance_pct: Number($("setAdvPct").value || 50),
+          default_valid_days: Number($("setValidDays").value || 14),
+        }),
+      });
+      if (r.ok) { await loadSettings(); updateQuotePreview(); toast("Settings saved!"); }
+    });
+    $("checkUpdateBtn").addEventListener("click", async () => {
+      const b = $("updateBanner");
+      b.className = "update-banner";
+      b.querySelector("span").textContent = "Checking GitHub for updates...";
+      const r = await fetch("/api/settings/check-updates");
+      const d = await r.json();
+      b.className = `update-banner ${d.update_available ? "warn" : (d.status === "offline" ? "" : "ok")}`;
+      b.querySelector("span").textContent = `${d.message} (checked ${d.checked_at})`;
+      const lnk = $("updateLink");
+      if (d.release_url) { lnk.href = d.release_url; lnk.hidden = false; }
+      toast(d.update_available ? "New update available!" : "Checked for updates");
+    });
+    $("setOpenWizardBtn").addEventListener("click", openWizard);
+    $("setShortcutBtn").addEventListener("click", async () => {
+      const r = await fetch("/api/wizard/shortcut", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ desktop: true, start_menu: true }) });
+      const d = await r.json();
+      toast(d.ok ? "Desktop & Start Menu shortcuts updated!" : "Could not create shortcut");
+    });
+
+    // --- PRICING & QUOTATION ---
     async function loadPricing() {
       const r = await fetch("/api/pricing");
       state.pricing = await r.json();
-      $("qPackage").innerHTML = state.pricing.packages.map((p) => `<option value="${esc(p.id)}">${esc(p.name)}</option>`).join("");
       renderQuoteControls();
     }
-
     function renderQuoteControls() {
       if (!state.pricing) return;
       const cur = $("qCurrency").value;
       const key = cur === "INR" ? "price_inr" : "price_usd";
-      $("catalogRows").innerHTML = state.pricing.packages.map((p) => `
-        <tr>
-          <td><strong>${esc(p.name)}</strong></td>
-          <td class="ep-sub">${esc(p.desc)}</td>
-          <td class="num">${fmtMoney(p.price_inr, "INR")}</td>
-          <td class="num">${fmtMoney(p.price_usd, "USD")}</td>
-          <td class="num">~${p.turnaround_days}d</td>
-        </tr>`).join("");
-      const checked = new Set(Array.from(document.querySelectorAll(".addon-chk:checked")).map((c) => c.value));
+      $("qPackage").innerHTML = state.pricing.packages.map((p) => `<option value="${esc(p.id)}">${esc(p.name)} — ${fmtMoney(p[key], cur)} / ${esc(p.unit)}</option>`).join("");
       $("qAddons").innerHTML = state.pricing.addons.map((a) => `
         <label class="addon-opt">
-          <span><input type="checkbox" class="addon-chk" value="${esc(a.id)}" ${checked.has(a.id) ? "checked" : ""} /> ${esc(a.name)}</span>
-          <strong>${fmtMoney(a[key], cur)}</strong>
+          <span style="display:flex;align-items:center;gap:6px;"><input type="checkbox" value="${esc(a.id)}" class="addon-chk" />${esc(a.name)}</span>
+          <strong style="color:var(--accent);">${fmtMoney(a[key], cur)}</strong>
         </label>`).join("");
-      document.querySelectorAll(".addon-chk").forEach((c) => c.addEventListener("change", updateQuotePreview));
+      $("qAddons").querySelectorAll(".addon-chk").forEach((c) => c.addEventListener("change", updateQuotePreview));
       updateQuotePreview();
     }
-
     function updateQuotePreview() {
       if (!state.pricing) return;
       const cur = $("qCurrency").value;
       const key = cur === "INR" ? "price_inr" : "price_usd";
-      const pkg = state.pricing.packages.find((p) => p.id === $("qPackage").value);
-      const qty = Math.max(1, parseInt($("qQty").value || "1", 10));
+      const pkg = state.pricing.packages.find((p) => p.id === $("qPackage").value) || state.pricing.packages[0];
+      const qty = Math.max(1, Number($("qQty").value || 1));
       let sub = pkg ? Number(pkg[key]) * qty : 0;
       const addMap = Object.fromEntries(state.pricing.addons.map((a) => [a.id, a]));
       document.querySelectorAll(".addon-chk:checked").forEach((c) => {
@@ -742,21 +1195,20 @@
         <div class="quote-total"><span>Total (${cur})</span><span>${fmtMoney(total, cur)}</span></div>
         <div class="ep-sub">Advance (${advPct}%): <strong>${fmtMoney(adv, cur)}</strong> · Balance: <strong>${fmtMoney(total - adv, cur)}</strong></div>`;
     }
-
     async function loadQuotes() {
       if (!state.client) return;
       const r = await fetch(`/api/clients/${encodeURIComponent(state.client)}/quotes`);
       const d = await r.json();
       const el = $("savedQuotes");
-      if (!d.quotes || !d.quotes.length) { el.innerHTML = `<div class="empty">No saved quotations for this client yet.</div>`; return; }
+      if (!d.quotes || !d.quotes.length) { el.innerHTML = '<div class="empty">No saved quotations for this client yet.</div>'; return; }
       el.innerHTML = d.quotes.map((q) => `
         <div class="item-row">
           <span><strong>${esc(q.quote_id)}</strong> — ${esc(q.project_title)} <span class="ep-sub">(${fmtMoney(q.totals.grand_total, q.currency)} · ${esc(q.created_at)})</span></span>
-          <a class="btn btn-accent" href="${esc(q.html_url)}" target="_blank" rel="noopener">Open / Print PDF</a>
+          <a class="btn btn-sm btn-accent" href="${esc(q.html_url)}" target="_blank" rel="noopener">Open / Print PDF</a>
         </div>`).join("");
     }
-
     $("genQuoteBtn").addEventListener("click", async () => {
+      const createClient = $("qCreateClient").checked;
       const client = state.client || "demo_client";
       const addons = Array.from(document.querySelectorAll(".addon-chk:checked")).map((c) => c.value);
       const custom_items = $("qCustomName").value.trim() && Number($("qCustomPrice").value) > 0
@@ -766,6 +1218,7 @@
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           client,
+          create_client: createClient,
           client_name: $("qClientName").value.trim(),
           client_contact: $("qClientContact").value.trim(),
           seller_name: $("qSeller").value.trim(),
@@ -784,14 +1237,99 @@
       });
       const d = await r.json();
       if (!r.ok) { toast(d.error || "Quote failed"); return; }
-      $("qResult").innerHTML = `<div class="item-row"><strong>Created ${esc(d.quote_id)}</strong><a class="btn btn-accent" href="${esc(d.html_url)}" target="_blank" rel="noopener">Open / Print PDF</a></div>`;
-      await loadQuotes();
+      $("qResult").innerHTML = `<div class="item-row"><strong>Created ${esc(d.quote_id)}</strong><a class="btn btn-sm btn-accent" href="${esc(d.html_url)}" target="_blank" rel="noopener">Open / Print PDF</a></div>`;
+      if (createClient) await loadClients();
+      else await loadQuotes();
       toast(`Saved ${d.quote_id}`);
     });
 
-    // Wire events
-    $("clientSelect").addEventListener("change", (e) => { state.client = e.target.value; state.episode = ""; loadProjects(); loadQuotes(); });
-    $("refreshBtn").addEventListener("click", () => { loadClients(); toast("Refreshed"); });
+    // --- DESKTOP SETUP WIZARD ---
+    let wizStep = 1;
+    let wizPollTimer = null;
+    function setWizStep(n) {
+      wizStep = Math.max(1, Math.min(4, n));
+      [1, 2, 3, 4].forEach((i) => { $(`wizPane${i}`).hidden = i !== wizStep; });
+      document.querySelectorAll("#wizStepsBar .wiz-step").forEach((el) => {
+        const s = Number(el.dataset.step);
+        el.classList.toggle("active", s === wizStep);
+        el.classList.toggle("done", s < wizStep);
+      });
+      $("wizBackBtn").disabled = wizStep === 1;
+      $("wizNextBtn").hidden = wizStep === 4;
+      $("wizFinishBtn").hidden = wizStep !== 4;
+    }
+    async function loadWizardStatus() {
+      const r = await fetch("/api/wizard/status");
+      if (!r.ok) return;
+      const d = await r.json();
+      $("wizRootPath").textContent = d.workspace_root || "-";
+      $("wizClientsPath").textContent = d.clients_dir || "-";
+      $("wizOs").textContent = `${d.os} ${d.os_release || ""}`.trim();
+      $("wizPy").textContent = `Python ${d.python_version} ${d.venv_exists ? "(.venv)" : "(system)"}`;
+      const rows = [
+        { name: "Edge WebView2 Runtime", ok: d.webview2_installed, hint: "Built into Windows 11 / Edge" },
+        { name: "pywebview (Native Window)", ok: d.pywebview_installed, hint: "Install in Step 3" },
+        { name: "CC0 YuNet Face Detector", ok: d.cc0_models?.yunet, hint: "Download in Step 3" },
+        { name: "CC0 RNNoise Denoise Model", ok: d.cc0_models?.rnnoise, hint: "Download in Step 3" },
+        ...(d.cli_tools || []).map((t) => ({ name: t.name, ok: t.installed, hint: t.install_hint })),
+      ];
+      $("wizCheckRows").innerHTML = rows.map((x) => `
+        <tr><td>${esc(x.name)}</td><td><span class="badge ${x.ok ? "OK" : "MISS"}">${x.ok ? "OK" : "MISSING"}</span></td><td class="ep-sub">${esc(x.hint)}</td></tr>`).join("");
+      $("wizBundleList").innerHTML = (d.bundles || []).map((b) => `
+        <label class="wiz-bundle">
+          <input type="checkbox" class="wiz-bundle-chk" value="${esc(b.id)}" ${b.installed ? "" : "checked"} />
+          <div style="flex:1;">
+            <div style="display:flex;justify-content:space-between;gap:8px;align-items:center;">
+              <strong>${esc(b.name)}</strong>
+              <span class="badge ${b.installed ? "OK" : "MISS"}">${b.installed ? "INSTALLED" : (b.required ? "REQUIRED" : "OPTIONAL")}</span>
+            </div>
+            <div class="ep-sub">${esc(b.description)}</div>
+          </div>
+        </label>`).join("");
+      const bothModels = d.cc0_models?.yunet && d.cc0_models?.rnnoise;
+      $("wizDownloadModels").checked = !bothModels;
+      $("wizModelsHint").textContent = bothModels ? "Already downloaded in assets/models/." : "Free local models for smart face framing and voice denoise.";
+      if (d.shortcut_exists) $("wizShortcutStatus").textContent = "Desktop shortcut already exists.";
+    }
+    async function openWizard() { $("wizardModal").hidden = false; setWizStep(1); await loadWizardStatus(); }
+    function closeWizard() { $("wizardModal").hidden = true; if (wizPollTimer) { clearInterval(wizPollTimer); wizPollTimer = null; } }
+    async function pollWizardJob() {
+      const r = await fetch("/api/wizard/job");
+      if (!r.ok) return;
+      const j = await r.json();
+      $("wizProgressBar").style.width = `${j.progress || 0}%`;
+      $("wizJobLabel").textContent = j.running ? `Installing... (${j.progress || 0}%)` : (j.status === "done" ? "Completed!" : (j.status === "error" ? "Error" : "Ready."));
+      if (j.logs?.length) { $("wizLog").textContent = j.logs.join("\n"); $("wizLog").scrollTop = $("wizLog").scrollHeight; }
+      if (!j.running && wizPollTimer) { clearInterval(wizPollTimer); wizPollTimer = null; $("wizInstallBtn").disabled = false; loadWizardStatus(); }
+    }
+    $("openWizardBtn").addEventListener("click", openWizard);
+    $("wizCloseBtn").addEventListener("click", closeWizard);
+    $("wizBackBtn").addEventListener("click", () => setWizStep(wizStep - 1));
+    $("wizNextBtn").addEventListener("click", () => setWizStep(wizStep + 1));
+    $("wizRecheckBtn").addEventListener("click", loadWizardStatus);
+    $("wizCopyBuildBtn").addEventListener("click", () => { navigator.clipboard?.writeText("python ovs.py build-desktop --build-exe"); toast("Copied build command"); });
+    $("wizInstallBtn").addEventListener("click", async () => {
+      const bundles = Array.from(document.querySelectorAll(".wiz-bundle-chk:checked")).map((c) => c.value);
+      $("wizInstallBtn").disabled = true;
+      const r = await fetch("/api/wizard/install", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ bundles, download_models: $("wizDownloadModels").checked }) });
+      const d = await r.json();
+      if (!r.ok) { $("wizInstallBtn").disabled = false; toast(d.error || "Could not start install"); return; }
+      if (wizPollTimer) clearInterval(wizPollTimer);
+      wizPollTimer = setInterval(pollWizardJob, 700);
+      pollWizardJob();
+    });
+    $("wizShortcutBtn").addEventListener("click", async () => {
+      const r = await fetch("/api/wizard/shortcut", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ desktop: $("wizChkDesktop").checked, start_menu: $("wizChkStartMenu").checked }) });
+      const d = await r.json();
+      $("wizShortcutStatus").textContent = d.ok ? `Created ${(d.created || []).length} shortcut(s).` : (d.errors || ["Failed"]).join("; ");
+      if (d.ok) toast("Shortcut(s) created!");
+    });
+    $("wizFinishBtn").addEventListener("click", async () => { await fetch("/api/wizard/complete", { method: "POST" }); closeWizard(); toast("Open Video Studio Desktop is ready!"); });
+    document.addEventListener("keydown", (e) => { if (e.key === "Escape" && !$("wizardModal").hidden) closeWizard(); });
+
+    // Topbar & Upload Events
+    $("clientSelect").addEventListener("change", (e) => { state.client = e.target.value; state.episode = ""; Promise.all([loadProjects(), loadQuotes(), loadClientProfile()]); });
+    $("refreshBtn").addEventListener("click", () => { Promise.all([loadClients(), loadLeads(), loadSettings()]); toast("Refreshed"); });
     $("newClientBtn").addEventListener("click", async () => {
       const name = prompt("New client name (e.g. Acme Studio):");
       if (!name) return;
@@ -806,7 +1344,7 @@
       state.episode = ep.trim();
       selectTab($("tab-upload"));
     });
-    ["qCurrency"].forEach((id) => $(id).addEventListener("change", renderQuoteControls));
+    $("qCurrency").addEventListener("change", renderQuoteControls);
     ["qPackage", "qQty", "qCustomName", "qCustomPrice", "qDiscPct", "qTaxPct", "qAdvPct"].forEach((id) => $(id).addEventListener("input", updateQuotePreview));
 
     const dz = $("dropzone");
@@ -817,148 +1355,7 @@
     dz.addEventListener("dragleave", () => dz.classList.remove("drag"));
     dz.addEventListener("drop", (e) => { e.preventDefault(); dz.classList.remove("drag"); if (e.dataTransfer.files.length) uploadFiles(e.dataTransfer.files); });
 
-    // --- DESKTOP INSTALLATION & SETUP WIZARD ---
-    let wizStep = 1;
-    let wizPollTimer = null;
-
-    function setWizStep(n) {
-      wizStep = Math.max(1, Math.min(4, n));
-      [1, 2, 3, 4].forEach((i) => {
-        $(`wizPane${i}`).hidden = i !== wizStep;
-      });
-      document.querySelectorAll("#wizStepsBar .wiz-step").forEach((el) => {
-        const s = Number(el.dataset.step);
-        el.classList.toggle("active", s === wizStep);
-        el.classList.toggle("done", s < wizStep);
-      });
-      $("wizBackBtn").disabled = wizStep === 1;
-      $("wizNextBtn").hidden = wizStep === 4;
-      $("wizFinishBtn").hidden = wizStep !== 4;
-    }
-
-    async function loadWizardStatus() {
-      const r = await fetch("/api/wizard/status");
-      if (!r.ok) return;
-      const d = await r.json();
-      $("wizRootPath").textContent = d.workspace_root || "-";
-      $("wizClientsPath").textContent = d.clients_dir || "-";
-      $("wizOs").textContent = `${d.os} ${d.os_release || ""}`.trim();
-      $("wizPy").textContent = `Python ${d.python_version} ${d.venv_exists ? "(.venv)" : "(system)"}`;
-
-      const rows = [
-        { name: "Edge WebView2 Runtime", ok: d.webview2_installed, hint: "Built into Windows 11 / Edge" },
-        { name: "pywebview (Native Window)", ok: d.pywebview_installed, hint: "Install in Step 3 or pip install pywebview" },
-        { name: "CC0 YuNet Face Detector", ok: d.cc0_models?.yunet, hint: "Download in Step 3 (`ovs.py download`)" },
-        { name: "CC0 RNNoise Denoise Model", ok: d.cc0_models?.rnnoise, hint: "Download in Step 3 (`ovs.py download`)" },
-        ...(d.cli_tools || []).map((t) => ({ name: t.name, ok: t.installed, hint: t.install_hint })),
-      ];
-      $("wizCheckRows").innerHTML = rows.map((x) => `
-        <tr>
-          <td>${esc(x.name)}</td>
-          <td><span class="badge ${x.ok ? "OK" : "MISS"}">${x.ok ? "OK" : "MISSING"}</span></td>
-          <td class="ep-sub">${esc(x.hint)}</td>
-        </tr>`).join("");
-
-      $("wizBundleList").innerHTML = (d.bundles || []).map((b) => `
-        <label class="wiz-bundle">
-          <input type="checkbox" class="wiz-bundle-chk" value="${esc(b.id)}" ${b.installed ? "" : "checked"} />
-          <div style="flex:1;">
-            <div style="display:flex;justify-content:space-between;gap:8px;align-items:center;">
-              <strong>${esc(b.name)}</strong>
-              <span class="badge ${b.installed ? "OK" : "MISS"}">${b.installed ? "INSTALLED" : (b.required ? "REQUIRED" : "OPTIONAL")}</span>
-            </div>
-            <div class="ep-sub">${esc(b.description)}</div>
-          </div>
-        </label>`).join("");
-
-      const bothModels = d.cc0_models?.yunet && d.cc0_models?.rnnoise;
-      $("wizDownloadModels").checked = !bothModels;
-      $("wizModelsHint").textContent = bothModels ? "Already downloaded in assets/models/." : "Free local models for smart face framing and voice denoise.";
-      if (d.shortcut_exists) $("wizShortcutStatus").textContent = "Desktop shortcut already exists.";
-    }
-
-    async function openWizard() {
-      $("wizardModal").hidden = false;
-      setWizStep(1);
-      await loadWizardStatus();
-    }
-
-    function closeWizard() {
-      $("wizardModal").hidden = true;
-      if (wizPollTimer) { clearInterval(wizPollTimer); wizPollTimer = null; }
-    }
-
-    async function pollWizardJob() {
-      const r = await fetch("/api/wizard/job");
-      if (!r.ok) return;
-      const j = await r.json();
-      $("wizProgressBar").style.width = `${j.progress || 0}%`;
-      $("wizJobLabel").textContent = j.running ? `Installing... (${j.progress || 0}%)` : (j.status === "done" ? "Completed!" : (j.status === "error" ? "Error" : "Ready."));
-      if (j.logs && j.logs.length) {
-        $("wizLog").textContent = j.logs.join("\n");
-        $("wizLog").scrollTop = $("wizLog").scrollHeight;
-      }
-      if (!j.running && wizPollTimer) {
-        clearInterval(wizPollTimer);
-        wizPollTimer = null;
-        $("wizInstallBtn").disabled = false;
-        loadWizardStatus();
-      }
-    }
-
-    $("openWizardBtn").addEventListener("click", openWizard);
-    $("wizCloseBtn").addEventListener("click", closeWizard);
-    $("wizBackBtn").addEventListener("click", () => setWizStep(wizStep - 1));
-    $("wizNextBtn").addEventListener("click", () => setWizStep(wizStep + 1));
-    $("wizRecheckBtn").addEventListener("click", loadWizardStatus);
-    $("wizCopyBuildBtn").addEventListener("click", () => {
-      navigator.clipboard?.writeText("python ovs.py build-desktop --build-exe");
-      toast("Copied build command");
-    });
-    $("wizInstallBtn").addEventListener("click", async () => {
-      const bundles = Array.from(document.querySelectorAll(".wiz-bundle-chk:checked")).map((c) => c.value);
-      const download_models = $("wizDownloadModels").checked;
-      $("wizInstallBtn").disabled = true;
-      const r = await fetch("/api/wizard/install", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ bundles, download_models }),
-      });
-      const d = await r.json();
-      if (!r.ok) {
-        $("wizInstallBtn").disabled = false;
-        toast(d.error || "Could not start install");
-        return;
-      }
-      if (wizPollTimer) clearInterval(wizPollTimer);
-      wizPollTimer = setInterval(pollWizardJob, 700);
-      pollWizardJob();
-    });
-    $("wizShortcutBtn").addEventListener("click", async () => {
-      const desktop = $("wizChkDesktop").checked;
-      const start_menu = $("wizChkStartMenu").checked;
-      const r = await fetch("/api/wizard/shortcut", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ desktop, start_menu }),
-      });
-      const d = await r.json();
-      if (d.ok) {
-        $("wizShortcutStatus").textContent = `Created: ${(d.created || []).length} shortcut(s).`;
-        toast("Desktop shortcut created!");
-      } else {
-        $("wizShortcutStatus").textContent = (d.errors || ["Failed"]).join("; ");
-      }
-    });
-    $("wizFinishBtn").addEventListener("click", async () => {
-      await fetch("/api/wizard/complete", { method: "POST" });
-      closeWizard();
-      toast("Open Video Studio Desktop is ready!");
-    });
-    document.addEventListener("keydown", (e) => { if (e.key === "Escape" && !$("wizardModal").hidden) closeWizard(); });
-
-    loadPricing();
-    loadClients();
+    Promise.all([loadPricing(), loadSettings(), loadClients(), loadLeads()]);
     if (new URLSearchParams(window.location.search).get("wizard") === "1") openWizard();
   </script>
 </body>

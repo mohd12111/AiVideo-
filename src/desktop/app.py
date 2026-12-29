@@ -117,7 +117,7 @@ def launch_desktop(port: int = 0, force_wizard: bool = False) -> int:
             "height": 860,
             "min_size": (980, 640),
             "resizable": True,
-            "background_color": "#0a0e15",
+            "background_color": "#f4f7fb",
         }
         webview.create_window(**win_kwargs)
         start_kwargs = {}
