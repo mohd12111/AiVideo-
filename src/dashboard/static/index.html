@@ -975,6 +975,63 @@
     </main>
   </div>
 
+  <!-- NEW CLIENT POPUP MODAL -->
+  <div class="wiz-backdrop" id="clientModal" hidden role="dialog" aria-modal="true" aria-labelledby="clientModalTitle">
+    <div class="wiz-dialog" style="width:min(600px,100%);">
+      <div class="wiz-head">
+        <div>
+          <h2 id="clientModalTitle">Add New Client</h2>
+          <div class="ep-meta">Creates a client folder with brand profile ready for Raw, Previews &amp; Finals</div>
+        </div>
+        <button type="button" class="btn btn-sm" id="clientModalCloseBtn" aria-label="Close client form">Close</button>
+      </div>
+      <div class="wiz-body" style="background:var(--surface);">
+        <div class="form-row">
+          <label class="field">Business / Client Name *<input type="text" id="mcName" placeholder="e.g. Acme Studio" /></label>
+          <label class="field">Contact Person<input type="text" id="mcContact" placeholder="Full name" /></label>
+        </div>
+        <div class="form-row">
+          <label class="field">Email<input type="email" id="mcEmail" placeholder="client@company.com" /></label>
+          <label class="field">Phone / WhatsApp<input type="text" id="mcPhone" placeholder="+91 / +1..." /></label>
+        </div>
+        <div class="form-row">
+          <label class="field">Industry / Niche<input type="text" id="mcIndustry" placeholder="e.g. SaaS, Retail, Fitness" /></label>
+          <label class="field">Brand Color
+            <div style="display:flex;gap:8px;align-items:center;">
+              <input type="color" id="mcColorPicker" value="#2563eb" style="width:42px;height:36px;padding:2px;border:1px solid var(--line-strong);border-radius:8px;cursor:pointer;" />
+              <input type="text" id="mcColor" value="#2563eb" style="flex:1;" />
+            </div>
+          </label>
+        </div>
+        <label class="field">Notes (optional)<textarea id="mcNotes" rows="2" placeholder="Tone of voice, preferences, deliverables..."></textarea></label>
+      </div>
+      <div class="wiz-foot">
+        <button type="button" class="btn" id="clientModalCancelBtn">Cancel</button>
+        <button type="button" class="btn btn-accent" id="mcSaveBtn">Create Client</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- NEW PROJECT FOLDER POPUP MODAL -->
+  <div class="wiz-backdrop" id="folderModal" hidden role="dialog" aria-modal="true" aria-labelledby="folderModalTitle">
+    <div class="wiz-dialog" style="width:min(460px,100%);">
+      <div class="wiz-head">
+        <div>
+          <h2 id="folderModalTitle">Create Project Folder</h2>
+          <div class="ep-meta">Organize Raw, Previews, Finals &amp; Thumbnails for this project</div>
+        </div>
+        <button type="button" class="btn btn-sm" id="folderModalCloseBtn" aria-label="Close folder form">Close</button>
+      </div>
+      <div class="wiz-body" style="background:var(--surface);">
+        <label class="field">Folder / Project Name *<input type="text" id="mfName" placeholder="e.g. ep01_launch or product_reel" /></label>
+      </div>
+      <div class="wiz-foot">
+        <button type="button" class="btn" id="folderModalCancelBtn">Cancel</button>
+        <button type="button" class="btn btn-accent" id="mfSaveBtn">Create Folder</button>
+      </div>
+    </div>
+  </div>
+
   <!-- NEW LEAD POPUP MODAL -->
   <div class="wiz-backdrop" id="leadModal" hidden role="dialog" aria-modal="true" aria-labelledby="leadModalTitle">
     <div class="wiz-dialog" style="width:min(620px,100%);">
@@ -2000,32 +2057,75 @@
     // Topbar & Upload Events
     if ($("clientSelect")) $("clientSelect").addEventListener("change", (e) => { state.client = e.target.value; state.episode = ""; Promise.all([loadProjects(), loadQuotes(), loadClientProfile()]); });
     $("refreshBtn").addEventListener("click", () => { Promise.all([loadClients(), loadLeads(), loadSettings()]); toast("Refreshed"); });
-    $("newClientBtn").addEventListener("click", async () => {
-      const name = prompt("New client name (e.g. Acme Studio):");
-      if (!name) return;
-      const r = await fetch("/api/clients", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ name }) });
+    // Modern Popup Forms for New Client & New Folder (replaces browser prompt)
+    function openClientModal() { $("clientModal").hidden = false; $("mcName").focus(); }
+    function closeClientModal() { $("clientModal").hidden = true; }
+    if ($("clientModalCloseBtn")) $("clientModalCloseBtn").addEventListener("click", closeClientModal);
+    if ($("clientModalCancelBtn")) $("clientModalCancelBtn").addEventListener("click", closeClientModal);
+    if ($("clientModal")) $("clientModal").addEventListener("click", (e) => { if (e.target === $("clientModal")) closeClientModal(); });
+    if ($("mcColorPicker")) $("mcColorPicker").addEventListener("input", (e) => { $("mcColor").value = e.target.value; });
+    if ($("mcColor")) $("mcColor").addEventListener("input", (e) => { if (/^#[0-9a-f]{6}$/i.test(e.target.value)) $("mcColorPicker").value = e.target.value; });
+    if ($("mcSaveBtn")) $("mcSaveBtn").addEventListener("click", async () => {
+      const name = $("mcName").value.trim();
+      if (!name) { toast("Client name is required"); $("mcName").focus(); return; }
+      const color = $("mcColor").value.trim() || "#2563eb";
+      const r = await fetch("/api/clients", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ name, brand_color: color }),
+      });
       const d = await r.json();
-      if (r.ok) { state.client = d.slug; await loadClients(); toast(`Created ${d.slug}`); }
+      if (!r.ok) { toast(d.error || "Failed to create client"); return; }
+      await fetch(`/api/clients/${encodeURIComponent(d.slug)}/profile`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          business_name: name,
+          contact_person: $("mcContact").value.trim(),
+          email: $("mcEmail").value.trim(),
+          phone: $("mcPhone").value.trim(),
+          industry: $("mcIndustry").value.trim(),
+          brand_color: color,
+          notes: $("mcNotes").value.trim(),
+        }),
+      });
+      ["mcName", "mcContact", "mcEmail", "mcPhone", "mcIndustry", "mcNotes"].forEach((id) => { $(id).value = ""; });
+      $("mcColor").value = "#2563eb"; $("mcColorPicker").value = "#2563eb";
+      closeClientModal();
+      state.client = d.slug;
+      await loadClients();
+      toast(`Created client: ${name}`);
     });
-    if ($("newEpBtn")) $("newEpBtn").addEventListener("click", () => {
-      const ep = prompt("New project folder name (e.g. ep01_launch):");
-      if (!ep) return;
-      $("upEpisode").value = ep.trim();
-      state.episode = ep.trim();
-      loadEpisode();
-    });
-    if ($("cpNewEpBtn")) $("cpNewEpBtn").addEventListener("click", () => {
-      const ep = prompt("New project folder name (e.g. ep01_launch):");
-      if (!ep) return;
-      $("upEpisode").value = ep.trim();
-      state.episode = ep.trim();
+    $("newClientBtn").addEventListener("click", openClientModal);
+
+    function openFolderModal() { $("folderModal").hidden = false; $("mfName").focus(); }
+    function closeFolderModal() { $("folderModal").hidden = true; }
+    if ($("folderModalCloseBtn")) $("folderModalCloseBtn").addEventListener("click", closeFolderModal);
+    if ($("folderModalCancelBtn")) $("folderModalCancelBtn").addEventListener("click", closeFolderModal);
+    if ($("folderModal")) $("folderModal").addEventListener("click", (e) => { if (e.target === $("folderModal")) closeFolderModal(); });
+    if ($("mfSaveBtn")) $("mfSaveBtn").addEventListener("click", () => {
+      const ep = $("mfName").value.trim();
+      if (!ep) { toast("Folder name is required"); $("mfName").focus(); return; }
+      $("mfName").value = "";
+      closeFolderModal();
+      $("upEpisode").value = ep;
+      state.episode = ep;
       const sel = $("cpEpisodeSelect");
       if (sel && !Array.from(sel.options).some((o) => o.value === state.episode)) {
         const opt = document.createElement("option");
         opt.value = state.episode; opt.textContent = state.episode; opt.selected = true;
         sel.appendChild(opt);
       }
-      toast(`Created folder target: ${state.episode} (upload a file to save)`);
+      setClientHeader(state.client, `Folder: ${state.episode} · Ready for upload`);
+      clearClientFolderViews();
+      toast(`Folder ready: ${state.episode}`);
+    });
+    if ($("newEpBtn")) $("newEpBtn").addEventListener("click", openFolderModal);
+    if ($("cpNewEpBtn")) $("cpNewEpBtn").addEventListener("click", openFolderModal);
+    document.addEventListener("keydown", (e) => {
+      if (e.key !== "Escape") return;
+      if ($("clientModal") && !$("clientModal").hidden) closeClientModal();
+      if ($("folderModal") && !$("folderModal").hidden) closeFolderModal();
     });
     document.querySelectorAll("#cpFolderTabs .folder-tab").forEach((btn) => {
       btn.addEventListener("click", () => {
