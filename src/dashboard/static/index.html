@@ -237,6 +237,22 @@
     .update-banner.ok { background: var(--ok-bg); border-color: #a7f3d0; color: #065f46; }
     .update-banner.warn { background: var(--warn-bg); border-color: #fde68a; color: #92400e; }
     .inline-check { display: inline-flex; align-items: center; gap: 6px; font-size: 12.5px; font-weight: 600; color: var(--text); cursor: pointer; }
+    .client-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 12px; }
+    .client-card {
+      background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 14px;
+      cursor: pointer; text-align: left; display: flex; flex-direction: column; gap: 6px;
+      transition: border-color .14s, box-shadow .14s, background .14s;
+    }
+    .client-card:hover { border-color: #93b4e6; box-shadow: var(--shadow-sm); }
+    .client-card.active { border-color: var(--accent); background: var(--accent-soft); }
+    .client-dot { width: 10px; height: 10px; border-radius: 50%; flex: none; display: inline-block; }
+    .thumb-actions { display: flex; gap: 6px; padding: 6px 8px; border-top: 1px solid var(--line); background: #f8fafc; }
+    .mobile-menu-btn { display: none; }
+    .mobile-url-box {
+      display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px;
+      background: var(--accent-soft); border: 1px solid #bfdbfe; border-radius: 10px; padding: 12px 14px;
+    }
+    .mobile-url-box code { font-size: 14px; font-weight: 800; color: #1d4ed8; font-family: ui-monospace, Consolas, monospace; }
 
     /* Light-Mode Blue Setup Wizard Modal */
     .wiz-backdrop {
@@ -279,12 +295,23 @@
       font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size: 11.5px; line-height: 1.48;
       color: #e2e8f0; max-height: 190px; overflow: auto; white-space: pre-wrap; margin: 0;
     }
-    @media (max-width: 820px) { .shell { grid-template-columns: 1fr; } aside { border-right: 0; border-bottom: 1px solid var(--line); } }
+    @media (max-width: 820px) {
+      .shell { grid-template-columns: 1fr; }
+      aside {
+        position: fixed; inset: 59px auto 0 0; width: 272px; height: calc(100vh - 59px); z-index: 40;
+        box-shadow: 0 18px 40px rgba(15,23,42,0.22); transform: translateX(-100%); transition: transform .18s ease;
+      }
+      aside.open { transform: translateX(0); }
+      .mobile-menu-btn { display: inline-flex; align-items: center; }
+      .pill-ro { display: none; }
+      main { padding: 14px; }
+    }
   </style>
 </head>
 <body>
   <header class="topbar">
     <div class="brand">
+      <button type="button" class="btn btn-sm mobile-menu-btn" id="mobileMenuBtn" aria-label="Toggle menu">Menu</button>
       <svg class="brand-logo" viewBox="0 0 64 64" aria-hidden="true">
         <defs>
           <linearGradient id="ovsBlue" x1="0" y1="0" x2="1" y2="1">
@@ -322,7 +349,7 @@
         <div class="side-head"><span>Management</span></div>
         <button type="button" class="nav-item" id="nav-clients" data-view="clients" aria-current="false">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
-          <span>Clients Portal</span>
+          <span>Clients</span>
           <span class="nav-count" id="navClientsCount">0</span>
         </button>
         <button type="button" class="nav-item" id="nav-leads" data-view="leads" aria-current="false">
@@ -369,7 +396,6 @@
         <button type="button" role="tab" id="tab-previews" aria-selected="false">Previews</button>
         <button type="button" role="tab" id="tab-finals" aria-selected="false">Final Exports</button>
         <button type="button" role="tab" id="tab-qa" aria-selected="false">QA &amp; Scores</button>
-        <button type="button" role="tab" id="tab-commands" aria-selected="false">Commands</button>
       </div>
 
       <!-- TAB 1: UPLOAD -->
@@ -445,7 +471,13 @@
             <div class="card"><h3>Multi-Aspect &amp; A/B Hooks</h3><div id="multiExportList" class="item-list"></div></div>
             <div class="card"><h3>Publish Pack (SRT / VTT / Chapters / Copy)</h3><div id="publishList" class="item-list"></div></div>
           </div>
-          <div class="card"><h3>Thumbnails</h3><div id="thumbGrid" class="thumbs"></div></div>
+          <div class="card">
+            <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:10px;">
+              <h3 style="margin:0;">Thumbnails</h3>
+              <label class="btn btn-sm btn-soft" style="cursor:pointer;">+ Add Thumbnail<input type="file" id="thumbFileInput" multiple hidden accept=".jpg,.jpeg,.png,.webp" /></label>
+            </div>
+            <div id="thumbGrid" class="thumbs"></div>
+          </div>
         </div>
       </section>
 
@@ -473,8 +505,58 @@
             <div class="stat-card"><div class="lbl">Taste Approvals</div><div class="val" id="cpTaste">0</div></div>
           </div>
           <div class="card">
+            <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:10px;">
+              <h3 style="margin:0;">All Clients</h3>
+              <button type="button" class="btn btn-sm btn-accent" id="cpNewClientBtn">+ New Client</button>
+            </div>
+            <div id="cpClientCards" class="client-grid"></div>
+          </div>
+          <div class="card">
+            <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:10px;">
+              <h3 style="margin:0;" id="cpSelectedTitle">Selected Client Files</h3>
+              <select id="cpEpisodeSelect" aria-label="Select episode in client portal"></select>
+            </div>
+            <div class="grid-2" style="margin-bottom:12px;">
+              <div class="card" style="padding:14px;">
+                <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
+                  <h3 style="margin:0;">Raw Videos</h3>
+                  <label class="btn btn-sm btn-soft" style="cursor:pointer;">+ Upload<input type="file" id="cpRawUpload" multiple hidden accept=".mp4,.mov,.mkv,.avi,.webm,.m4v,.txt,.json" /></label>
+                </div>
+                <div id="cpRawList" class="item-list"></div>
+              </div>
+              <div class="card" style="padding:14px;">
+                <h3 style="margin:0 0 8px;">Previews (Download / Delete)</h3>
+                <div id="cpPreviewList" class="item-list"></div>
+              </div>
+            </div>
+            <div class="grid-2" style="margin-bottom:12px;">
+              <div class="card" style="padding:14px;">
+                <h3 style="margin:0 0 8px;">Final Exports (Download / Delete)</h3>
+                <div id="cpFinalList" class="item-list"></div>
+              </div>
+              <div class="card" style="padding:14px;">
+                <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
+                  <h3 style="margin:0;">Thumbnails</h3>
+                  <label class="btn btn-sm btn-soft" style="cursor:pointer;">+ Add<input type="file" id="cpThumbUpload" multiple hidden accept=".jpg,.jpeg,.png,.webp" /></label>
+                </div>
+                <div id="cpThumbGrid" class="thumbs"></div>
+              </div>
+            </div>
+            <div class="card" style="padding:14px;">
+              <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:8px;">
+                <h3 style="margin:0;">Storyboard &amp; Plan</h3>
+                <a id="cpReviewLink" class="btn btn-sm btn-soft" href="#" target="_blank" rel="noopener" hidden>Open Review Sheet</a>
+              </div>
+              <div id="cpSbSheet" style="margin-bottom:10px;"></div>
+              <div class="grid-2">
+                <pre id="cpPlanMd" class="doc-pre">No plan yet.</pre>
+                <pre id="cpSbMd" class="doc-pre">No storyboard yet.</pre>
+              </div>
+            </div>
+          </div>
+          <div class="card">
             <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:12px;">
-              <h3 style="margin:0;">Client Profile &amp; Brand Portal</h3>
+              <h3 style="margin:0;">Client Profile &amp; Brand Details</h3>
               <button type="button" class="btn btn-accent" id="cpSaveBtn">Save Client Profile</button>
             </div>
             <div class="form-row" style="margin-bottom:10px;">
@@ -614,17 +696,6 @@
         </div>
       </section>
 
-      <!-- TAB 9: COMMANDS -->
-      <section role="tabpanel" aria-labelledby="tab-commands" id="panel-commands" hidden>
-        <div class="panel-inner">
-          <div class="card">
-            <h3>Run Editing in Antigravity / Claude Code / Terminal</h3>
-            <p class="ep-meta" style="margin-top:0;">This desktop portal intentionally has zero video editing controls. All planning, cutting, grading, and rendering run cleanly in Antigravity / CLI.</p>
-            <div id="cmdList" class="item-list"></div>
-          </div>
-        </div>
-      </section>
-
       <!-- TAB 10: SETTINGS & UPDATES -->
       <section role="region" aria-labelledby="nav-settings" id="panel-settings" hidden>
         <div class="panel-inner">
@@ -659,6 +730,16 @@
               <label class="field">Default Advance (%)<input type="number" id="setAdvPct" min="0" max="100" value="50" /></label>
               <label class="field">Quote Validity (Days)<input type="number" id="setValidDays" min="1" value="14" /></label>
             </div>
+          </div>
+
+          <div class="card">
+            <h3>Open on Mobile (Same Wi-Fi)</h3>
+            <p class="ep-meta" style="margin-top:0;">Open this link in your phone's browser on the same Wi-Fi to upload raw clips, preview drafts, download finals, and manage clients &amp; leads.</p>
+            <div class="mobile-url-box">
+              <code id="setMobileUrl">Starting local network...</code>
+              <button type="button" class="btn btn-sm btn-accent" id="copyMobileUrlBtn">Copy Mobile Link</button>
+            </div>
+            <label class="inline-check" style="margin-top:10px;"><input type="checkbox" id="setAllowLan" checked /> Enable mobile Wi-Fi access on next launch</label>
           </div>
 
           <div class="card">
@@ -812,7 +893,7 @@
       quotes: { title: "Pricing & Quotations", meta: "Create printable A4/PDF quotations for existing clients and new prospects." },
       settings: { title: "Settings & Updates", meta: "Configure studio defaults, check for new updates, and manage desktop shortcuts." },
     };
-    const ALL_PANELS = ["upload", "plan", "previews", "finals", "qa", "commands", "clients", "leads", "quotes", "settings"];
+    const ALL_PANELS = ["upload", "plan", "previews", "finals", "qa", "clients", "leads", "quotes", "settings"];
     const tabs = Array.from(document.querySelectorAll('#tablist [role="tab"]'));
     const navItems = Array.from(document.querySelectorAll('.nav-item[data-view]'));
 
@@ -827,6 +908,7 @@
         const el = $(`panel-${name}`);
         if (el) el.hidden = isEp ? name !== state.activeEpTab : name !== view;
       });
+      document.querySelectorAll("aside.open").forEach((a) => a.classList.remove("open"));
       if (isEp) {
         tabs.forEach((t) => {
           const active = t.id === `tab-${state.activeEpTab}`;
@@ -882,6 +964,19 @@
     }
 
     function renderClientDirectory() {
+      const cards = $("cpClientCards");
+      if (cards) {
+        cards.innerHTML = state.clients.length
+          ? state.clients.map((c) => `
+            <button type="button" class="client-card ${c.slug === state.client ? "active" : ""}" onclick="switchClient('${esc(c.slug)}')">
+              <span style="display:flex;align-items:center;gap:8px;justify-content:space-between;width:100%;">
+                <span style="display:flex;align-items:center;gap:7px;font-weight:800;font-size:14px;"><span class="client-dot" style="background:${esc(c.brand_color || "#2563eb")}"></span>${esc(c.name)}</span>
+                <span class="badge PLANNED">${c.episodes} ep</span>
+              </span>
+              <span class="ep-sub">${esc(c.industry || c.contact_person || c.email || c.slug)}</span>
+            </button>`).join("")
+          : '<div class="empty">No clients yet. Click "+ New Client" to create one.</div>';
+      }
       const tbody = $("cpDirectoryRows");
       if (!state.clients.length) {
         tbody.innerHTML = '<tr><td colspan="5" class="empty">No clients yet. Click "+ Client" to add your first client.</td></tr>';
@@ -893,13 +988,14 @@
           <td>${esc(c.contact_person || c.email || c.phone || "-")}</td>
           <td>${esc(c.industry || "-")}</td>
           <td class="num">${c.episodes}</td>
-          <td class="num"><button type="button" class="btn btn-sm" onclick="switchClient('${esc(c.slug)}')">Open</button></td>
+          <td class="num"><button type="button" class="btn btn-sm" onclick="switchClient('${esc(c.slug)}')">Select</button></td>
         </tr>`).join("");
     }
     window.switchClient = async (slug) => {
       state.client = slug;
       state.episode = "";
       $("clientSelect").value = slug;
+      renderClientDirectory();
       await Promise.all([loadProjects(), loadQuotes(), loadClientProfile()]);
       toast(`Opened ${slug}`);
     };
@@ -975,32 +1071,76 @@
       await loadEpisode();
     }
 
+    function mediaRelFromUrl(url, clientSlug) {
+      const prefix = `/media/${encodeURIComponent(clientSlug)}/`;
+      if (!url || !url.startsWith(prefix)) return "";
+      return decodeURIComponent(url.slice(prefix.length).split("?")[0]);
+    }
+    function downloadUrl(url) {
+      return url ? `${url}${url.includes("?") ? "&" : "?"}download=1` : "#";
+    }
+    window.deleteMediaFile = async (rel, label) => {
+      if (!state.client || !rel) return;
+      if (!confirm(`Delete "${label || rel}"?`)) return;
+      const r = await fetch(`/api/clients/${encodeURIComponent(state.client)}/media/${encodeURIComponent(rel)}`, { method: "DELETE" });
+      if (r.ok) {
+        toast("Deleted file");
+        await loadEpisode();
+      } else {
+        const d = await r.json().catch(() => ({}));
+        toast(d.error || "Could not delete file");
+      }
+    };
     function renderFileRows(container, items, opts = {}) {
       if (!items || !items.length) { container.innerHTML = '<div class="empty">None yet.</div>'; return; }
-      container.innerHTML = items.map((f) => `
+      container.innerHTML = items.map((f) => {
+        const rel = mediaRelFromUrl(f.url, state.client);
+        const allowDel = opts.allowDelete !== false && Boolean(rel);
+        return `
         <div class="item-row">
-          <span><strong>${esc(f.name)}</strong> <span class="ep-sub">(${fmtSize(f.size_bytes)})</span></span>
-          <span style="display:flex;gap:6px;">
+          <span style="min-width:0;overflow:hidden;text-overflow:ellipsis;"><strong>${esc(f.name)}</strong> <span class="ep-sub">(${fmtSize(f.size_bytes)})</span></span>
+          <span style="display:flex;gap:6px;flex-wrap:wrap;">
             ${opts.playId ? `<button type="button" class="btn btn-sm btn-soft" data-play="${esc(f.url)}">Play</button>` : ""}
-            <a class="btn btn-sm" href="${esc(f.url)}" target="_blank" rel="noopener">Open</a>
+            <a class="btn btn-sm" href="${esc(downloadUrl(f.url))}" download="${esc(f.name)}">Download</a>
+            ${allowDel ? `<button type="button" class="btn btn-sm btn-danger" onclick="deleteMediaFile('${esc(rel)}', '${esc(f.name)}')">Delete</button>` : ""}
           </span>
-        </div>`).join("");
+        </div>`;
+      }).join("");
       if (opts.playId) {
         container.querySelectorAll("[data-play]").forEach((btn) => btn.addEventListener("click", () => {
           const v = $(opts.playId); v.src = btn.dataset.play; v.play().catch(() => {});
         }));
       }
     }
+    function renderThumbCards(container, items) {
+      if (!items || !items.length) { container.innerHTML = '<div class="empty">No thumbnails yet.</div>'; return; }
+      container.innerHTML = items.map((t) => {
+        const rel = mediaRelFromUrl(t.url, state.client);
+        return `<div class="thumb-card">
+          <a href="${esc(t.url)}" target="_blank" rel="noopener" style="padding:0;"><img src="${esc(t.url)}" alt="${esc(t.name)}" /></a>
+          <div style="padding:5px 8px;font-size:11px;font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${esc(t.name)}</div>
+          <div class="thumb-actions">
+            <a class="btn btn-sm" style="flex:1;text-align:center;" href="${esc(downloadUrl(t.url))}" download="${esc(t.name)}">Save</a>
+            ${rel ? `<button type="button" class="btn btn-sm btn-danger" onclick="deleteMediaFile('${esc(rel)}', '${esc(t.name)}')">Del</button>` : ""}
+          </div>
+        </div>`;
+      }).join("");
+    }
 
     async function loadEpisode() {
       if (!state.client || !state.episode) return;
       $("upEpisode").value = state.episode;
+      const cpEpSel = $("cpEpisodeSelect");
+      if (cpEpSel) {
+        cpEpSel.innerHTML = state.projects.map((p) => `<option value="${esc(p.episode)}" ${p.episode === state.episode ? "selected" : ""}>${esc(p.episode)} (${esc(p.status)})</option>`).join("");
+      }
       const r = await fetch(`/api/clients/${encodeURIComponent(state.client)}/projects/${encodeURIComponent(state.episode)}`);
       const m = await r.json();
       if (state.view === "episode") {
         $("epTitle").textContent = `${m.client} / ${m.episode}`;
-        $("epMeta").textContent = m.prompt ? `Prompt: ${m.prompt}` : `Status: ${m.status} · Editing runs strictly in Antigravity / CLI`;
+        $("epMeta").textContent = m.prompt ? `Prompt: ${m.prompt}` : `Status: ${m.status} · Editing runs strictly in Antigravity`;
       }
+      if ($("cpSelectedTitle")) $("cpSelectedTitle").textContent = `${m.client} / ${m.episode} — Files & Plan`;
       $("kpiHook").textContent = m.scores?.hook_score ?? "-";
       $("kpiRealism").textContent = m.scores?.human_realism_score ?? "-";
       $("kpiQc").textContent = m.scores?.qc_overall ?? "-";
@@ -1013,16 +1153,28 @@
       renderFileRows($("finalList"), m.finals, { playId: "finalPlayer" });
       if (m.finals?.length && !$("finalPlayer").src) $("finalPlayer").src = m.finals[0].url;
       renderFileRows($("multiExportList"), m.multi_exports, { playId: "finalPlayer" });
-      renderFileRows($("publishList"), m.publish_pack);
+      renderFileRows($("publishList"), m.publish_pack, { allowDelete: false });
+      renderThumbCards($("thumbGrid"), m.thumbnails);
 
-      $("thumbGrid").innerHTML = m.thumbnails?.length
-        ? m.thumbnails.map((t) => `<div class="thumb-card"><img src="${esc(t.url)}" alt="${esc(t.name)}" /><a href="${esc(t.url)}" target="_blank" rel="noopener">${esc(t.name)}</a></div>`).join("")
-        : '<div class="empty">No thumbnails yet.</div>';
+      // Mirror into Clients Manager panel
+      if ($("cpRawList")) renderFileRows($("cpRawList"), m.raw_videos);
+      if ($("cpPreviewList")) renderFileRows($("cpPreviewList"), m.previews);
+      if ($("cpFinalList")) renderFileRows($("cpFinalList"), m.finals);
+      if ($("cpThumbGrid")) renderThumbCards($("cpThumbGrid"), m.thumbnails);
+      if ($("cpSbSheet")) {
+        $("cpSbSheet").innerHTML = m.artifacts?.storyboard_sheet_url
+          ? `<img class="sheet-img" src="${esc(m.artifacts.storyboard_sheet_url)}" alt="Storyboard contact sheet" />`
+          : '<div class="empty">No storyboard yet.</div>';
+      }
+      const cpRev = $("cpReviewLink");
+      if (cpRev) { if (m.artifacts?.storyboard_review_url) { cpRev.href = m.artifacts.storyboard_review_url; cpRev.hidden = false; } else cpRev.hidden = true; }
+      if ($("cpPlanMd")) $("cpPlanMd").textContent = m.artifacts?.plan_md || "No plan yet.";
+      if ($("cpSbMd")) $("cpSbMd").textContent = m.artifacts?.storyboard_md || "No storyboard yet.";
 
       const sbWrap = $("sbSheetWrap");
       sbWrap.innerHTML = m.artifacts?.storyboard_sheet_url
         ? `<img class="sheet-img" src="${esc(m.artifacts.storyboard_sheet_url)}" alt="Storyboard contact sheet" />`
-        : '<div class="empty">No storyboard yet. Run <code>python ovs.py plan</code> from the Commands tab.</div>';
+        : '<div class="empty">No storyboard yet.</div>';
       const rev = $("openReviewHtml");
       if (m.artifacts?.storyboard_review_url) { rev.href = m.artifacts.storyboard_review_url; rev.hidden = false; } else rev.hidden = true;
       $("planMd").textContent = m.artifacts?.plan_md || "No pre-edit plan generated yet.";
@@ -1032,29 +1184,19 @@
 
       $("qaSheets").innerHTML = m.qa_sheets?.length ? m.qa_sheets.map((q) => `<img class="sheet-img" src="${esc(q.url)}" alt="${esc(q.name)}" />`).join("") : '<div class="empty">No QA sheets yet.</div>';
       $("cineOverlays").innerHTML = m.cine_overlays?.length ? m.cine_overlays.map((q) => `<img class="sheet-img" src="${esc(q.url)}" alt="${esc(q.name)}" />`).join("") : '<div class="empty">No cine score overlays yet.</div>';
-
-      $("cmdList").innerHTML = (m.commands || []).map((c) => `
-        <div class="cmd-box">
-          <div style="min-width:0;overflow:hidden;"><div class="ep-sub" style="margin-bottom:2px;font-weight:700;">${esc(c.label)}</div><code>${esc(c.cmd)}</code></div>
-          <button type="button" class="btn btn-sm" data-copy="${esc(c.cmd)}">Copy</button>
-        </div>`).join("");
-      $("cmdList").querySelectorAll("[data-copy]").forEach((b) => b.addEventListener("click", () => {
-        navigator.clipboard?.writeText(b.dataset.copy);
-        toast("Command copied");
-      }));
     }
 
-    async function uploadFiles(fileList) {
+    async function uploadFiles(fileList, overrideTarget) {
       if (!state.client) { toast("Create or select a client first"); return; }
       const ep = ($("upEpisode").value || state.episode || "ep01_launch").trim();
-      const target = $("upTarget").value;
+      const target = overrideTarget || $("upTarget").value;
       const prompt = $("upPrompt").value.trim();
       const log = $("uploadLog");
       for (const file of fileList) {
         const row = document.createElement("div");
         row.className = "item-row";
         row.innerHTML = `<span>Uploading <strong>${esc(file.name)}</strong>...</span><span class="badge PLANNED">WAIT</span>`;
-        log.prepend(row);
+        if (log) log.prepend(row);
         const r = await fetch(`/api/clients/${encodeURIComponent(state.client)}/projects/${encodeURIComponent(ep)}/upload`, {
           method: "POST",
           headers: { "X-Filename": encodeURIComponent(file.name), "X-Target": target, "X-Prompt": encodeURIComponent(prompt) },
@@ -1188,6 +1330,8 @@
       $("setValidDays").value = s.default_valid_days ?? 14;
       $("setRootPath").textContent = s.workspace_root || "-";
       $("setClientsPath").textContent = s.clients_dir || "-";
+      if ($("setAllowLan")) $("setAllowLan").checked = s.allow_mobile_lan !== false;
+      loadNetworkInfo();
       // Apply defaults to quote form
       $("qSeller").value = s.studio_name || "Your Video Editing Studio";
       $("qSellerContact").value = s.studio_email || s.studio_phone || "";
@@ -1210,6 +1354,7 @@
           default_tax_pct: Number($("setTaxPct").value || 0),
           default_advance_pct: Number($("setAdvPct").value || 50),
           default_valid_days: Number($("setValidDays").value || 14),
+          allow_mobile_lan: $("setAllowLan") ? $("setAllowLan").checked : true,
         }),
       });
       if (r.ok) { await loadSettings(); updateQuotePreview(); toast("Settings saved!"); }
@@ -1440,6 +1585,30 @@
     dz.addEventListener("dragover", (e) => { e.preventDefault(); dz.classList.add("drag"); });
     dz.addEventListener("dragleave", () => dz.classList.remove("drag"));
     dz.addEventListener("drop", (e) => { e.preventDefault(); dz.classList.remove("drag"); if (e.dataTransfer.files.length) uploadFiles(e.dataTransfer.files); });
+
+    async function loadNetworkInfo() {
+      const el = $("setMobileUrl");
+      if (!el) return;
+      try {
+        const r = await fetch("/api/network");
+        const n = await r.json();
+        el.textContent = n.lan_enabled ? n.mobile_url : `LAN disabled (${n.local_url})`;
+      } catch {
+        el.textContent = window.location.origin;
+      }
+    }
+    $("copyMobileUrlBtn").addEventListener("click", () => {
+      navigator.clipboard?.writeText($("setMobileUrl").textContent.trim());
+      toast("Mobile link copied!");
+    });
+    $("mobileMenuBtn").addEventListener("click", () => {
+      document.querySelector("aside").classList.toggle("open");
+    });
+    $("cpNewClientBtn").addEventListener("click", () => $("newClientBtn").click());
+    $("cpEpisodeSelect").addEventListener("change", (e) => { state.episode = e.target.value; loadEpisode(); });
+    $("cpRawUpload").addEventListener("change", (e) => { if (e.target.files.length) uploadFiles(e.target.files, "raw"); e.target.value = ""; });
+    $("cpThumbUpload").addEventListener("change", (e) => { if (e.target.files.length) uploadFiles(e.target.files, "thumbnail"); e.target.value = ""; });
+    $("thumbFileInput").addEventListener("change", (e) => { if (e.target.files.length) uploadFiles(e.target.files, "thumbnail"); e.target.value = ""; });
 
     Promise.all([loadPricing(), loadSettings(), loadClients(), loadLeads()]);
     if (new URLSearchParams(window.location.search).get("wizard") === "1") openWizard();

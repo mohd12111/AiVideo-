@@ -343,15 +343,16 @@ def make_handler(c_root: Path):
             self.end_headers()
             self.wfile.write(raw)
 
-        def _send_file(self, path: Path) -> None:
+        def _send_file(self, path: Path, as_download: bool = False) -> None:
             if not path.exists() or not path.is_file():
                 self._send_json({"error": "Not found"}, 404)
                 return
             size = path.stat().st_size
             ctype, _ = mimetypes.guess_type(str(path))
             ctype = ctype or "application/octet-stream"
+            disp_name = re.sub(r'[^a-zA-Z0-9._\- ]', "_", path.name)
             rng = self.headers.get("Range")
-            if rng and rng.startswith("bytes="):
+            if rng and rng.startswith("bytes=") and not as_download:
                 m = re.match(r"bytes=(\d*)-(\d*)", rng.strip())
                 if m:
                     start = int(m.group(1)) if m.group(1) else 0
@@ -385,6 +386,8 @@ def make_handler(c_root: Path):
             self.send_header("Content-Type", ctype)
             self.send_header("Accept-Ranges", "bytes")
             self.send_header("Content-Length", str(size))
+            if as_download:
+                self.send_header("Content-Disposition", f'attachment; filename="{disp_name}"')
             self.send_header("X-Content-Type-Options", "nosniff")
             self.end_headers()
             with path.open("rb") as fh:
@@ -417,6 +420,29 @@ def make_handler(c_root: Path):
                 return
             if path == "/api/wizard/job":
                 self._send_json(wizard.get_job_status())
+                return
+            if path == "/api/network":
+                import socket as _sock
+                ip = "127.0.0.1"
+                try:
+                    with _sock.socket(_sock.AF_INET, _sock.SOCK_DGRAM) as s:
+                        s.connect(("8.8.8.8", 80))
+                        ip = s.getsockname()[0]
+                except Exception:
+                    try:
+                        ip = _sock.gethostbyname(_sock.gethostname())
+                    except Exception:
+                        pass
+                bind_host, bind_port = self.server.server_address[:2]
+                lan_enabled = bind_host == "0.0.0.0"
+                self._send_json({
+                    "host": bind_host,
+                    "port": bind_port,
+                    "lan_ip": ip,
+                    "lan_enabled": lan_enabled,
+                    "local_url": f"http://127.0.0.1:{bind_port}",
+                    "mobile_url": f"http://{ip}:{bind_port}" if lan_enabled else "",
+                })
                 return
             if path == "/api/settings":
                 self._send_json(wizard.get_studio_settings())
@@ -515,7 +541,9 @@ def make_handler(c_root: Path):
                 if target is None:
                     self._send_json({"error": "Forbidden path traversal"}, 403)
                     return
-                self._send_file(target)
+                qs = urllib.parse.parse_qs(parsed.query)
+                as_dl = qs.get("download", ["0"])[0] in ("1", "true", "yes")
+                self._send_file(target, as_download=as_dl)
                 return
 
             self._send_json({"error": "Not found"}, 404)
@@ -554,6 +582,29 @@ def make_handler(c_root: Path):
                 return
 
             # Save studio settings (profile.local.json)
+            if path == "/api/network":
+                import socket as _sock
+                ip = "127.0.0.1"
+                try:
+                    with _sock.socket(_sock.AF_INET, _sock.SOCK_DGRAM) as s:
+                        s.connect(("8.8.8.8", 80))
+                        ip = s.getsockname()[0]
+                except Exception:
+                    try:
+                        ip = _sock.gethostbyname(_sock.gethostname())
+                    except Exception:
+                        pass
+                bind_host, bind_port = self.server.server_address[:2]
+                lan_enabled = bind_host == "0.0.0.0"
+                self._send_json({
+                    "host": bind_host,
+                    "port": bind_port,
+                    "lan_ip": ip,
+                    "lan_enabled": lan_enabled,
+                    "local_url": f"http://127.0.0.1:{bind_port}",
+                    "mobile_url": f"http://{ip}:{bind_port}" if lan_enabled else "",
+                })
+                return
             if path == "/api/settings":
                 try:
                     data = json.loads(self._read_body().decode("utf-8") or "{}")
@@ -674,6 +725,8 @@ def make_handler(c_root: Path):
                 brand_kit.ensure_client_tree(cdir, c_slug)
                 if target_kind == "broll":
                     dest_dir = cdir / "assets" / "broll"
+                elif target_kind == "thumbnail":
+                    dest_dir = cdir / "03_final_deliveries" / ep_slug / "thumbnails"
                 else:
                     dest_dir = cdir / "01_raw_uploads" / ep_slug
                 dest = _unique_dest(dest_dir, raw_name)
@@ -805,6 +858,29 @@ def make_handler(c_root: Path):
                 return
 
             # Save studio settings
+            if path == "/api/network":
+                import socket as _sock
+                ip = "127.0.0.1"
+                try:
+                    with _sock.socket(_sock.AF_INET, _sock.SOCK_DGRAM) as s:
+                        s.connect(("8.8.8.8", 80))
+                        ip = s.getsockname()[0]
+                except Exception:
+                    try:
+                        ip = _sock.gethostbyname(_sock.gethostname())
+                    except Exception:
+                        pass
+                bind_host, bind_port = self.server.server_address[:2]
+                lan_enabled = bind_host == "0.0.0.0"
+                self._send_json({
+                    "host": bind_host,
+                    "port": bind_port,
+                    "lan_ip": ip,
+                    "lan_enabled": lan_enabled,
+                    "local_url": f"http://127.0.0.1:{bind_port}",
+                    "mobile_url": f"http://{ip}:{bind_port}" if lan_enabled else "",
+                })
+                return
             if path == "/api/settings":
                 try:
                     data = json.loads(self._read_body().decode("utf-8") or "{}")
@@ -829,6 +905,33 @@ def make_handler(c_root: Path):
                 _write_leads(c_root, new_leads)
                 self._send_json({"ok": True})
                 return
+            # Safe media file deletion strictly inside allowed client media folders
+            if path.startswith("/api/clients/") and "/media/" in path:
+                rest = path[len("/api/clients/"):]
+                c_part, rel_part = rest.split("/media/", 1)
+                c_slug = safe_slug(urllib.parse.unquote(c_part))
+                c_dir = _safe_child(c_root, c_slug)
+                if c_dir is None:
+                    self._send_json({"error": "Forbidden"}, 403)
+                    return
+                rel_decoded = urllib.parse.unquote(rel_part).replace("\\", "/").lstrip("/")
+                allowed_prefixes = (
+                    "01_raw_uploads/",
+                    "02_auto_workspace/previews/",
+                    "02_auto_workspace/merged_rough_cuts/",
+                    "03_final_deliveries/",
+                    "assets/broll/",
+                )
+                if not rel_decoded.startswith(allowed_prefixes):
+                    self._send_json({"error": "Deleting this file type is not permitted"}, 403)
+                    return
+                target = _safe_child(c_dir, rel_decoded)
+                if target is None or not target.exists() or not target.is_file():
+                    self._send_json({"error": "File not found"}, 404)
+                    return
+                target.unlink()
+                self._send_json({"ok": True, "deleted": rel_decoded})
+                return
             self._send_json({"error": "Not found"}, 404)
 
     return DashboardHandler
@@ -843,11 +946,15 @@ def create_server(host: str = "127.0.0.1", port: int = 8765, clients_dir: Path |
 def main() -> None:
     ap = argparse.ArgumentParser(description="Open Video Studio v8.6 — Local Upload, Preview, Export & Quotation Dashboard.")
     ap.add_argument("--port", type=int, default=8765)
+    ap.add_argument("--lan", action="store_true", help="Bind to 0.0.0.0 so phones on the same Wi-Fi can open it")
     ap.add_argument("--no-browser", action="store_true")
     args = ap.parse_args()
-    srv = create_server("127.0.0.1", args.port)
+    host = "0.0.0.0" if args.lan else "127.0.0.1"
+    srv = create_server(host, args.port)
     url = f"http://127.0.0.1:{srv.server_address[1]}"
     print(f"OVS_DASHBOARD_RUNNING (read-only intake/preview/export/quotes): {url}")
+    if args.lan:
+        print("Mobile LAN access enabled on the same Wi-Fi.")
     print("Note: Video editing stays in Antigravity / CLI (`python ovs.py plan|blueprint|produce`). Ctrl+C to stop.")
     if not args.no_browser:
         try:

@@ -89,12 +89,17 @@ def _find_chromium_app_browser() -> str | None:
     return None
 
 
-def launch_desktop(port: int = 0, force_wizard: bool = False) -> int:
+def launch_desktop(port: int = 8765, force_wizard: bool = False) -> int:
     icons = wizard.ensure_app_icon()
     state = wizard.load_wizard_state()
+    settings = wizard.get_studio_settings()
     open_wizard = force_wizard or not bool(state.get("desktop_wizard_completed"))
+    bind_host = "0.0.0.0" if settings.get("allow_mobile_lan", True) else "127.0.0.1"
 
-    srv = dashboard_server.create_server("127.0.0.1", port)
+    try:
+        srv = dashboard_server.create_server(bind_host, port)
+    except OSError:
+        srv = dashboard_server.create_server(bind_host, 0)
     bound_port = srv.server_address[1]
     base_url = f"http://127.0.0.1:{bound_port}"
     target_url = f"{base_url}/?wizard=1" if open_wizard else base_url

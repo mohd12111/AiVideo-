@@ -234,6 +234,7 @@ def get_studio_settings() -> dict[str, Any]:
         "default_valid_days": 14,
         "theme": "light",
         "auto_check_updates": True,
+        "allow_mobile_lan": True,
         "desktop_wizard_completed": bool(st.get("desktop_wizard_completed")),
     }
     saved = st.get("studio_settings") if isinstance(st.get("studio_settings"), dict) else {}
@@ -250,7 +251,7 @@ def save_studio_settings(updates: dict[str, Any]) -> dict[str, Any]:
     allowed = {
         "studio_name", "studio_email", "studio_phone", "studio_address", "studio_website",
         "default_currency", "default_tax_pct", "default_advance_pct", "default_valid_days",
-        "theme", "auto_check_updates",
+        "theme", "auto_check_updates", "allow_mobile_lan",
     }
     st = load_wizard_state()
     cur = st.get("studio_settings") if isinstance(st.get("studio_settings"), dict) else {}
