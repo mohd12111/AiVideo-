@@ -352,8 +352,17 @@
       position: fixed; inset: 0; background: rgba(15, 23, 42, 0.36); z-index: 35;
     }
     .drawer-backdrop[hidden] { display: none; }
-    .video-thumb-wrap { position: relative; background: #0f172a; aspect-ratio: 16 / 9; overflow: hidden; }
-    .video-thumb-wrap video, .video-thumb-wrap img { width: 100%; height: 100%; object-fit: cover; display: block; }
+    .video-thumb-wrap { position: relative; background: #0f172a; aspect-ratio: 16 / 9; overflow: hidden; display: flex; align-items: center; justify-content: center; }
+    .video-thumb-wrap video, .video-thumb-wrap img { width: 100%; height: 100%; object-fit: contain; object-position: center; display: block; background: #0f172a; }
+    .video-play-overlay {
+      position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
+      background: rgba(15, 23, 42, 0.18); opacity: 0.85; transition: opacity var(--t-fast), background var(--t-fast); pointer-events: none;
+    }
+    .video-thumb-wrap:hover .video-play-overlay { opacity: 1; background: rgba(15, 23, 42, 0.34); }
+    .video-play-circle {
+      width: 44px; height: 44px; border-radius: 999px; background: rgba(255, 255, 255, 0.94); color: var(--accent);
+      display: flex; align-items: center; justify-content: center; box-shadow: 0 4px 16px rgba(15,23,42,0.28);
+    }
     .video-thumb-badge { position: absolute; top: 8px; left: 8px; z-index: 2; }
     .video-card-body { padding: 11px 12px; display: flex; flex-direction: column; gap: 4px; flex: 1; }
     .video-card-title { font-size: 13px; font-weight: 700; color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -715,14 +724,14 @@
             </div>
 
             <div class="cp-folder-pane" id="cpFolder-previews" hidden>
-              <div style="margin-bottom:8px;"><strong>Previews</strong></div>
-              <video id="cpPreviewPlayer" class="player" controls preload="metadata" style="margin-bottom:10px;"></video>
+              <div style="margin-bottom:10px;"><strong>Previews</strong></div>
+              <video id="cpPreviewPlayer" class="player" controls preload="metadata" hidden></video>
               <div id="cpPreviewList" class="video-grid"></div>
             </div>
 
             <div class="cp-folder-pane" id="cpFolder-finals" hidden>
-              <div style="margin-bottom:8px;"><strong>Final Exports</strong></div>
-              <video id="cpFinalPlayer" class="player" controls preload="metadata" style="margin-bottom:10px;"></video>
+              <div style="margin-bottom:10px;"><strong>Final Exports</strong></div>
+              <video id="cpFinalPlayer" class="player" controls preload="metadata" hidden></video>
               <div id="cpFinalList" class="video-grid"></div>
             </div>
 
@@ -1586,7 +1595,7 @@
         const isImg = /\.(jpg|jpeg|png|webp|gif)$/i.test(f.name || "");
         const thumb = isImg
           ? `<img src="${esc(f.url)}" alt="${esc(f.name)}" loading="lazy" />`
-          : `<video src="${esc(f.url)}#t=0.5" preload="metadata" muted playsinline></video>`;
+          : `<video src="${esc(f.url)}#t=0.5" preload="metadata" muted playsinline></video><div class="video-play-overlay"><span class="video-play-circle"><svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><polygon points="6,4 20,12 6,20"/></svg></span></div>`;
         const badge = opts.badge ? `<span class="badge ${esc(opts.badge)} video-thumb-badge">${esc(opts.badge)}</span>` : "";
         return `<div class="video-card">
           <div class="video-thumb-wrap" ${isImg ? "" : `style="cursor:pointer;" onclick="openVideoModal('${esc(f.url)}','${esc(f.name)}','${esc(state.client)} · ${fmtSize(f.size_bytes)}','${esc(state.client)}','${esc(state.episode)}')"`}>${badge}${thumb}</div>
@@ -1682,20 +1691,12 @@
         if ((m.previews || []).length) renderVideoCards($("cpPreviewList"), m.previews, { playId: "cpPreviewPlayer", badge: "PREVIEW" });
         else $("cpPreviewList").innerHTML = emptyCardHtml("No previews yet", "Rendered draft previews will appear here for review and download.");
       }
-      if ($("cpPreviewPlayer")) {
-        const hasP = Boolean((m.previews || []).length);
-        $("cpPreviewPlayer").hidden = !hasP;
-        if (hasP) $("cpPreviewPlayer").src = m.previews[0].url; else $("cpPreviewPlayer").removeAttribute("src");
-      }
+      if ($("cpPreviewPlayer")) { $("cpPreviewPlayer").hidden = true; $("cpPreviewPlayer").removeAttribute("src"); }
       if ($("cpFinalList")) {
-        if ((m.finals || []).length) renderVideoCards($("cpFinalList"), m.finals, { playId: "cpFinalPlayer", badge: "FINAL" });
+        if ((m.finals || []).length) renderVideoCards($("cpFinalList"), m.finals, { badge: "FINAL" });
         else $("cpFinalList").innerHTML = emptyCardHtml("No final exports yet", "Approved 1080p / 4K final masters will appear here.");
       }
-      if ($("cpFinalPlayer")) {
-        const hasF = Boolean((m.finals || []).length);
-        $("cpFinalPlayer").hidden = !hasF;
-        if (hasF) $("cpFinalPlayer").src = m.finals[0].url; else $("cpFinalPlayer").removeAttribute("src");
-      }
+      if ($("cpFinalPlayer")) { $("cpFinalPlayer").hidden = true; $("cpFinalPlayer").removeAttribute("src"); }
       if ($("cpThumbGrid")) {
         if ((m.thumbnails || []).length) renderThumbCards($("cpThumbGrid"), m.thumbnails);
         else $("cpThumbGrid").innerHTML = emptyCardHtml("No thumbnails yet", "Upload thumbnail designs to keep them organized with this client.", `<button type="button" class="btn btn-sm btn-accent" style="margin-top:4px;" onclick="document.getElementById('cpThumbUpload').click()">+ Add Thumbnail</button>`);
@@ -2244,6 +2245,7 @@
             <div class="video-thumb-wrap" style="cursor:pointer;" onclick="openVideoModal('${esc(v.url)}','${esc(v.name)}','${esc(v.client_name)} · ${esc(v.modified)}','${esc(v.client)}','${esc(v.episode)}')">
               <span class="badge ${v.kind === "FINAL" ? "FINAL" : "PREVIEW"} video-thumb-badge">${esc(v.kind)}</span>
               <video src="${esc(v.url)}#t=0.5" preload="metadata" muted playsinline></video>
+              <div class="video-play-overlay"><span class="video-play-circle"><svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><polygon points="6,4 20,12 6,20"/></svg></span></div>
             </div>
             <div class="video-card-body">
               <div class="video-card-title" title="${esc(v.name)}">${esc(v.name)}</div>
