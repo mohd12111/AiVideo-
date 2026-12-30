@@ -312,6 +312,15 @@ def _collect_episode_manifest(c_root: Path, client: str, episode: str) -> dict[s
             "human_realism_md": hr_md,
             "storyboard_sheet_url": _media_url(c_root, cdir.name, sb_sheet) if sb_sheet.exists() else "",
             "storyboard_review_url": _media_url(c_root, cdir.name, sb_review) if sb_review.exists() else "",
+            "plan_summary": {
+                "status": str(plan.get("status") or ""),
+                "version": plan.get("plan_version"),
+                "captions": (plan.get("settings") or {}).get("captions") or {},
+                "camera": (plan.get("settings") or {}).get("camera_and_focus") or {},
+                "transitions": (plan.get("settings") or {}).get("transitions") or {},
+                "export": (plan.get("settings") or {}).get("export") or {},
+                "storyboard": list(plan.get("storyboard") or [])[:40],
+            } if plan else None,
         },
         "commands": commands,
     }

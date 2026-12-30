@@ -328,6 +328,16 @@
     .sub-card:hover, .sub-card.active { border-color: var(--accent); background: var(--accent-soft); }
     .sub-price { font-size: 20px; font-weight: 800; color: var(--accent); }
     .logo-preview { width: 54px; height: 54px; object-fit: contain; border-radius: 10px; border: 1px solid var(--line); background: #fff; padding: 4px; }
+    .sb-summary-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(155px, 1fr)); gap: 10px; margin-bottom: 14px; }
+    .sb-kv { background: #f8fafc; border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; }
+    .sb-kv .k { font-size: 10.5px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; color: var(--muted); }
+    .sb-kv .v { font-size: 13.5px; font-weight: 700; color: var(--text); margin-top: 2px; word-break: break-word; }
+    .sb-scene-list { display: flex; flex-direction: column; gap: 8px; }
+    .sb-scene { display: grid; grid-template-columns: 76px minmax(0, 1fr) auto; gap: 12px; align-items: start; background: #f8fafc; border: 1px solid var(--line); border-radius: 10px; padding: 11px 13px; }
+    .sb-time { font-family: var(--font-mono); font-size: 12px; font-weight: 700; color: var(--accent); background: var(--accent-soft); border: 1px solid #bfdbfe; border-radius: 7px; padding: 4px 8px; text-align: center; }
+    .sb-raw-details { border: 1px solid var(--line); border-radius: 10px; background: #f8fafc; padding: 10px 12px; margin-top: 14px; }
+    .sb-raw-details summary { cursor: pointer; font-weight: 700; font-size: 13px; color: #334155; }
+    @media (max-width: 640px) { .sb-scene { grid-template-columns: 1fr; } }
     .pipe-toolbar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-3); margin-bottom: var(--space-3); }
     .pipe-filters { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
     .pipe-tabs { display: inline-flex; gap: 4px; padding: 4px; border-radius: 10px; background: var(--surface-2); border: 1px solid var(--line); }
@@ -744,15 +754,31 @@
             </div>
 
             <div class="cp-folder-pane" id="cpFolder-plan" hidden>
-              <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:10px;">
-                <strong>Storyboard &amp; Edit Plan</strong>
-                <a id="cpReviewLink" class="btn btn-sm btn-soft" href="#" target="_blank" rel="noopener" hidden>Open Review Sheet</a>
+              <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:12px;">
+                <div>
+                  <strong style="font-size:15px;">Storyboard &amp; Edit Plan</strong>
+                  <div class="ep-sub" id="cpPlanStatusLine">Review the plan settings, visual sheet, and scene-by-scene breakdown</div>
+                </div>
+                <div style="display:flex;gap:8px;flex-wrap:wrap;">
+                  <a id="cpReviewLink" class="btn btn-sm btn-accent" href="#" target="_blank" rel="noopener" hidden>Open Review Sheet</a>
+                </div>
               </div>
-              <div id="cpSbSheet" style="margin-bottom:10px;"></div>
-              <div class="grid-2">
-                <pre id="cpPlanMd" class="doc-pre">No plan yet.</pre>
-                <pre id="cpSbMd" class="doc-pre">No storyboard yet.</pre>
+              <div id="cpPlanSummaryGrid" class="sb-summary-grid"></div>
+              <div style="margin-bottom:14px;">
+                <div style="font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:0.05em;color:var(--muted);margin-bottom:8px;">Visual Storyboard Sheet</div>
+                <div id="cpSbSheet"></div>
               </div>
+              <div style="margin-bottom:10px;">
+                <div style="font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:0.05em;color:var(--muted);margin-bottom:8px;">Scene-by-Scene Breakdown</div>
+                <div id="cpSceneList" class="sb-scene-list"></div>
+              </div>
+              <details class="sb-raw-details">
+                <summary>View Raw Markdown Documents (PRE_EDIT_PLAN.md &amp; STORYBOARD.md)</summary>
+                <div class="grid-2" style="margin-top:10px;">
+                  <div><div class="ep-sub" style="margin-bottom:4px;font-weight:700;">PRE_EDIT_PLAN.md</div><pre id="cpPlanMd" class="doc-pre">No plan yet.</pre></div>
+                  <div><div class="ep-sub" style="margin-bottom:4px;font-weight:700;">STORYBOARD.md</div><pre id="cpSbMd" class="doc-pre">No storyboard yet.</pre></div>
+                </div>
+              </details>
             </div>
 
             <div class="cp-folder-pane" id="cpFolder-others" hidden>
@@ -1711,10 +1737,54 @@
       }
       if ($("cpPublishList")) renderFileRows($("cpPublishList"), m.publish_pack, { allowDelete: false });
       if ($("cpQaSheets")) $("cpQaSheets").innerHTML = m.qa_sheets?.length ? m.qa_sheets.map((q) => `<img class="sheet-img" src="${esc(q.url)}" alt="${esc(q.name)}" />`).join("") : '<div class="empty">No QA sheets yet.</div>';
+      // Render clear, structured Storyboard & Plan view
+      const ps = m.artifacts?.plan_summary;
+      if ($("cpPlanStatusLine")) {
+        $("cpPlanStatusLine").textContent = ps
+          ? `Status: ${(ps.status || "DRAFT").toUpperCase()}${ps.version ? " · Plan v" + ps.version : ""} · ${(ps.storyboard || []).length} scene(s)`
+          : "Review the plan settings, visual sheet, and scene-by-scene breakdown";
+      }
+      if ($("cpPlanSummaryGrid")) {
+        if (ps) {
+          const fmt = (v) => String(v || "Auto").replace(/_/g, " ");
+          const items = [
+            { k: "Status", v: (ps.status || "draft").toUpperCase() },
+            { k: "Captions", v: `${fmt(ps.captions?.style)} · ${fmt(ps.captions?.placement)}` },
+            { k: "Camera", v: fmt(ps.camera?.style || ps.camera?.motion || ps.camera?.focus_mode) },
+            { k: "Transitions", v: fmt(ps.transitions?.default_style || ps.transitions?.style) },
+            { k: "Hook Score", v: m.scores?.hook_score ?? "—" },
+            { k: "Realism Score", v: m.scores?.human_realism_score ?? "—" },
+          ];
+          $("cpPlanSummaryGrid").innerHTML = items.map((x) => `<div class="sb-kv"><div class="k">${esc(x.k)}</div><div class="v">${esc(x.v)}</div></div>`).join("");
+        } else {
+          $("cpPlanSummaryGrid").innerHTML = "";
+        }
+      }
+      if ($("cpSceneList")) {
+        const scenes = (ps && ps.storyboard) || [];
+        $("cpSceneList").innerHTML = scenes.length
+          ? scenes.map((sc, i) => {
+            const t = sc.time_range || sc.start_end || (sc.start != null ? `${Number(sc.start).toFixed(1)}s–${Number(sc.end ?? sc.start).toFixed(1)}s` : `Scene ${i + 1}`);
+            const role = sc.role || sc.beat || sc.section || `Scene ${i + 1}`;
+            const line = sc.caption || sc.text || sc.spoken || sc.line || sc.description || sc.visual || "";
+            const visual = sc.visual || sc.broll || sc.action || "";
+            const tx = sc.transition || "";
+            return `<div class="sb-scene">
+              <div class="sb-time">${esc(t)}</div>
+              <div style="min-width:0;">
+                <div style="font-weight:700;font-size:13.5px;color:var(--text);">${esc(role)}</div>
+                ${line ? `<div style="font-size:13px;color:#1e293b;margin-top:2px;">${esc(line)}</div>` : ""}
+                ${visual && visual !== line ? `<div class="ep-sub" style="margin-top:2px;">Visual: ${esc(visual)}</div>` : ""}
+              </div>
+              ${tx ? `<span class="badge PLANNED">${esc(String(tx).replace(/_/g, " "))}</span>` : `<span></span>`}
+            </div>`;
+          }).join("")
+          : '<div class="empty">No scene breakdown yet.</div>';
+      }
       if ($("cpSbSheet")) {
         $("cpSbSheet").innerHTML = m.artifacts?.storyboard_sheet_url
-          ? `<img class="sheet-img" src="${esc(m.artifacts.storyboard_sheet_url)}" alt="Storyboard contact sheet" />`
-          : '<div class="empty">No storyboard yet.</div>';
+          ? `<a href="${esc(m.artifacts.storyboard_sheet_url)}" target="_blank" rel="noopener"><img class="sheet-img" src="${esc(m.artifacts.storyboard_sheet_url)}" alt="Storyboard contact sheet" /></a>`
+          : emptyCardHtml("No storyboard sheet yet", "Once a plan is generated from your AI IDE or CLI, the visual storyboard sheet appears here.");
       }
       const cpRev = $("cpReviewLink");
       if (cpRev) { if (m.artifacts?.storyboard_review_url) { cpRev.href = m.artifacts.storyboard_review_url; cpRev.hidden = false; } else cpRev.hidden = true; }
