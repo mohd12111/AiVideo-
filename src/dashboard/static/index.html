@@ -972,7 +972,29 @@
                     <strong>Script-to-Avatar Director (Zero Offline Models)</strong>
                     <div class="ep-sub">Add cues or let Open Video Studio auto-detect emotions, hands, legs &amp; pauses</div>
                   </div>
-                  <button type="button" class="btn btn-sm btn-accent" id="avBuildBtn">Build Kaggle &amp; Colab Notebooks</button>
+                  <button type="button" class="btn btn-sm btn-soft" id="avBuildBtn">Download .ipynb Only</button>
+                  <button type="button" class="btn btn-sm btn-accent" id="avRunKaggleBtn">Run Auto on Kaggle GPU</button>
+                </div>
+                <div id="avKaggleAuthBox" style="border:1px solid var(--line);border-radius:10px;padding:10px 12px;background:#f8fafc;margin-bottom:10px;">
+                  <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;">
+                    <span class="ep-sub" id="avKaggleStatusText">Checking Kaggle connection...</span>
+                    <button type="button" class="btn btn-sm" id="avToggleAuthBtn" hidden>Update Token</button>
+                  </div>
+                  <div id="avKaggleAuthForm" class="form-row" style="margin-top:8px;" hidden>
+                    <label class="field">Kaggle Username<input type="text" id="kUserInput" placeholder="your-kaggle-username" /></label>
+                    <label class="field">Kaggle API Key<input type="password" id="kKeyInput" placeholder="from kaggle.com/settings → Create New Token" /></label>
+                    <div style="display:flex;align-items:flex-end;">
+                      <button type="button" class="btn btn-sm btn-accent" id="kSaveAuthBtn">Save Token</button>
+                    </div>
+                  </div>
+                </div>
+                <div id="avKaggleProgressWrap" hidden style="margin-bottom:10px;">
+                  <div style="display:flex;justify-content:space-between;font-size:12px;font-weight:700;margin-bottom:4px;">
+                    <span id="avKaggleStep">Starting...</span>
+                    <span id="avKagglePct" class="tabular">0%</span>
+                  </div>
+                  <div class="wiz-progress"><span id="avKaggleBar"></span></div>
+                  <pre class="wiz-log" id="avKaggleLog" style="margin-top:8px;max-height:150px;"></pre>
                 </div>
                 <div style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:8px;">
                   <button type="button" class="btn btn-sm" onclick="insertAvTag('[laugh]')">+ Laugh</button>
@@ -3181,8 +3203,78 @@
       await loadAvatarPack();
       toast("Kaggle & Colab notebooks generated!");
     });
+    let _kagglePoll = null;
+    async function loadKaggleStatus() {
+      const r = await fetch("/api/avatar/kaggle/status");
+      if (!r.ok) return;
+      const d = await r.json();
+      const auth = d.auth || {};
+      const job = d.job || {};
+      if ($("avKaggleStatusText")) {
+        $("avKaggleStatusText").innerHTML = auth.configured
+          ? `Kaggle Connected: <strong>${esc(auth.username)}</strong> (one-click GPU automation ready)`
+          : `One-time setup: enter your free <strong>Kaggle Username &amp; API Key</strong> (saved locally in ~/.kaggle/kaggle.json)`;
+      }
+      if ($("avKaggleAuthForm")) $("avKaggleAuthForm").hidden = auth.configured;
+      if ($("avToggleAuthBtn")) $("avToggleAuthBtn").hidden = !auth.configured;
+      if (job.running || (job.logs && job.logs.length)) {
+        if ($("avKaggleProgressWrap")) $("avKaggleProgressWrap").hidden = false;
+        if ($("avKaggleStep")) $("avKaggleStep").textContent = job.step || job.status;
+        if ($("avKagglePct")) $("avKagglePct").textContent = `${job.progress || 0}%`;
+        if ($("avKaggleBar")) $("avKaggleBar").style.width = `${job.progress || 0}%`;
+        if ($("avKaggleLog")) {
+          $("avKaggleLog").textContent = (job.logs || []).join("\n");
+          $("avKaggleLog").scrollTop = $("avKaggleLog").scrollHeight;
+        }
+      }
+      if (!job.running && _kagglePoll) {
+        clearInterval(_kagglePoll);
+        _kagglePoll = null;
+        if ($("avRunKaggleBtn")) $("avRunKaggleBtn").disabled = false;
+        if (job.status === "done") {
+          toast(`Done! Imported ${(job.imported_clips || []).length} clip(s) into Raw.`);
+          loadEpisode();
+        }
+      }
+    }
+    if ($("avToggleAuthBtn")) $("avToggleAuthBtn").addEventListener("click", () => {
+      $("avKaggleAuthForm").hidden = !$("avKaggleAuthForm").hidden;
+    });
+    if ($("kSaveAuthBtn")) $("kSaveAuthBtn").addEventListener("click", async () => {
+      const r = await fetch("/api/avatar/kaggle/auth", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ username: $("kUserInput").value.trim(), key: $("kKeyInput").value.trim() }),
+      });
+      const d = await r.json();
+      if (r.ok) { $("kKeyInput").value = ""; toast("Kaggle token saved!"); loadKaggleStatus(); }
+      else toast(d.error || "Could not save token");
+    });
+    if ($("avRunKaggleBtn")) $("avRunKaggleBtn").addEventListener("click", async () => {
+      if (!state.client) { toast("Select a client first"); return; }
+      const script = ($("avScriptInput")?.value || "").trim();
+      if (!script) { toast("Paste your script first"); $("avScriptInput")?.focus(); return; }
+      $("avRunKaggleBtn").disabled = true;
+      const r = await fetch(`/api/clients/${encodeURIComponent(state.client)}/avatar/run-kaggle`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ episode: state.episode || "episode_01", script }),
+      });
+      const d = await r.json();
+      if (!r.ok) {
+        $("avRunKaggleBtn").disabled = false;
+        if ($("avKaggleAuthForm")) $("avKaggleAuthForm").hidden = false;
+        toast(d.error || "Could not start Kaggle run");
+        return;
+      }
+      if ($("avKaggleProgressWrap")) $("avKaggleProgressWrap").hidden = false;
+      if (_kagglePoll) clearInterval(_kagglePoll);
+      _kagglePoll = setInterval(loadKaggleStatus, 2500);
+      loadKaggleStatus();
+    });
+
     document.querySelectorAll("#cpFolderTabs .folder-tab").forEach((btn) => {
-      btn.addEventListener("click", () => { if (btn.dataset.folder === "avatar") loadAvatarPack(); });
+      btn.addEventListener("click", () => { if (btn.dataset.folder === "avatar") { loadAvatarPack(); loadKaggleStatus(); } });
     });
 
     if ($("backToClientsBtn")) $("backToClientsBtn").addEventListener("click", () => showView("clients"));

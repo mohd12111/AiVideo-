@@ -619,6 +619,11 @@ def make_handler(c_root: Path):
                 self._send_json({"clients": list_clients_data(c_root)})
                 return
 
+            if path == "/api/avatar/kaggle/status":
+                sys.path.insert(0, str(ROOT / "src" / "avatar"))
+                import kaggle_runner  # noqa: E402
+                self._send_json({"auth": kaggle_runner.get_kaggle_auth(), "job": kaggle_runner.get_job_status()})
+                return
             # /api/clients/<client>/avatar
             m_av = re.fullmatch(r"/api/clients/([^/]+)/avatar", path)
             if m_av:
@@ -907,6 +912,37 @@ def make_handler(c_root: Path):
                         "default_cta": str(data.get("default_cta") or "Contact us"),
                     }, indent=2) + "\n", encoding="utf-8")
                 self._send_json({"ok": True, "slug": slug}, 201)
+                return
+
+            # Save one-time Kaggle API token strictly in ~/.kaggle/kaggle.json
+            if path == "/api/avatar/kaggle/auth":
+                sys.path.insert(0, str(ROOT / "src" / "avatar"))
+                import kaggle_runner  # noqa: E402
+                try:
+                    data = json.loads(self._read_body().decode("utf-8") or "{}")
+                    res = kaggle_runner.save_kaggle_auth(str(data.get("username") or ""), str(data.get("key") or ""))
+                    self._send_json(res, 200 if res.get("ok") else 400)
+                except Exception as exc:
+                    self._send_json({"error": str(exc)}, 400)
+                return
+
+            # 1-Click Automated Kaggle GPU Run (uploads dataset, runs GPU notebook, downloads clips into Raw!)
+            m_avk = re.fullmatch(r"/api/clients/([^/]+)/avatar/run-kaggle", path)
+            if m_avk:
+                sys.path.insert(0, str(ROOT / "src" / "avatar"))
+                import kaggle_runner  # noqa: E402
+                try:
+                    c_slug = safe_slug(urllib.parse.unquote(m_avk.group(1)))
+                    data = json.loads(self._read_body().decode("utf-8") or "{}")
+                    ep_slug = safe_slug(str(data.get("episode") or "episode_01"), "episode_01")
+                    script_text = str(data.get("script") or "").strip()
+                    if not script_text:
+                        self._send_json({"error": "Script text is required"}, 400)
+                        return
+                    res = kaggle_runner.start_kaggle_job(c_slug, ep_slug, script_text, clients_root=c_root)
+                    self._send_json(res, 202 if res.get("ok") else 400)
+                except Exception as exc:
+                    self._send_json({"error": str(exc)}, 400)
                 return
 
             # Build Avatar Timeline + Free Kaggle/Colab Notebooks
