@@ -199,7 +199,16 @@ def _collect_episode_manifest(c_root: Path, client: str, episode: str) -> dict[s
         return items
 
     raw_videos = _list_files(raw_dir, VIDEO_EXTS, recursive=True)
-    broll_files = _list_files(broll_dir, VIDEO_EXTS | IMAGE_EXTS, recursive=True)
+    # Episode-scoped B-roll only (never mix other episodes' or global shared pool files!)
+    ep_broll_dir = broll_dir / ep
+    scene_video_dir = ws / "project_scenes" / ep / "assets" / "video"
+    broll_files = _list_files(ep_broll_dir, VIDEO_EXTS | IMAGE_EXTS, recursive=True)
+    seen_broll_urls = {b["url"] for b in broll_files}
+    if scene_video_dir.exists():
+        for sf in _list_files(scene_video_dir, VIDEO_EXTS, recursive=True):
+            if sf["url"] not in seen_broll_urls:
+                broll_files.append(sf)
+                seen_broll_urls.add(sf["url"])
     previews = _list_files(previews_dir, VIDEO_EXTS, recursive=True)
     # Also check flat previews dir for legacy naming `{ep}*`
     flat_prev = ws / "previews"
@@ -841,7 +850,7 @@ def make_handler(c_root: Path):
                     return
                 brand_kit.ensure_client_tree(cdir, c_slug)
                 if target_kind == "broll":
-                    dest_dir = cdir / "assets" / "broll"
+                    dest_dir = cdir / "assets" / "broll" / ep_slug
                 elif target_kind == "thumbnail":
                     dest_dir = cdir / "03_final_deliveries" / ep_slug / "thumbnails"
                 else:
