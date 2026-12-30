@@ -681,14 +681,21 @@
                 <span class="client-avatar" id="cpClientAvatar">C</span>
                 <div>
                   <h3 style="margin:0;font-size:16px;" id="cpSelectedTitle">Select a Client</h3>
-                  <div class="ep-sub" id="cpSelectedMeta">Choose a project folder to manage files</div>
+                  <div class="ep-sub" id="cpSelectedMeta">Choose an episode folder to manage files</div>
                 </div>
               </div>
               <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
-                <select id="cpEpisodeSelect" aria-label="Select project folder"></select>
-                <button type="button" class="btn btn-sm btn-soft" id="cpNewEpBtn">+ New Folder</button>
+                <select id="cpEpisodeSelect" aria-label="Select project folder" hidden></select>
+                <button type="button" class="btn btn-sm" id="cpBackToEpsBtn" hidden>&larr; All Episodes</button>
+                <button type="button" class="btn btn-sm btn-soft" id="cpNewEpBtn">+ New Episode</button>
               </div>
             </div>
+            <!-- Separate Episode Folder Cards Grid -->
+            <div id="cpEpisodesGridWrap">
+              <div id="cpEpisodesGrid" class="client-grid"></div>
+            </div>
+            <!-- Selected Episode Inner Folder Tabs -->
+            <div id="cpEpisodeFilesWrap" hidden>
             <div class="folder-tabs" role="tablist" aria-label="Client folders" id="cpFolderTabs">
               <button type="button" class="folder-tab" data-folder="raw" aria-selected="true">Raw <span class="tab-pill" id="pillRaw">0</span></button>
               <button type="button" class="folder-tab" data-folder="previews" aria-selected="false">Previews <span class="tab-pill" id="pillPreviews">0</span></button>
@@ -788,6 +795,7 @@
                 <textarea id="cpNotes" rows="3" placeholder="Tone of voice, forbidden words, preferred caption style, delivery notes..."></textarea>
               </label>
             </div>
+            </div><!-- /cpEpisodeFilesWrap -->
           </div>
         </div>
       </section>
@@ -1430,21 +1438,71 @@
       if ($("cpFinalPlayer")) { $("cpFinalPlayer").removeAttribute("src"); $("cpFinalPlayer").hidden = true; }
     }
 
-    async function loadProjects() {
+    function showClientEpisodesGrid() {
+      if ($("cpEpisodesGridWrap")) $("cpEpisodesGridWrap").hidden = false;
+      if ($("cpEpisodeFilesWrap")) $("cpEpisodeFilesWrap").hidden = true;
+      if ($("cpBackToEpsBtn")) $("cpBackToEpsBtn").hidden = true;
+      renderClientEpisodeCards();
+      setClientHeader(state.client, `${state.projects.length} episode folder${state.projects.length === 1 ? "" : "s"} — click a folder to open`);
+    }
+
+    function openClientEpisodeFiles(ep) {
+      state.episode = ep;
+      if ($("cpEpisodesGridWrap")) $("cpEpisodesGridWrap").hidden = true;
+      if ($("cpEpisodeFilesWrap")) $("cpEpisodeFilesWrap").hidden = false;
+      if ($("cpBackToEpsBtn")) $("cpBackToEpsBtn").hidden = false;
+      loadEpisode();
+    }
+    window.openClientEpisodeFiles = openClientEpisodeFiles;
+
+    function renderClientEpisodeCards() {
+      const grid = $("cpEpisodesGrid");
+      if (!grid) return;
+      if (!state.projects.length) {
+        grid.innerHTML = emptyCardHtml("No episode folders yet", "Create your first episode folder to organize Raw, Previews, Finals & Thumbnails.", `<button type="button" class="btn btn-sm btn-accent" style="margin-top:4px;" onclick="document.getElementById('cpNewEpBtn').click()">+ New Episode</button>`);
+        return;
+      }
+      grid.innerHTML = state.projects.map((p) => `
+        <button type="button" class="client-card" onclick="openClientEpisodeFiles('${esc(p.episode)}')">
+          <div class="client-card-top">
+            <span class="client-avatar" style="background:var(--accent-soft);color:var(--accent);width:40px;height:40px;">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>
+            </span>
+            <div style="min-width:0;flex:1;">
+              <div style="font-weight:700;font-size:14px;color:var(--text);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${esc(p.episode)}</div>
+              <div class="ep-sub tabular">v${p.latest_version} · ${p.raw_count} raw · ${p.preview_count} prev · ${p.final_count} final</div>
+            </div>
+            <span class="badge ${esc(p.status)}">${esc(p.status)}</span>
+          </div>
+          <div class="client-card-foot">
+            <span class="ep-sub">Raw · Previews · Finals · Thumbs</span>
+            <span>Open &rarr;</span>
+          </div>
+        </button>`).join("");
+    }
+
+    async function loadProjects(openEpImmediately = false) {
       if (!state.client) return;
       const r = await fetch(`/api/clients/${encodeURIComponent(state.client)}/projects`);
       const d = await r.json();
       state.projects = d.projects || [];
+      renderClientEpisodeCards();
       const list = $("epList");
       if (!state.projects.length) {
         if (list) list.innerHTML = '<div class="empty">No folders yet.</div>';
         const sel = $("cpEpisodeSelect");
         if (sel) sel.innerHTML = '<option value="">No project folders</option>';
-        setClientHeader(state.client, "No project folders yet — upload a raw file or click + New Folder");
+        showClientEpisodesGrid();
+        setClientHeader(state.client, "No episode folders yet — click + New Episode");
         clearClientFolderViews();
         return;
       }
       if (!state.episode || !state.projects.some((p) => p.episode === state.episode)) state.episode = state.projects[0].episode;
+      if (openEpImmediately) {
+        openClientEpisodeFiles(state.episode);
+      } else {
+        showClientEpisodesGrid();
+      }
       if (list) {
         list.innerHTML = state.projects.map((p) => `
           <button type="button" class="ep-btn" data-ep="${esc(p.episode)}" aria-current="${state.view === "episode" && p.episode === state.episode}">
@@ -1457,7 +1515,6 @@
           loadEpisode();
         }));
       }
-      await loadEpisode();
     }
 
     function mediaRelFromUrl(url, clientSlug) {
@@ -2115,9 +2172,10 @@
         opt.value = state.episode; opt.textContent = state.episode; opt.selected = true;
         sel.appendChild(opt);
       }
-      setClientHeader(state.client, `Folder: ${state.episode} · Ready for upload`);
+      setClientHeader(state.client, `Episode: ${state.episode} · Ready for upload`);
       clearClientFolderViews();
-      toast(`Folder ready: ${state.episode}`);
+      openClientEpisodeFiles(state.episode);
+      toast(`Episode folder ready: ${state.episode}`);
     });
     if ($("newEpBtn")) $("newEpBtn").addEventListener("click", openFolderModal);
     if ($("cpNewEpBtn")) $("cpNewEpBtn").addEventListener("click", openFolderModal);
@@ -2313,7 +2371,7 @@
       state.episode = episode || "";
       if ($("clientSelect")) $("clientSelect").value = clientSlug;
       showView("folders");
-      await Promise.all([loadProjects(), loadQuotes(), loadClientProfile()]);
+      await Promise.all([loadProjects(Boolean(episode)), loadQuotes(), loadClientProfile()]);
     };
 
     function renderSubscriptionPlans() {
@@ -2399,6 +2457,7 @@
     });
     document.addEventListener("keydown", (e) => { if (e.key === "Escape" && $("leadModal") && !$("leadModal").hidden) closeLeadModal(); });
 
+    if ($("cpBackToEpsBtn")) $("cpBackToEpsBtn").addEventListener("click", showClientEpisodesGrid);
     if ($("backToClientsBtn")) $("backToClientsBtn").addEventListener("click", () => showView("clients"));
     showView("dashboard");
     Promise.all([loadPricing(), loadSettings(), loadClients(), loadLeads(), loadRecentEdits(), loadPipeline()]).then(() => {
