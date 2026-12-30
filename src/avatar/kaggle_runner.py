@@ -150,10 +150,13 @@ def _run_k(cmd: list[str], cwd: Path | None = None) -> tuple[int, str]:
     return proc.returncode, out
 
 
-def start_kaggle_job(client: str, episode: str, script_text: str, clients_root: Path | None = None) -> dict[str, Any]:
+def start_kaggle_job(client: str, episode: str, script_text: str, clients_root: Path | None = None, username_override: str = "") -> dict[str, Any]:
     auth = get_kaggle_auth()
     if not auth["configured"]:
-        return {"ok": False, "error": "Kaggle API token not configured yet. Save your Kaggle Username & API Key above."}
+        return {"ok": False, "error": "Kaggle API token not configured yet. Save your Kaggle token first."}
+    username = (username_override or auth["username"] or os.environ.get("KAGGLE_USERNAME", "")).strip()
+    if not username:
+        return {"ok": False, "error": "Kaggle username is required to create the private dataset & notebook."}
 
     with _JOB_LOCK:
         if _JOB["running"]:
@@ -173,7 +176,6 @@ def start_kaggle_job(client: str, episode: str, script_text: str, clients_root: 
     c_root = (clients_root or CLIENTS_DIR).resolve()
     c_slug = safe_slug(client)
     ep_slug = safe_slug(episode, "episode_01")
-    username = auth["username"]
 
     def _worker() -> None:
         try:
