@@ -28,14 +28,17 @@ Use this skill inside **Antigravity, VS Code, Codex, Cursor, or Claude Code** wh
      - **Hands:** `[wave]`, `[open_palm]`, `[point]`, `[count_1_2_3]`, `[chest_touch]`, `[shrug]`, `[rest]`
      - **Body / Legs:** `[walk_in]`, `[walk]`, `[step_forward]`, `[weight_shift]`, `[sit_talk]`, `[stand_still]`
 
-3. **Run on Free Cloud GPU (Zero Local Downloads):**
-   - **Kaggle (recommended — 30 free GPU hrs/week, 2× T4 16 GB):**
-     1. Create a **Private Dataset** on Kaggle with your `photos/` and `voice/`.
-     2. Upload `ovs_avatar_<ep>_kaggle.ipynb` → Settings → Accelerator: **GPU T4 ×2**, Internet: **On**.
-     3. Run cells → download `ovs_avatar_clips.zip` from the **Output** tab.
-   - **Google Colab (Free T4 16 GB):**
-     1. Upload `ovs_avatar_<ep>_colab.ipynb` → Runtime → Change runtime type → **T4 GPU**.
-     2. Run cells → upload photos/voice when prompted → auto-downloads `ovs_avatar_clips.zip`.
+3. **Run Automatically on Free Kaggle GPU (via Agent / CLI — NOT Dashboard!):**
+   - Dashboard stays strictly for **uploading photos/voice/scripts & viewing outputs**.
+   - **One-time Kaggle auth** (saved locally in `~/.kaggle/kaggle.json`, never in repo or Dashboard):
+     ```bash
+     python ovs.py avatar auth --username <kaggle_username> --key <kaggle_api_key>
+     ```
+   - **Automated end-to-end Kaggle run** (uploads private dataset → runs free T4 GPU notebook → polls status → downloads & extracts `scene_*.mp4` straight into `clients/<client>/01_raw_uploads/<ep>/`):
+     ```bash
+     python ovs.py avatar run-kaggle --client <client_slug> --episode <ep> --script <script.txt>
+     ```
+   - **Google Colab backup (manual browser run):** upload `ovs_avatar_<ep>_colab.ipynb` → Runtime: **T4 GPU** → run cells → download `ovs_avatar_clips.zip`.
 
 4. **Import & Finish in Open Video Studio:**
    - Unzip generated `scene_*.mp4` clips into `clients/<client>/01_raw_uploads/<ep>/`.

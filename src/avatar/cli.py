@@ -84,9 +84,43 @@ def main() -> None:
     p_nb.add_argument("--script", required=True)
     p_nb.add_argument("--platform", choices=("kaggle", "colab", "both"), default="both")
 
+    p_auth = sub.add_parser("auth", help="Save Kaggle API token locally in ~/.kaggle/kaggle.json")
+    p_auth.add_argument("--username", default="")
+    p_auth.add_argument("--key", default="")
+
+    p_run = sub.add_parser("run-kaggle", help="Automate private dataset upload, free Kaggle T4 run & import clips")
+    p_run.add_argument("--client", required=True)
+    p_run.add_argument("--episode", default="episode_01")
+    p_run.add_argument("--script", required=True)
+
     args = ap.parse_args()
     if args.action == "pack":
         sys.exit(cmd_pack(args.client))
+    if args.action == "auth":
+        import kaggle_runner  # noqa: E402
+        if args.username and args.key:
+            print(json.dumps(kaggle_runner.save_kaggle_auth(args.username, args.key), indent=2))
+        else:
+            print(json.dumps(kaggle_runner.get_kaggle_auth(), indent=2))
+        sys.exit(0)
+    if args.action == "run-kaggle":
+        import time as _t
+        import kaggle_runner  # noqa: E402
+        sp = Path(args.script)
+        script_text = sp.read_text(encoding="utf-8-sig") if sp.exists() else str(args.script)
+        res = kaggle_runner.start_kaggle_job(args.client, args.episode, script_text)
+        if not res.get("ok"):
+            print(json.dumps(res, indent=2), file=sys.stderr)
+            sys.exit(1)
+        last_len = 0
+        while True:
+            st = kaggle_runner.get_job_status()
+            for ln in st["logs"][last_len:]:
+                print(ln, flush=True)
+            last_len = len(st["logs"])
+            if not st["running"]:
+                sys.exit(0 if st["status"] == "done" else 1)
+            _t.sleep(2)
 
     sp = Path(args.script)
     script_text = sp.read_text(encoding="utf-8-sig") if sp.exists() else str(args.script)
