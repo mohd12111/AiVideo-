@@ -36,6 +36,7 @@ import script_director  # noqa: E402
 
 NO_WIN = subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0
 KAGGLE_JSON = Path.home() / ".kaggle" / "kaggle.json"
+KAGGLE_TOKEN = Path.home() / ".kaggle" / "access_token"
 
 _JOB_LOCK = threading.Lock()
 _JOB: dict[str, Any] = {
@@ -65,30 +66,52 @@ def _find_kaggle_exe() -> str | None:
 
 def get_kaggle_auth() -> dict[str, Any]:
     username = os.environ.get("KAGGLE_USERNAME", "").strip()
-    has_key = bool(os.environ.get("KAGGLE_KEY", "").strip())
+    has_key = bool(os.environ.get("KAGGLE_KEY", "").strip() or os.environ.get("KAGGLE_API_TOKEN", "").strip())
+    token_mode = "env" if has_key else ""
+    if KAGGLE_TOKEN.exists():
+        try:
+            tok = KAGGLE_TOKEN.read_text(encoding="utf-8-sig").strip()
+            if tok:
+                has_key = True
+                token_mode = "access_token"
+        except Exception:
+            pass
     if KAGGLE_JSON.exists():
         try:
             d = json.loads(KAGGLE_JSON.read_text(encoding="utf-8-sig"))
             username = username or str(d.get("username") or "").strip()
-            has_key = has_key or bool(str(d.get("key") or "").strip())
+            if not has_key and str(d.get("key") or "").strip():
+                has_key = True
+                token_mode = "kaggle_json"
         except Exception:
             pass
     cli_path = _find_kaggle_exe()
+    configured = bool(has_key and (token_mode in ("access_token", "env") or username))
     return {
-        "configured": bool(username and has_key),
+        "configured": configured,
         "username": username,
+        "token_mode": token_mode,
         "cli_installed": bool(cli_path),
         "cli_path": cli_path or "",
-        "token_file": str(KAGGLE_JSON),
+        "token_file": str(KAGGLE_TOKEN if token_mode == "access_token" else KAGGLE_JSON),
     }
 
 
-def save_kaggle_auth(username: str, api_key: str) -> dict[str, Any]:
-    u = username.strip()
+def save_kaggle_auth(username: str = "", api_key: str = "") -> dict[str, Any]:
     k = api_key.strip()
-    if not u or not k:
-        return {"ok": False, "error": "Both Kaggle username and API key are required."}
-    KAGGLE_JSON.parent.mkdir(parents=True, exist_ok=True)
+    u = username.strip()
+    if not k:
+        return {"ok": False, "error": "Kaggle API key / token is required."}
+    KAGGLE_TOKEN.parent.mkdir(parents=True, exist_ok=True)
+    if k.startswith("KGAT_"):
+        KAGGLE_TOKEN.write_text(k, encoding="utf-8")
+        try:
+            os.chmod(KAGGLE_TOKEN, 0o600)
+        except Exception:
+            pass
+        return {"ok": True, **get_kaggle_auth()}
+    if not u:
+        return {"ok": False, "error": "Legacy Kaggle keys require both username and API key."}
     KAGGLE_JSON.write_text(json.dumps({"username": u, "key": k}, indent=2) + "\n", encoding="utf-8")
     try:
         os.chmod(KAGGLE_JSON, 0o600)
