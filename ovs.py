@@ -60,6 +60,7 @@ COMMANDS: dict[str, Path] = {
     # Planning & Editorial Intelligence (v8.2–v8.5)
     "taste":            SRC / "planning" / "taste_memory.py",
     "cut-plan":         SRC / "planning" / "editorial_cuts.py",
+    "story-review":     SRC / "planning" / "story_review.py",
     "track":            SRC / "planning" / "smart_tracker.py",
     "assemble":         SRC / "planning" / "shoot_assembler.py",
     "retention":        SRC / "planning" / "retention_editor.py",
@@ -79,6 +80,7 @@ COMMANDS: dict[str, Path] = {
     "publish-pack":     SRC / "agency" / "publish_pack.py",
     "quote":            SRC / "agency" / "quotation_maker.py",
     "dashboard":        SRC / "dashboard" / "server.py",
+    "avatar":           SRC / "avatar" / "cli.py",
     "desktop":          SRC / "desktop" / "app.py",
     "wizard":           SRC / "desktop" / "app.py",
     "build-desktop":    SRC / "desktop" / "packager.py",
