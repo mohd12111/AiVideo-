@@ -436,6 +436,152 @@
       .pill-ro { display: none; }
       main { padding: var(--space-4); }
     }
+
+    #panel-dashboard .panel-inner { gap:20px; }
+    #panel-dashboard .grid-4 { grid-template-columns:repeat(4,minmax(0,1fr)); }
+    #panel-dashboard .stat-card {
+      --tone:#2856cc;
+      border-top:3px solid var(--tone);
+      background:linear-gradient(125deg,var(--surface) 55%,color-mix(in srgb,var(--tone) 8%,white));
+    }
+    #panel-dashboard .stat-card:nth-child(2) { --tone:#7340bd; }
+    #panel-dashboard .stat-card:nth-child(3) { --tone:#087565; }
+    #panel-dashboard .stat-card:nth-child(4) { --tone:#a45010; }
+    #panel-dashboard .val { font-size:30px; color:var(--tone); }
+    .edit-tools { display:flex; gap:10px; align-items:center; flex-wrap:wrap; margin:16px 0; }
+    .edit-tools input { flex:1 1 230px; min-width:0; }
+    #editCount { color:var(--muted); font-size:13px; }
+    #dbRecentVideos .empty, #dbClientQuick .empty { grid-column:1/-1; }
+    .video-grid, .client-grid { grid-template-columns:repeat(auto-fill,minmax(min(100%,260px),1fr)); }
+    @media (max-width:1000px) {
+      #panel-dashboard .grid-4 { grid-template-columns:repeat(2,minmax(0,1fr)); }
+    }
+    @media (max-width:560px) {
+      .topbar { padding:9px 10px; gap:4px; }
+      .brand, .top-actions { gap:4px; }
+      .brand-logo { display:none; }
+      .brand h1 { font-size:13px; max-width:80px; }
+      .topbar .btn { padding:6px 8px; font-size:12px; }
+      #panel-dashboard .stat-card { padding:12px; }
+      #panel-dashboard .lbl { font-size:10px; }
+      .edit-tools input { flex-basis:100%; }
+      .edit-tools select { flex:1; }
+    }
+
+    /* Client and episode workspace */
+    main:has(#panel-folders:not([hidden])) .ep-banner { display:none; }
+    #panel-clients, #panel-folders { --ink:#172a49; --wash:#f2f6fc; }
+    :is(#panel-clients,#panel-folders) .card { border-radius:18px; padding:clamp(14px,2vw,26px); }
+    :is(#panel-clients,#panel-folders) .client-card {
+      padding:18px; border-radius:14px; gap:20px; min-width:0;
+      background:white; border:1px solid #dbe3ef; box-shadow:0 3px 10px #162f5610;
+    }
+    :is(#panel-clients,#panel-folders) .client-card:is(:hover,:focus-visible) {
+      border-color:var(--accent); box-shadow:0 6px 16px #16479f1a;
+    }
+    #cpClientCards .client-avatar, #cpClientAvatar { border-radius:14px; box-shadow:inset 0 0 0 1px #0001; }
+    .library-tools { display:flex; align-items:center; gap:10px; flex-wrap:wrap; margin:14px 0 18px; }
+    .library-tools input { flex:1 1 220px; min-width:0; }
+    .library-tools output { color:var(--muted); font-size:13px; }
+    .library-tools select, #cpEpisodeSelect { max-width:100%; }
+    #cpSelectedTitle, #cpSelectedMeta, .cp-folder-pane { overflow-wrap:anywhere; }
+    #cpSelectedTitle { font-size:21px !important; letter-spacing:-.025em; }
+    #cpSelectedMeta { margin-top:4px; }
+    #cpEpisodesGrid .client-card { gap:15px; }
+    .episode-counts { display:grid; grid-template-columns:repeat(3,1fr); width:100%; background:var(--wash); border-radius:10px; padding:10px 0; }
+    .episode-counts span { font-size:12px; color:#52637d; text-align:center; }
+    .episode-counts span+span { border-left:1px solid #dbe3ef; }
+    .episode-counts b { display:block; font-size:18px; color:var(--ink); }
+    #cpFolderTabs { background:var(--wash); padding:6px; border:0; gap:4px; margin:20px 0; }
+    #cpFolderTabs .folder-tab { flex:auto; justify-content:center; border:0; min-height:39px; padding:8px 10px; }
+    #cpFolderTabs .folder-tab[aria-selected=false] { background:transparent; }
+    #cpFolderTabs .folder-tab[aria-selected=false]:hover { background:#e0eafa; }
+    #cpFolderTabs .folder-tab[aria-selected=true] { background:var(--ink); box-shadow:0 2px 6px #142b4e26; }
+    #panel-folders .empty-state, #panel-folders .empty { grid-column:1/-1; }
+    .cp-folder-pane .video-card { border-radius:14px; }
+    .cp-folder-pane strong { color:var(--ink); font-size:15px; }
+    #cpFolder-profile .form-row { gap:16px; }
+    #cpFolder-plan > div:first-child { background:var(--ink); padding:18px; border-radius:14px; }
+    #cpFolder-plan > div:first-child strong { color:white; }
+    #cpPlanStatusLine { color:#cbdcf7; margin-top:5px; }
+    #cpPlanSummaryGrid { grid-template-columns:repeat(3,minmax(0,1fr)); }
+    #cpSceneList { gap:12px; }
+    #cpSceneList .sb-scene { grid-template-columns:minmax(130px,22%) minmax(0,1fr); padding:14px; gap:18px; background:white; border-radius:14px; }
+    .scene-frame { background:#11223d; color:white; display:grid; border-radius:10px; overflow:hidden; text-align:center; }
+    .scene-frame img { width:100%; height:155px; object-fit:contain; }
+    .scene-frame span { padding:9px 4px; font:12px var(--font-mono); }
+    .scene-copy { line-height:1.55; min-width:0; }
+    .scene-copy p { margin:7px 0; font-size:14px; }
+    .scene-copy small { display:block; font-weight:700; color:var(--accent); margin-bottom:3px; }
+    .scene-notes { display:flex; flex-wrap:wrap; gap:6px; margin-top:10px; }
+    .scene-notes span { font-size:12px; padding:5px 9px; background:var(--wash); color:#354e72; border-radius:7px; }
+    #panel-folders details summary { padding:5px; color:var(--ink); cursor:pointer; font-weight:700; }
+    #cpSbSheet img { max-height:65vh; object-fit:contain; margin-top:12px; }
+    @media(max-width:650px) {
+      #cpSceneList .sb-scene { grid-template-columns:1fr; gap:12px; }
+      #cpPlanSummaryGrid { grid-template-columns:repeat(2,minmax(0,1fr)); }
+      #cpFolderTabs .folder-tab { flex:1 1 42%; font-size:12px; padding:6px; }
+      #cpEpisodeSelect { width:100%; }
+      #panel-folders .grid-2 { grid-template-columns:minmax(0,1fr); }
+      #panel-folders .form-row > * { min-width:0; width:100%; }
+    }
+    #cpPlanSummaryGrid .sb-kv { padding:16px; background:white; border-top:3px solid #4977ce; }
+    #cpPlanSummaryGrid .sb-kv:nth-child(2n) { border-top-color:#168574; }
+    #cpPlanSummaryGrid .k { color:#415b85; font-size:12px; }
+    #cpPlanSummaryGrid .v { margin:8px 0 4px; font-size:15px; }
+    #cpPlanSummaryGrid p { margin:4px 0; color:#475c79; font-size:13px; line-height:1.55; }
+    #cpPlanSummaryGrid audio { width:100%; height:36px; margin-top:8px; }
+    .scene-guide { margin:12px 0 0; font-size:13px; line-height:1.55; }
+    .scene-guide div { display:grid; grid-template-columns:110px minmax(0,1fr); gap:10px; padding:8px 0; border-top:1px solid var(--line); }
+    .scene-guide dt { color:#466086; font-weight:650; }
+    .scene-guide dd { margin:0; }
+    .caption-demo { display:block; background:#172a49; color:white; padding:10px; border-radius:8px; font-size:14px; font-weight:700; text-align:center; }
+    @media(max-width:600px) {
+      #cpPlanSummaryGrid, .scene-guide div { grid-template-columns:1fr; gap:6px; }
+    }
+    #planTabs { display:flex; gap:4px; flex-wrap:wrap; margin:14px 0; border-bottom:1px solid var(--line); }
+    #planTabs button { background:none; color:#47607d; padding:12px; border:0; border-bottom:3px solid transparent; font:inherit; font-weight:650; cursor:pointer; }
+    #planTabs button:hover { background:#f1f6ff; }
+    #planTabs button[aria-selected=true] { color:#1853b5; background:#edf4ff; border-color:#2563eb; border-radius:8px 8px 0 0; }
+    .plan-detail { display:grid; grid-template-columns:145px minmax(0,1fr); align-items:start; gap:14px; padding:16px 4px; border-bottom:1px solid var(--line); }
+    .plan-detail button { text-align:left; color:#1853b5; background:#edf4ff; border:0; border-radius:9px; padding:10px; cursor:pointer; font-weight:700; }
+    .plan-detail button small { display:block; margin-top:5px; color:#425a7c; }
+    .plan-detail .scene-guide { margin:0; }
+    .plan-detail .scene-guide div:first-child { border:0; padding-top:0; }
+    #cpSceneList article { scroll-margin-top:85px; }
+    @media(max-width:650px) {
+      .plan-detail { grid-template-columns:1fr; }
+      #planTabs button { flex:1 1 28%; font-size:12px; padding:10px 4px; }
+    }
+    #sceneRail { display:flex; gap:8px; padding:4px 2px 10px; margin-bottom:12px; overflow-x:auto; scrollbar-width:thin; }
+    #sceneRail button { flex:1 0 84px; max-width:132px; border:2px solid transparent; padding:3px; background:#edf2f9; color:#314b6c; border-radius:10px; cursor:pointer; font-weight:650; font-size:12px; }
+    #sceneRail button:hover { border-color:#8baedf; }
+    #sceneRail button[aria-pressed=true] { background:#153668; color:white; border-color:#153668; }
+    #sceneRail img { display:block; width:100%; height:60px; object-fit:cover; object-position:center 35%; border-radius:6px; margin-bottom:5px; }
+    #sceneRail button span { display:block; padding:3px; }
+    #sceneRail button:first-child b { font-size:23px; display:block; }
+    #cpPlanSummaryGrid .plan-detail { grid-template-columns:minmax(160px,26%) minmax(0,1fr); align-items:center; margin-top:12px; border:1px solid #dce5f2; padding:14px; border-radius:14px; }
+    .plan-detail button { padding:6px 6px 10px; text-align:center; }
+    .frame-pair { display:flex; gap:4px; margin-bottom:9px; align-items:center; }
+    .frame-sample { position:relative; display:grid; place-items:center; background:#10213b; border-radius:7px; overflow:hidden; flex:1; min-width:0; }
+    .frame-sample img { display:block; width:100%; height:185px; object-fit:contain; }
+    .frame-sample span { position:absolute; inset:auto 6% 22%; color:white; text-shadow:0 1px 4px black,0 0 7px black; font-size:13px; font-weight:800; line-height:1.3; overflow-wrap:anywhere; }
+    .frame-sample .sample-title { bottom:auto; top:12%; background:#142b4de6; padding:6px; border-radius:5px; }
+    .frame-sample .sample-top { bottom:auto; top:13%; }
+    .frame-sample .sample-middle { bottom:44%; }
+    #plan-music .sb-kv { background:#112949; color:white; padding:24px; border:0; border-radius:14px; }
+    #plan-music .sb-kv :is(.v,.k,p) { color:#dbeaff; }
+    #plan-music .sb-kv .v { color:white; font-size:22px; }
+    #plan-music audio { display:block; margin-top:18px; }
+    .plan-library { margin:16px 0; }
+    .plan-library figure { margin:0; padding:8px; background:#f1f5fb; border-radius:12px; }
+    .plan-library :is(video,img) { display:block; width:100%; height:160px; object-fit:contain; background:#10213b; border-radius:8px; }
+    .plan-library figcaption { padding:8px 4px; font-size:13px; }
+    .plan-hint { color:#506582; font-size:13px; margin:12px 0; line-height:1.5; }
+    @media(max-width:650px) {
+      #cpPlanSummaryGrid .plan-detail { grid-template-columns:minmax(0,1fr); }
+      #sceneRail button { flex-basis:75px; }
+    }
   </style>
 </head>
 <body>
@@ -612,19 +758,29 @@
           <div class="grid-4">
             <div class="stat-card"><div class="lbl">Total Clients</div><div class="val" id="dbClients">0</div></div>
             <div class="stat-card"><div class="lbl">Active Projects</div><div class="val" id="dbProjects">0</div></div>
-            <div class="stat-card"><div class="lbl">Final Videos</div><div class="val" id="dbFinals">0</div></div>
+            <div class="stat-card"><div class="lbl">Delivered projects</div><div class="val" id="dbFinals">0</div></div>
             <div class="stat-card"><div class="lbl">Active Leads</div><div class="val" id="dbLeads">0</div></div>
           </div>
           <div class="card">
             <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:10px;">
-              <h3 style="margin:0;">Recent Edited Videos</h3>
+              <h3 style="margin:0;">Recent edits</h3>
               <button type="button" class="btn btn-sm btn-soft" onclick="showView('pipeline')">Open Pipeline</button>
             </div>
+            <div class="edit-tools">
+              <input type="text" id="editSearch" aria-label="Search recent edits" placeholder="Search by client, episode or file" />
+              <select id="editKind" aria-label="Video type">
+                <option value="">All videos</option>
+                <option value="PREVIEW">Previews</option>
+                <option value="FINAL">Finals</option>
+              </select>
+              <span id="editCount" role="status"></span>
+            </div>
             <div id="dbRecentVideos" class="video-grid"></div>
+            <div id="noEdits" class="empty">Loading recent edits...</div>
           </div>
           <div class="card">
             <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:10px;">
-              <h3 style="margin:0;">Quick Access — Clients</h3>
+              <h3 style="margin:0;">Client folders</h3>
               <button type="button" class="btn btn-sm btn-accent" onclick="showView('clients')">View All Clients</button>
             </div>
             <div id="dbClientQuick" class="client-grid"></div>
@@ -635,17 +791,17 @@
       <!-- TAB 6A: CLIENTS LIST PAGE (SEPARATE FROM FOLDERS) -->
       <section role="region" aria-labelledby="nav-clients" id="panel-clients" hidden>
         <div class="panel-inner">
-          <div class="grid-4" id="cpStats">
-            <div class="stat-card"><div class="lbl">Total Clients</div><div class="val" id="cpTotalClients">0</div></div>
-            <div class="stat-card"><div class="lbl">Episodes</div><div class="val" id="cpEps">0</div></div>
-            <div class="stat-card"><div class="lbl">Final Deliveries</div><div class="val" id="cpFinals">0</div></div>
-            <div class="stat-card"><div class="lbl">Saved Quotes</div><div class="val" id="cpQuotes">0</div></div>
-          </div>
           <div class="card">
             <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:12px;">
               <h3 style="margin:0;">All Clients</h3>
               <button type="button" class="btn btn-sm btn-accent" id="cpNewClientBtn">+ New Client</button>
             </div>
+            <div class="library-tools">
+              <input type="text" id="clientQuery" placeholder="Search clients, industries or contacts" aria-label="Search clients" />
+              <select id="clientSort" aria-label="Sort clients"><option value="name">Name A to Z</option><option value="episodes">Most episodes</option></select>
+              <output id="clientCount"></output>
+            </div>
+            <div class="empty" id="clientNone" hidden>No clients match your search.</div>
             <div id="cpClientCards" class="client-grid"></div>
           </div>
           <div class="card">
@@ -711,17 +867,24 @@
             </div>
             <!-- Separate Episode Folder Cards Grid -->
             <div id="cpEpisodesGridWrap">
+              <div class="library-tools">
+                <input type="text" id="episodeQuery" placeholder="Find an episode" aria-label="Search episodes" />
+                <select id="episodeStage" aria-label="Episode status"><option value="">All stages</option><option>EMPTY</option><option>RAW</option><option>PLANNED</option><option>APPROVED</option><option>PREVIEW</option><option>FINAL</option></select>
+                <output id="episodeCount"></output>
+              </div>
+              <div class="empty" id="episodeNone" hidden>No matching episodes. Try another name or stage.</div>
               <div id="cpEpisodesGrid" class="client-grid"></div>
             </div>
             <!-- Selected Episode Inner Folder Tabs -->
             <div id="cpEpisodeFilesWrap" hidden>
+            <div role="status" id="episodeLoading" hidden>Loading episode…</div>
             <div class="folder-tabs" role="tablist" aria-label="Client folders" id="cpFolderTabs">
               <button type="button" class="folder-tab" data-folder="raw" aria-selected="true">Raw <span class="tab-pill" id="pillRaw">0</span></button>
+              <button type="button" class="folder-tab" data-folder="plan" aria-selected="false">Storyboard &amp; Plan</button>
               <button type="button" class="folder-tab" data-folder="previews" aria-selected="false">Previews <span class="tab-pill" id="pillPreviews">0</span></button>
               <button type="button" class="folder-tab" data-folder="finals" aria-selected="false">Final Exports <span class="tab-pill" id="pillFinals">0</span></button>
               <button type="button" class="folder-tab" data-folder="thumbnails" aria-selected="false">Thumbnails <span class="tab-pill" id="pillThumbs">0</span></button>
-              <button type="button" class="folder-tab" data-folder="plan" aria-selected="false">Storyboard &amp; Plan</button>
-              <button type="button" class="folder-tab" data-folder="others" aria-selected="false">B-Roll &amp; Others <span class="tab-pill" id="pillOthers">0</span></button>
+              <button type="button" class="folder-tab" data-folder="others" aria-selected="false">Assets &amp; QA <span class="tab-pill" id="pillOthers">0</span></button>
               <button type="button" class="folder-tab" data-folder="profile" aria-selected="false">Profile</button>
             </div>
 
@@ -763,22 +926,22 @@
                   <a id="cpReviewLink" class="btn btn-sm btn-accent" href="#" target="_blank" rel="noopener" hidden>Open Review Sheet</a>
                 </div>
               </div>
-              <div id="cpPlanSummaryGrid" class="sb-summary-grid"></div>
-              <div style="margin-bottom:14px;">
-                <div style="font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:0.05em;color:var(--muted);margin-bottom:8px;">Visual Storyboard Sheet</div>
+              <div id="planTabs" role="tablist" aria-label="Edit plan sections"></div>
+              <div id="sceneRail" role="group" aria-label="Filter by scene"></div>
+              <div id="cpPlanSummaryGrid"></div>
+              <div id="plan-scenes" role="tabpanel" aria-labelledby="planTab-scenes">
+              <details id="sheetPanel" class="sb-raw-details">
+                <summary>Storyboard contact sheet</summary>
                 <div id="cpSbSheet"></div>
-              </div>
-              <div style="margin-bottom:10px;">
-                <div style="font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:0.05em;color:var(--muted);margin-bottom:8px;">Scene-by-Scene Breakdown</div>
-                <div id="cpSceneList" class="sb-scene-list"></div>
-              </div>
-              <details class="sb-raw-details">
-                <summary>View Raw Markdown Documents (PRE_EDIT_PLAN.md &amp; STORYBOARD.md)</summary>
-                <div class="grid-2" style="margin-top:10px;">
-                  <div><div class="ep-sub" style="margin-bottom:4px;font-weight:700;">PRE_EDIT_PLAN.md</div><pre id="cpPlanMd" class="doc-pre">No plan yet.</pre></div>
-                  <div><div class="ep-sub" style="margin-bottom:4px;font-weight:700;">STORYBOARD.md</div><pre id="cpSbMd" class="doc-pre">No storyboard yet.</pre></div>
-                </div>
               </details>
+              <div class="library-tools" id="sceneTools">
+                <strong>Scenes</strong>
+                <input type="text" id="sceneQuery" aria-label="Search scenes" placeholder="Find dialogue or camera moves" />
+                <output id="sceneCount"></output>
+              </div>
+              <div class="empty" id="sceneNone" hidden>No matching scenes.</div>
+              <div id="cpSceneList" class="sb-scene-list"></div>
+              </div>
             </div>
 
             <div class="cp-folder-pane" id="cpFolder-others" hidden>
@@ -806,6 +969,7 @@
             </div>
 
             <div class="cp-folder-pane" id="cpFolder-profile" hidden>
+              <div class="library-tools"><span>Episodes <b id="cpEps"></b></span><span>Deliveries <b id="cpFinals"></b></span><span>Quotes <b id="cpQuotes"></b></span></div>
               <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:12px;">
                 <strong>Client Profile &amp; Brand Details</strong>
                 <button type="button" class="btn btn-accent" id="cpSaveBtn">Save Client Profile</button>
@@ -1268,8 +1432,8 @@
 
     // Sidebar Views & Episode Tabs
     const MGMT_VIEWS = {
-      dashboard: { title: "Dashboard", meta: "Studio overview, recent edited videos, and quick client access." },
-      clients: { title: "Clients", meta: "Select any client to open its separate Raw, Previews, Finals, Thumbnails & Plan folders." },
+      dashboard: { title: "Dashboard", meta: "Project totals across all clients and the latest 16 edits." },
+      clients: { title: "Clients", meta: "Find a client to browse episodes, review storyboards and access deliveries." },
       folders: { title: "Client Folders", meta: "Manage Raw, Previews, Final Exports, Thumbnails, Storyboard, B-Roll & Profile." },
       pipeline: { title: "Production Pipeline", meta: "Track every client project across Raw, Planned, Preview, and Final stages." },
       leads: { title: "Leads Management", meta: "Track prospects, follow-ups, convert won leads to clients, and send quotes." },
@@ -1281,6 +1445,7 @@
     const navItems = Array.from(document.querySelectorAll('.nav-item[data-view]'));
 
     function showView(view) {
+      if (view !== "folders") pausePlanMedia();
       state.view = view;
       const isEp = view === "episode";
       $("tablist").hidden = !isEp;
@@ -1305,7 +1470,7 @@
       } else if (MGMT_VIEWS[view]) {
         $("epTitle").textContent = MGMT_VIEWS[view].title;
         $("epMeta").textContent = MGMT_VIEWS[view].meta;
-        if (view === "dashboard" || view === "clients") loadRecentEdits();
+        if (view === "dashboard" || view === "clients") loadRecentEdits().catch(() => toast("Could not load recent edits. Try Refresh."));
         if (view === "pipeline") loadPipeline();
       }
     }
@@ -1333,10 +1498,12 @@
 
     async function loadClients() {
       const r = await fetch("/api/clients");
+      if (!r.ok) throw new Error("Could not load clients");
       const d = await r.json();
       state.clients = d.clients || [];
+      $("dbClients").textContent = state.clients.length;
       $("navClientsCount").textContent = state.clients.length;
-      if ($("cpTotalClients")) $("cpTotalClients").textContent = state.clients.length;
+
       const sel = $("clientSelect");
       if (!state.clients.length) {
         if (sel) sel.innerHTML = '<option value="">No clients yet</option>';
@@ -1347,16 +1514,51 @@
       if (!state.client || !state.clients.some((c) => c.slug === state.client)) state.client = state.clients[0].slug;
       if (sel) sel.innerHTML = state.clients.map((c) => `<option value="${esc(c.slug)}" ${c.slug === state.client ? "selected" : ""}>${esc(c.name)} (${c.episodes})</option>`).join("");
       renderClientDirectory();
-      await Promise.all([loadProjects(), loadQuotes(), loadClientProfile()]);
+      await Promise.all([loadProjects(state.view === "folders" && !$("cpEpisodeFilesWrap").hidden), loadQuotes(), loadClientProfile()]);
+    }
+
+    function filterLibrary(prefix, grid, values) {
+      const query = $(prefix + "Query").value.trim().toLowerCase();
+      let count = 0;
+      for (const card of grid.querySelectorAll(".client-card")) {
+        const entry = values.get(card.dataset.key);
+        card.hidden = !entry?.toLowerCase().includes(query) ||
+          (prefix === "episode" && $("episodeStage").value !== "" && $("episodeStage").value !== card.dataset.stage);
+        if (!card.hidden) count++;
+      }
+      $(prefix + "Count").textContent = count + " of " + values.size;
+      $(prefix + "None").hidden = count > 0 || !values.size;
+    }
+    function filterClients() {
+      filterLibrary("client", $("cpClientCards"), new Map(state.clients.map(c =>
+        [c.slug, [c.name, c.slug, c.industry, c.contact_person, c.email].join(" ")])));
+    }
+    function filterEpisodes() {
+      filterLibrary("episode", $("cpEpisodesGrid"), new Map(state.projects.map(p => [p.episode, p.episode])));
+    }
+    $("clientQuery").addEventListener("input", filterClients);
+    $("clientSort").addEventListener("change", renderClientDirectory);
+    $("episodeQuery").addEventListener("input", filterEpisodes);
+    $("episodeStage").addEventListener("change", filterEpisodes);
+    for (const grid of [$("cpClientCards"), $("dbClientQuick"), $("cpEpisodesGrid")]) {
+      grid.addEventListener("click", event => {
+        const card = event.target.closest(".client-card");
+        if (!card) return;
+        if (grid.id === "cpEpisodesGrid") openClientEpisodeFiles(card.dataset.key);
+        else switchClient(card.dataset.key);
+      });
     }
 
     function renderClientDirectory() {
       const html = state.clients.length
-        ? state.clients.map((c) => {
+        ? [...state.clients].sort((a,b) => {
+          const diff = $("clientSort").value === "episodes" ? b.episodes - a.episodes : 0;
+          return diff || a.name.localeCompare(b.name, undefined, {numeric:true});
+        }).map((c) => {
           const initial = (c.name || c.slug || "C").trim().charAt(0).toUpperCase();
           const color = c.brand_color || "#2563eb";
           const sub = c.industry || c.contact_person || c.email || c.slug;
-          return `<button type="button" class="client-card ${c.slug === state.client ? "active" : ""}" onclick="switchClient('${esc(c.slug)}')">
+          return `<button type="button" class="client-card ${c.slug === state.client ? "active" : ""}" data-key="${esc(c.slug)}">
             <div class="client-card-top">
               <span class="client-avatar" style="background:${esc(color)};width:42px;height:42px;font-size:16px;">${esc(initial)}</span>
               <div style="min-width:0;flex:1;">
@@ -1372,23 +1574,32 @@
         }).join("")
         : '<div class="empty">No clients yet. Click "+ New Client" to create one.</div>';
       const cards = $("cpClientCards");
-      if (cards) cards.innerHTML = html;
+      cards.innerHTML = html;
+      filterClients();
       if ($("dbClientQuick")) $("dbClientQuick").innerHTML = html;
     }
     window.switchClient = async (slug) => {
+      $("episodeQuery").value = $("episodeStage").value = "";
+      state.projects = [];
+      $("cpEpisodeSelect").hidden = true;
       state.client = slug;
       state.episode = "";
       if ($("clientSelect")) $("clientSelect").value = slug;
       renderClientDirectory();
       showView("folders");
+      showClientEpisodesGrid();
+      setClientHeader(slug, "Loading episodes...");
+      $("cpEpisodesGrid").textContent = "";
       await Promise.all([loadProjects(), loadQuotes(), loadClientProfile()]);
     };
 
     async function loadClientProfile() {
+      const requestedClient = state.client;
       if (!state.client) return;
       const r = await fetch(`/api/clients/${encodeURIComponent(state.client)}/profile`);
       if (!r.ok) return;
       const p = await r.json();
+      if (requestedClient !== state.client) return;
       $("cpEps").textContent = p.episodes_count ?? 0;
       $("cpFinals").textContent = p.finals_count ?? 0;
       $("cpQuotes").textContent = p.quotes_count ?? 0;
@@ -1466,14 +1677,14 @@
       if ($("cpPublishList")) $("cpPublishList").innerHTML = '<div class="empty">No publish pack files yet.</div>';
       if ($("cpQaSheets")) $("cpQaSheets").innerHTML = '<div class="empty">No QA sheets yet.</div>';
       if ($("cpSbSheet")) $("cpSbSheet").innerHTML = emptyCardHtml("No storyboard yet", "Once a plan is generated from your AI IDE or CLI, the visual storyboard appears here.");
-      if ($("cpPlanMd")) $("cpPlanMd").textContent = "No plan yet.";
-      if ($("cpSbMd")) $("cpSbMd").textContent = "No storyboard yet.";
       if ($("cpReviewLink")) $("cpReviewLink").hidden = true;
       if ($("cpPreviewPlayer")) { $("cpPreviewPlayer").removeAttribute("src"); $("cpPreviewPlayer").hidden = true; }
       if ($("cpFinalPlayer")) { $("cpFinalPlayer").removeAttribute("src"); $("cpFinalPlayer").hidden = true; }
     }
 
     function showClientEpisodesGrid() {
+      pausePlanMedia();
+      $("cpEpisodeSelect").hidden = true;
       if ($("cpEpisodesGridWrap")) $("cpEpisodesGridWrap").hidden = false;
       if ($("cpEpisodeFilesWrap")) $("cpEpisodeFilesWrap").hidden = true;
       if ($("cpBackToEpsBtn")) $("cpBackToEpsBtn").hidden = true;
@@ -1482,11 +1693,17 @@
     }
 
     function openClientEpisodeFiles(ep) {
+      $("cpEpisodeSelect").hidden = false;
+      if ($("cpEpisodeFilesWrap").hidden) {
+        const status = state.projects.find(p => p.episode === ep)?.status;
+        const folder = ({PLANNED:"plan", APPROVED:"plan", PREVIEW:"previews", FINAL:"finals"})[status] || "raw";
+        document.querySelector('#cpFolderTabs [data-folder="' + folder + '"]').click();
+      }
       state.episode = ep;
       if ($("cpEpisodesGridWrap")) $("cpEpisodesGridWrap").hidden = true;
       if ($("cpEpisodeFilesWrap")) $("cpEpisodeFilesWrap").hidden = false;
       if ($("cpBackToEpsBtn")) $("cpBackToEpsBtn").hidden = false;
-      loadEpisode();
+      return loadEpisode();
     }
     window.openClientEpisodeFiles = openClientEpisodeFiles;
 
@@ -1494,32 +1711,38 @@
       const grid = $("cpEpisodesGrid");
       if (!grid) return;
       if (!state.projects.length) {
+        filterEpisodes();
         grid.innerHTML = emptyCardHtml("No episode folders yet", "Create your first episode folder to organize Raw, Previews, Finals & Thumbnails.", `<button type="button" class="btn btn-sm btn-accent" style="margin-top:4px;" onclick="document.getElementById('cpNewEpBtn').click()">+ New Episode</button>`);
         return;
       }
       grid.innerHTML = state.projects.map((p) => `
-        <button type="button" class="client-card" onclick="openClientEpisodeFiles('${esc(p.episode)}')">
+        <button type="button" class="client-card" data-key="${esc(p.episode)}" data-stage="${esc(p.status)}">
           <div class="client-card-top">
             <span class="client-avatar" style="background:var(--accent-soft);color:var(--accent);width:40px;height:40px;">
               <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>
             </span>
             <div style="min-width:0;flex:1;">
               <div style="font-weight:700;font-size:14px;color:var(--text);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${esc(p.episode)}</div>
-              <div class="ep-sub tabular">v${p.latest_version} · ${p.raw_count} raw · ${p.preview_count} prev · ${p.final_count} final</div>
+              <div class="ep-sub">Version ${p.latest_version}</div>
             </div>
-            <span class="badge ${esc(p.status)}">${esc(p.status)}</span>
+          </div>
+          <div class="episode-counts">
+            <span><b>${p.raw_count}</b>Raw</span><span><b>${p.preview_count}</b>Previews</span><span><b>${p.final_count}</b>Finals</span>
           </div>
           <div class="client-card-foot">
-            <span class="ep-sub">Raw · Previews · Finals · Thumbs</span>
+            <span class="badge ${esc(p.status)}">${esc(p.status)}</span>
             <span>Open &rarr;</span>
           </div>
         </button>`).join("");
+      filterEpisodes();
     }
 
     async function loadProjects(openEpImmediately = false) {
+      const requestedClient = state.client;
       if (!state.client) return;
       const r = await fetch(`/api/clients/${encodeURIComponent(state.client)}/projects`);
       const d = await r.json();
+      if (requestedClient !== state.client) return;
       state.projects = d.projects || [];
       renderClientEpisodeCards();
       const list = $("epList");
@@ -1534,7 +1757,7 @@
       }
       if (!state.episode || !state.projects.some((p) => p.episode === state.episode)) state.episode = state.projects[0].episode;
       if (openEpImmediately) {
-        openClientEpisodeFiles(state.episode);
+        await openClientEpisodeFiles(state.episode);
       } else {
         showClientEpisodesGrid();
       }
@@ -1674,20 +1897,269 @@
       }).join("");
     }
 
+    function filterScenes() {
+      const query = $("sceneQuery").value.trim().toLowerCase();
+      const scenes = $("cpSceneList").querySelectorAll(".sb-scene");
+      let count = 0;
+      for (const [index,scene] of scenes.entries()) {
+        scene.hidden = (selectedScene !== -1 && selectedScene !== index) || !scene.textContent.toLowerCase().includes(query);
+        if (!scene.hidden) count++;
+      }
+      $("sceneCount").textContent = count + " of " + scenes.length;
+      $("sceneNone").hidden = !scenes.length || count > 0;
+      $("sceneTools").hidden = !scenes.length;
+    }
+    $("sceneQuery").addEventListener("input", () => {
+      const query = $("sceneQuery").value;
+      if (selectedScene !== -1) focusScene(-1);
+      $("sceneQuery").value = query;
+      filterScenes();
+    });
+    $("cpSceneList").addEventListener("error", event => {
+      if (event.target.matches("img")) event.target.parentElement.hidden = true;
+    }, true);
+
+    const planLabels = {
+      focused_pulse:"Steady rhythmic pulse", hard_cut:"Cut directly to the next shot",
+      whip_left:"Sweep quickly to the left", luma_fade:"Fade through light and shadow",
+      hero_title_card:"Opening title", chapter_pill:"Small chapter label", cta_endcard:"Call-to-action card",
+      slide_snap:"Slide in and stop quickly", safe_bottom:"Near the bottom, above the controls",
+      editorial_frameless:"Text without a box", phrase_block:"Short phrases",
+      calm_tripod:"Hold the shot steady", snap_hook_zoom:"Zoom in quickly at the start",
+      punch_zoom:"Zoom in for emphasis", orbit_drift:"Move gently around the speaker",
+      ken_burns_push:"Slowly move closer", hook_hit:"Short impact", whoosh_sweep:"Sweeping whoosh",
+      whoosh_vignette_dip:"Soft whoosh", none:"None"
+    };
+    function describe(value) {
+      if (typeof value !== "string") return "";
+      return planLabels[value] || value.replaceAll("_"," ").replace(/^./, ch => ch.toUpperCase());
+    }
+    function graphics(sc) {
+      return (Array.isArray(sc.animation?.elements) ? sc.animation.elements : []).map(describe).filter(Boolean);
+    }
+    function transition(sc) {
+      const tx = sc.transition_in;
+      return [tx?.xfade,tx?.optical_kind,sc.transition].find(x => typeof x === "string" && x && x !== "none");
+    }
+    function planOverview(plan) {
+      const shots = plan.storyboard || [];
+      const music = plan.music || {};
+      const captions = plan.captions || {};
+      const off = ["none","off","disabled"].includes(music.mode);
+      const inserts = shots.filter(sc => sc.broll?.enabled);
+      const selected = inserts.filter(sc => sc.broll.asset_name || sc.broll.asset_path);
+      const unique = values => [...new Set(values.filter(Boolean))].join(" \u00b7 ");
+      const card = (label,title,note,extra="") => `<div class="sb-kv"><div class="k">${esc(label)}</div>
+        <div class="v">${esc(title)}</div><p>${esc(note)}</p>${extra}</div>`;
+      const style = unique([describe(music.mode), music.bpm && music.bpm + " BPM"]);
+      return {
+        music:card(music.automatic && music.name ? "Music suggestion · Auto" : "Background music", off ? "Music off" : music.name || style || "No track selected",
+          off ? "" : [music.name ? style : style ? "No track selected yet." : "", music.gap != null ? "Target volume is " + music.gap + " dB below the voice." : ""].join(" "),
+          music.url && !off ? `<audio preload="none" controls aria-label="Play selected music" src="${esc(music.url)}"></audio>` : ""),
+        broll:card("B-roll", inserts.length ? inserts.length + " scenes with cutaways" : "No cutaways planned",
+          inserts.length ? selected.length + " scenes have a clip assigned." : "The speaker stays on screen. Shot ideas below are optional."),
+        elements:card("On-screen elements", unique(shots.flatMap(graphics)) || "No graphics listed", "See each scene for the text and movement."),
+        captions:card("Captions", captions.enabled === false ? "Captions off" : describe(captions.style) || "Style undecided",
+          captions.enabled === false ? "" : unique([describe(captions.placement),captions.max_words && "Up to " + captions.max_words + " words at a time"])),
+        transitions:card("Transitions", unique(shots.map(sc => describe(transition(sc)))) || "No transitions listed", "How one shot changes to the next."),
+        sound:card("Sound effects", plan.sfx_enabled === false ? "Effects off" : unique(shots.map(sc => sc.transition_in?.sfx_cue).filter(x => x !== "none").map(describe)) || "No cues listed", "Short sounds timed to scene changes.")
+      };
+    }
+
+    const planSections = {scenes:"Scenes",music:"Music",broll:"B-roll",elements:"Elements",captions:"Captions",transitions:"Transitions",sound:"Sound effects"};
+    const planKeys = Object.keys(planSections);
+    const planTabs = planKeys.map((key,index) => {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.id = "planTab-" + key;
+      button.textContent = planSections[key];
+      button.setAttribute("role","tab");
+      button.setAttribute("aria-controls","plan-" + key);
+      button.onclick = () => selectPlanSection(key);
+      button.onkeydown = event => {
+        const next = {ArrowLeft:index-1, ArrowRight:index+1, Home:0, End:planKeys.length-1}[event.key];
+        if (!Number.isInteger(next)) return;
+        event.preventDefault();
+        const target = planTabs[(next+planKeys.length)%planKeys.length];
+        target.click();
+        target.focus();
+      };
+      $("planTabs").append(button);
+      return button;
+    });
+    let selectedScene = -1;
+    let activePlanSection = "scenes";
+    function pausePlanMedia() {
+      $("cpPlanSummaryGrid").querySelectorAll("audio,video").forEach(media => media.pause());
+    }
+    function focusScene(index) {
+      selectedScene = index;
+      $("sceneQuery").value = "";
+      filterScenes();
+      $("sceneRail").querySelectorAll("button").forEach(btn =>
+        btn.setAttribute("aria-pressed",String(Number(btn.dataset.index) === index)));
+      $("cpPlanSummaryGrid").querySelectorAll(".plan-detail").forEach(row => {
+        row.hidden = index !== -1 && Number(row.dataset.index) !== index;
+      });
+    }
+    $("sceneRail").addEventListener("click", event => {
+      const button = event.target.closest("button");
+      if (button) focusScene(Number(button.dataset.index));
+    });
+    $("cpFolder-plan").addEventListener("error", event => {
+      if (event.target.matches(".frame-sample img, #sceneRail img")) event.target.hidden = true;
+    },true);
+    function selectPlanSection(key) {
+      if (key !== activePlanSection) pausePlanMedia();
+      activePlanSection = key;
+      $("sceneRail").hidden = key === "music" || !$("sceneRail").childElementCount;
+      planKeys.forEach((name,i) => {
+        const active = name === key;
+        planTabs[i].setAttribute("aria-selected",String(active));
+        planTabs[i].tabIndex = active ? 0 : -1;
+        const panel = $("plan-" + name);
+        if (panel) panel.hidden = !active;
+      });
+    }
+    $("cpPlanSummaryGrid").addEventListener("click", event => {
+      const jump = event.target.closest("[data-scene]");
+      if (!jump) return;
+      focusScene(Number(jump.dataset.scene));
+      selectPlanSection("scenes");
+      const card = $("cpSceneList").children[Number(jump.dataset.scene)];
+      card.tabIndex = -1;
+      card.focus({preventScroll:true});
+      card.scrollIntoView({block:"start"});
+    });
+
+    function previewFrames(details,index,key) {
+      const scene = details[index];
+      if (!scene.url) return "";
+      const sample = key === "captions" ? scene.sample : key === "elements" ? scene.title : "";
+      const position = /top/i.test(scene.placement) ? "sample-top" : /middle|center/i.test(scene.placement) ? "sample-middle" : "";
+      const frame = (item,num,overlay="") => `<div class="frame-sample">
+        <img loading="lazy" src="${esc(item.url)}" alt="Scene ${num}">
+        ${overlay ? `<span class="${key === "elements" ? "sample-title" : position}">${esc(overlay)}</span>` : ""}
+      </div>`;
+      const previous = key === "transitions" && details[index-1]?.url ? frame(details[index-1],index) + " &rarr; " : "";
+      return `<div class="frame-pair">${previous}${frame(scene,index+1,sample)}</div>`;
+    }
+    function episodeLibrary(files) {
+      if (!files.length) return '<p class="plan-hint">No B-roll files in this episode. Add footage in Assets &amp; QA.</p>';
+      return `<details class="plan-library" open><summary>Episode library (${files.length})</summary>
+        <p class="plan-hint">Available footage. Scene assignments are listed separately below.</p>
+        <div class="video-grid">${files.map(file => {
+          const url = esc(file.url);
+          const name = esc(file.name);
+          const media = /\.(png|jpe?g|webp|gif|bmp)$/i.test(file.name)
+            ? `<img loading="lazy" src="${url}" alt="${name}">`
+            : `<video preload="none" controls playsinline src="${url}" aria-label="${name}"></video>`;
+          return `<figure>${media}<figcaption>${name}</figcaption></figure>`;
+        }).join("")}</div></details>`;
+    }
+    function renderPlanSections(plan,details,files) {
+      const summary = plan ? planOverview(plan) : {};
+      $("planTabs").hidden = !plan;
+      $("sceneRail").innerHTML = details.length ? `<button type="button" data-index="-1"><b>${details.length}</b>All scenes</button>` +
+        details.map((scene,index) => `<button type="button" data-index="${index}" title="${esc(scene.time)}">
+          ${scene.url ? `<img loading="lazy" src="${esc(scene.url)}" alt="">` : ""}
+          <span>Scene ${index+1}</span></button>`).join("") : "";
+      const hints = {
+        captions:"Sample text over the source frame. The final font and timing may vary.",
+        elements:"Title placement is illustrative. See the listed graphics and movement for each scene.",
+        transitions:"Compare the previous scene on the left with the next scene on the right.",
+        music:"Music covers the episode. Play the original track here to hear it before mixing."
+      };
+      $("cpPlanSummaryGrid").innerHTML = Object.keys(summary).map(key => {
+        const rows = key === "music" ? "" : details.map((scene,index) => `<article class="plan-detail" data-index="${index}">
+          <button type="button" data-scene="${index}" title="Open scene">${previewFrames(details,index,key)}Scene ${index+1} &rarr;<small>${esc(scene.time)}</small></button>
+          <dl class="scene-guide">${scene[key] || "<div><dt>Plan</dt><dd>None listed for this scene.</dd></div>"}</dl></article>`).join("");
+        const hint = hints[key] && (key !== "music" || summary.music.includes("<audio")) ? `<p class="plan-hint">${hints[key]}</p>` : "";
+        return `<section role="tabpanel" id="plan-${key}" aria-labelledby="planTab-${key}" hidden>${summary[key]}${hint}${key === "broll" ? episodeLibrary(files) : ""}${rows}</section>`;
+      }).join("");
+      focusScene(-1);
+      selectPlanSection("scenes");
+    }
+
+    function sceneCard(sc, i, sheet, plan, details) {
+      const frame = sc.storyboard_frame;
+      const name = frame?.frame_image?.split(/[\\/]/).pop();
+      const url = sheet && /^[\w.-]+\.(jpg|jpeg|png|webp)$/i.test(name)
+        ? sheet.slice(0,sheet.lastIndexOf("/") + 1) + "storyboard_frames/" + encodeURIComponent(name) : "";
+      const time = sc.time_range || sc.start_end || (sc.start != null
+        ? Number(sc.start).toFixed(1) + "s to " + Number(sc.end ?? sc.start).toFixed(1) + "s" : "Scene " + (i + 1));
+      const role = sc.role || sc.beat || sc.section || "";
+      const line = sc.spoken_text || sc.caption || sc.text || sc.spoken || sc.line || sc.description;
+      const text = value => typeof value === "string" ? value : "";
+      const b = sc.broll || {};
+      const clip = b.asset_name || text(b.asset_path).split(/[\\/]/).pop() || text(b);
+      const insert = b.enabled === false ? "Stay on the speaker" : clip || (b.enabled ? "Clip needed" : "No clip assigned");
+      const caps = {...plan.captions,...sc.captions};
+      const sample = caps.enabled !== false && text(line) ? line.trim().split(/\s+/).slice(0, Number(caps.max_words) || 5).join(" ") : "";
+      const row = (label,value) => value ? `<div><dt>${label}</dt><dd>${esc(value)}</dd></div>` : "";
+      const tx = sc.transition_in;
+      const cue = plan.sfx_enabled !== false && tx?.sfx_cue !== "none" ? describe(tx?.sfx_cue) : "";
+      const guide = row("Camera", describe(sc.camera?.style || text(sc.camera)) || sc.camera?.move_desc);
+      details.push({
+        time, url, sample, placement:caps.placement || "",
+        title:graphics(sc).length ? text(sc.title) || text(sc.callout) : "",
+        broll: row("B-roll",insert) + row("Search idea", (!clip || b.enabled === false) && b.search_query_suggestion),
+        elements: row("Graphic",graphics(sc).join(", ")) + row("On-screen text",[text(sc.title),text(sc.callout)].filter(Boolean).join(" / ")) + row("Animation",describe(sc.animation?.preset)),
+        captions: caps.enabled === false ? row("Captions","Off") :
+          (sample ? `<div><dt>Example</dt><dd><span class="caption-demo">${esc(sample)}</span></dd></div>` : "") +
+          row("Style",describe(caps.style)) + row("Placement",describe(caps.placement)),
+        transitions: row("Transition in", [describe(transition(sc)) || (i ? "None specified" : "Opening shot"),tx?.duration_sec > 0 && tx.duration_sec + "s"].filter(Boolean).join(" · ")),
+        sound: row("Sound effect",cue)
+      });
+      return `<article class="sb-scene">
+        <div class="scene-frame">
+          ${url ? `<a href="${esc(url)}" target="_blank" rel="noopener"><img loading="lazy" src="${esc(url)}" alt="Scene ${i+1} frame"></a>` : ""}
+          <span>${esc(time)}</span>
+        </div>
+        <div class="scene-copy">
+          <small>Scene ${i+1} &middot; ${esc(String(role).replaceAll("_"," "))}</small>
+          <strong>${esc(sc.title || sc.callout || frame?.shot_size || "")}</strong>
+          ${[text(line),text(sc.visual || sc.action)].filter((v,j,a) => v && a.indexOf(v) === j).map(v => `<p>${esc(v)}</p>`).join("")}
+          <dl class="scene-guide">${guide}</dl>
+        </div>
+      </article>`;
+    }
+
     async function loadEpisode() {
       if (!state.client || !state.episode) return;
+      const {client, episode} = state;
       $("upEpisode").value = state.episode;
       const cpEpSel = $("cpEpisodeSelect");
       if (cpEpSel) {
         cpEpSel.innerHTML = state.projects.map((p) => `<option value="${esc(p.episode)}" ${p.episode === state.episode ? "selected" : ""}>${esc(p.episode)} (${esc(p.status)})</option>`).join("");
       }
-      const r = await fetch(`/api/clients/${encodeURIComponent(state.client)}/projects/${encodeURIComponent(state.episode)}`);
-      const m = await r.json();
+      pausePlanMedia();
+      const loading = $("episodeLoading");
+      loading.hidden = false;
+      loading.textContent = "Loading episode…";
+      $("cpFolderTabs").hidden = true;
+      document.querySelectorAll(".cp-folder-pane").forEach(pane => pane.hidden = true);
+      let m;
+      try {
+        const r = await fetch(`/api/clients/${encodeURIComponent(client)}/projects/${encodeURIComponent(episode)}`);
+        if (!r.ok) throw new Error("Episode unavailable");
+        m = await r.json();
+      } catch {
+        if (client === state.client && episode === state.episode) {
+          loading.textContent = "Could not load this episode. Try Refresh or select another episode.";
+          toast("Could not load episode");
+        }
+        return;
+      }
+      if (client !== state.client || episode !== state.episode) return;
+      loading.hidden = true;
+      $("cpFolderTabs").hidden = false;
+      $("cpFolder-" + state.activeFolder).hidden = false;
       if (state.view === "episode") {
         $("epTitle").textContent = `${m.client} / ${m.episode}`;
         $("epMeta").textContent = m.prompt ? `Prompt: ${m.prompt}` : `Status: ${m.status} · Editing runs strictly in Antigravity`;
       }
-      setClientHeader(m.client, `Folder: ${m.episode} · Status: ${m.status}`);
+      if (!$("cpEpisodeFilesWrap").hidden) setClientHeader(m.client, `Folder: ${m.episode} · Status: ${m.status}`);
       if ($("pillRaw")) $("pillRaw").textContent = (m.raw_videos || []).length;
       if ($("pillPreviews")) $("pillPreviews").textContent = (m.previews || []).length;
       if ($("pillFinals")) $("pillFinals").textContent = (m.finals || []).length;
@@ -1742,44 +2214,18 @@
       if ($("cpPlanStatusLine")) {
         $("cpPlanStatusLine").textContent = ps
           ? `Status: ${(ps.status || "DRAFT").toUpperCase()}${ps.version ? " · Plan v" + ps.version : ""} · ${(ps.storyboard || []).length} scene(s)`
-          : "Review the plan settings, visual sheet, and scene-by-scene breakdown";
+          : "No plan available for this episode.";
       }
-      if ($("cpPlanSummaryGrid")) {
-        if (ps) {
-          const fmt = (v) => String(v || "Auto").replace(/_/g, " ");
-          const items = [
-            { k: "Status", v: (ps.status || "draft").toUpperCase() },
-            { k: "Captions", v: `${fmt(ps.captions?.style)} · ${fmt(ps.captions?.placement)}` },
-            { k: "Camera", v: fmt(ps.camera?.style || ps.camera?.motion || ps.camera?.focus_mode) },
-            { k: "Transitions", v: fmt(ps.transitions?.default_style || ps.transitions?.style) },
-            { k: "Hook Score", v: m.scores?.hook_score ?? "—" },
-            { k: "Realism Score", v: m.scores?.human_realism_score ?? "—" },
-          ];
-          $("cpPlanSummaryGrid").innerHTML = items.map((x) => `<div class="sb-kv"><div class="k">${esc(x.k)}</div><div class="v">${esc(x.v)}</div></div>`).join("");
-        } else {
-          $("cpPlanSummaryGrid").innerHTML = "";
-        }
-      }
+      const details = [];
       if ($("cpSceneList")) {
         const scenes = (ps && ps.storyboard) || [];
+        $("sceneQuery").value = "";
         $("cpSceneList").innerHTML = scenes.length
-          ? scenes.map((sc, i) => {
-            const t = sc.time_range || sc.start_end || (sc.start != null ? `${Number(sc.start).toFixed(1)}s–${Number(sc.end ?? sc.start).toFixed(1)}s` : `Scene ${i + 1}`);
-            const role = sc.role || sc.beat || sc.section || `Scene ${i + 1}`;
-            const line = sc.caption || sc.text || sc.spoken || sc.line || sc.description || sc.visual || "";
-            const visual = sc.visual || sc.broll || sc.action || "";
-            const tx = sc.transition || "";
-            return `<div class="sb-scene">
-              <div class="sb-time">${esc(t)}</div>
-              <div style="min-width:0;">
-                <div style="font-weight:700;font-size:13.5px;color:var(--text);">${esc(role)}</div>
-                ${line ? `<div style="font-size:13px;color:#1e293b;margin-top:2px;">${esc(line)}</div>` : ""}
-                ${visual && visual !== line ? `<div class="ep-sub" style="margin-top:2px;">Visual: ${esc(visual)}</div>` : ""}
-              </div>
-              ${tx ? `<span class="badge PLANNED">${esc(String(tx).replace(/_/g, " "))}</span>` : `<span></span>`}
-            </div>`;
-          }).join("")
-          : '<div class="empty">No scene breakdown yet.</div>';
+          ? scenes.map((scene,i) => sceneCard(scene,i,m.artifacts?.storyboard_sheet_url,ps,details)).join("")
+          : '<div class="empty">Scene details will appear when the edit plan is generated.</div>';
+        renderPlanSections(ps,details,m.broll_files || []);
+        $("sheetPanel").hidden = !m.artifacts?.storyboard_sheet_url;
+        $("sheetPanel").open = !scenes.length;
       }
       if ($("cpSbSheet")) {
         $("cpSbSheet").innerHTML = m.artifacts?.storyboard_sheet_url
@@ -1788,8 +2234,6 @@
       }
       const cpRev = $("cpReviewLink");
       if (cpRev) { if (m.artifacts?.storyboard_review_url) { cpRev.href = m.artifacts.storyboard_review_url; cpRev.hidden = false; } else cpRev.hidden = true; }
-      if ($("cpPlanMd")) $("cpPlanMd").textContent = m.artifacts?.plan_md || "No plan yet.";
-      if ($("cpSbMd")) $("cpSbMd").textContent = m.artifacts?.storyboard_md || "No storyboard yet.";
 
       const sbWrap = $("sbSheetWrap");
       sbWrap.innerHTML = m.artifacts?.storyboard_sheet_url
@@ -1828,13 +2272,14 @@
           : `<span>Failed <strong>${esc(file.name)}</strong>: ${esc(d.error)}</span><span class="badge Lost">ERR</span>`;
       }
       state.episode = ep;
-      await loadProjects();
+      await loadProjects(state.view === "folders" && !$("cpEpisodeFilesWrap").hidden);
       toast("Upload complete");
     }
 
     // --- LEADS MANAGEMENT ---
     async function loadLeads() {
       const r = await fetch("/api/leads");
+      if (!r.ok) throw new Error("Could not load leads");
       const d = await r.json();
       state.leads = d.leads || [];
       if ($("navLeadsCount")) $("navLeadsCount").textContent = state.leads.length;
@@ -1937,7 +2382,7 @@
     // --- SETTINGS & UPDATES ---
     async function loadSettings() {
       const r = await fetch("/api/settings");
-      if (!r.ok) return;
+      if (!r.ok) throw new Error("Could not load settings");
       const s = await r.json();
       state.settings = s;
       $("setAppVer").textContent = `v${s.app_version || "8.6.0"}`;
@@ -2183,7 +2628,20 @@
 
     // Topbar & Upload Events
     if ($("clientSelect")) $("clientSelect").addEventListener("change", (e) => { state.client = e.target.value; state.episode = ""; Promise.all([loadProjects(), loadQuotes(), loadClientProfile()]); });
-    $("refreshBtn").addEventListener("click", () => { Promise.all([loadClients(), loadLeads(), loadSettings()]); toast("Refreshed"); });
+    async function refreshStudio(initial = false) {
+      const button = $("refreshBtn");
+      button.disabled = true;
+      button.textContent = "Loading";
+      const tasks = [loadClients().finally(loadPipeline), loadLeads(), loadSettings()];
+      if (initial) tasks.push(loadPricing().then(renderSubscriptionPlans));
+      else tasks.push(loadRecentEdits());
+      const results = await Promise.allSettled(tasks);
+      button.disabled = false;
+      button.textContent = "Refresh";
+      if (results.some(result => result.status === "rejected")) toast("Some data could not be loaded. Try Refresh.");
+      else if (!initial) toast("Refreshed");
+    }
+    $("refreshBtn").addEventListener("click", () => refreshStudio());
     // Modern Popup Forms for New Client & New Folder (replaces browser prompt)
     function openClientModal() { $("clientModal").hidden = false; $("mcName").focus(); }
     function closeClientModal() { $("clientModal").hidden = true; }
@@ -2255,10 +2713,28 @@
       if ($("clientModal") && !$("clientModal").hidden) closeClientModal();
       if ($("folderModal") && !$("folderModal").hidden) closeFolderModal();
     });
-    document.querySelectorAll("#cpFolderTabs .folder-tab").forEach((btn) => {
+    const folderTabs = [...document.querySelectorAll("#cpFolderTabs .folder-tab")];
+    folderTabs.forEach((btn, index) => {
+      btn.id = "folderTab-" + btn.dataset.folder;
+      const pane = $("cpFolder-" + btn.dataset.folder);
+      pane.setAttribute("role", "tabpanel");
+      pane.setAttribute("aria-labelledby", btn.id);
+      btn.setAttribute("aria-controls", pane.id);
+      btn.setAttribute("role", "tab");
+      btn.tabIndex = index ? -1 : 0;
+      btn.addEventListener("keydown", event => {
+        const target = {ArrowRight:index+1, ArrowLeft:index-1, Home:0, End:folderTabs.length-1}[event.key];
+        if (target == null) return;
+        event.preventDefault();
+        const next = folderTabs[(target + folderTabs.length) % folderTabs.length];
+        next.click();
+        next.focus();
+      });
       btn.addEventListener("click", () => {
         const f = btn.dataset.folder;
+        if (f !== "plan") pausePlanMedia();
         state.activeFolder = f;
+        folderTabs.forEach(tab => tab.tabIndex = tab === btn ? 0 : -1);
         document.querySelectorAll("#cpFolderTabs .folder-tab").forEach((x) => x.setAttribute("aria-selected", String(x === btn)));
         document.querySelectorAll(".cp-folder-pane").forEach((p) => { p.hidden = p.id !== `cpFolder-${f}`; });
       });
@@ -2304,15 +2780,48 @@
     $("cpThumbUpload").addEventListener("change", (e) => { if (e.target.files.length) uploadFiles(e.target.files, "thumbnail"); e.target.value = ""; });
     $("thumbFileInput").addEventListener("change", (e) => { if (e.target.files.length) uploadFiles(e.target.files, "thumbnail"); e.target.value = ""; });
 
+    let recentVideos = [];
+    function filterRecentEdits() {
+      const query = $("editSearch").value.trim().toLowerCase();
+      const kind = $("editKind").value;
+      let count = 0;
+      for (const card of $("dbRecentVideos").querySelectorAll(".video-card")) {
+        const v = recentVideos[card.dataset.index];
+        card.hidden = Boolean(kind && v.kind !== kind) ||
+          ![v.name, v.client_name, v.client, v.episode].join(" ").toLowerCase().includes(query);
+        if (!card.hidden) count++;
+      }
+      $("editCount").textContent = count + " of " + recentVideos.length;
+      $("noEdits").hidden = count > 0;
+      $("noEdits").textContent = recentVideos.length ? "No matches. Try another search or video type." : "Previews and final videos will appear here.";
+    }
+    $("editSearch").addEventListener("input", filterRecentEdits);
+    $("editKind").addEventListener("change", filterRecentEdits);
+    for (const grid of [$("dbRecentVideos"), $("cpRecentVideos")]) {
+      grid.addEventListener("click", event => {
+        const action = event.target.closest("[data-action]");
+        if (!action) return;
+        const v = recentVideos[action.closest(".video-card").dataset.index];
+        if (action.dataset.action === "folder") openProjectFolder(v.client, v.episode);
+        else openVideoModal(v.url, v.name, v.client_name + " · " + v.modified, v.client, v.episode);
+      });
+    }
+
     async function loadRecentEdits() {
-      const r = await fetch("/api/recent-edits");
-      if (!r.ok) return;
-      const d = await r.json();
-      const vids = d.videos || [];
+      let d;
+      try {
+        const r = await fetch("/api/recent-edits");
+        if (!r.ok) throw new Error("Could not load recent edits");
+        d = await r.json();
+      } catch (error) {
+        if (!recentVideos.length) $("noEdits").textContent = "Could not load recent edits. Try Refresh.";
+        throw error;
+      }
+      const vids = recentVideos = d.videos || [];
       const html = vids.length
-        ? vids.map((v) => `
-          <div class="video-card">
-            <div class="video-thumb-wrap" style="cursor:pointer;" onclick="openVideoModal('${esc(v.url)}','${esc(v.name)}','${esc(v.client_name)} · ${esc(v.modified)}','${esc(v.client)}','${esc(v.episode)}')">
+        ? vids.map((v, index) => `
+          <div class="video-card" data-index="${index}">
+            <div class="video-thumb-wrap" style="cursor:pointer;" data-action="play">
               <span class="badge ${v.kind === "FINAL" ? "FINAL" : "PREVIEW"} video-thumb-badge">${esc(v.kind)}</span>
               <video src="${esc(v.url)}#t=0.5" preload="metadata" muted playsinline></video>
               <div class="video-play-overlay"><span class="video-play-circle"><svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><polygon points="6,4 20,12 6,20"/></svg></span></div>
@@ -2323,15 +2832,15 @@
               <div class="video-card-meta">${esc(v.modified)} · ${fmtSize(v.size_bytes)}</div>
             </div>
             <div class="video-card-actions">
-              <button type="button" class="btn btn-sm btn-accent" onclick="openVideoModal('${esc(v.url)}','${esc(v.name)}','${esc(v.client_name)} · ${esc(v.modified)}','${esc(v.client)}','${esc(v.episode)}')">Play</button>
-              <button type="button" class="btn btn-sm btn-soft" onclick="openProjectFolder('${esc(v.client)}', '${esc(v.episode)}')">Folder</button>
+              <button type="button" class="btn btn-sm btn-accent" data-action="play">Play</button>
+              <button type="button" class="btn btn-sm btn-soft" data-action="folder">Folder</button>
               <a class="btn btn-sm" href="${esc(downloadUrl(v.url))}" download="${esc(v.name)}">Save</a>
             </div>
           </div>`).join("")
         : '<div class="empty">No edited videos yet.</div>';
-      if ($("dbRecentVideos")) $("dbRecentVideos").innerHTML = html;
-      if ($("cpRecentVideos")) $("cpRecentVideos").innerHTML = html;
-      if ($("dbFinals")) $("dbFinals").textContent = vids.filter((v) => v.kind === "FINAL").length;
+      $("cpRecentVideos").innerHTML = html;
+      $("dbRecentVideos").innerHTML = vids.length ? html : "";
+      filterRecentEdits();
     }
 
     let _pipeItems = [];
@@ -2403,13 +2912,12 @@
 
     async function loadPipeline() {
       const r = await fetch("/api/pipeline");
-      if (!r.ok) return;
+      if (!r.ok) throw new Error("Could not load pipeline");
       const d = await r.json();
       _pipeItems = d.items || [];
       if ($("navPipeCount")) $("navPipeCount").textContent = _pipeItems.length;
-      if ($("dbProjects")) $("dbProjects").textContent = _pipeItems.length;
-      if ($("dbClients")) $("dbClients").textContent = state.clients.length;
-      if ($("dbLeads")) $("dbLeads").textContent = state.leads.filter((x) => !["Won", "Lost"].includes(x.stage)).length;
+      $("dbFinals").textContent = _pipeItems.filter(p => p.status === "FINAL").length;
+      $("dbProjects").textContent = _pipeItems.filter(p => !["FINAL", "EMPTY"].includes(p.status)).length;
       const cf = $("pipeClientFilter");
       if (cf) {
         const cur = cf.value || "ALL";
@@ -2439,6 +2947,10 @@
     });
 
     window.openProjectFolder = async (clientSlug, episode) => {
+      $("episodeQuery").value = $("episodeStage").value = "";
+      $("cpEpisodeFilesWrap").hidden = true;
+      $("cpEpisodesGridWrap").hidden = true;
+      setClientHeader(clientSlug, "Loading episodes…");
       state.client = clientSlug;
       state.episode = episode || "";
       if ($("clientSelect")) $("clientSelect").value = clientSlug;
@@ -2532,10 +3044,7 @@
     if ($("cpBackToEpsBtn")) $("cpBackToEpsBtn").addEventListener("click", showClientEpisodesGrid);
     if ($("backToClientsBtn")) $("backToClientsBtn").addEventListener("click", () => showView("clients"));
     showView("dashboard");
-    Promise.all([loadPricing(), loadSettings(), loadClients(), loadLeads(), loadRecentEdits(), loadPipeline()]).then(() => {
-      renderSubscriptionPlans();
-      if ($("dbClientQuick")) $("dbClientQuick").innerHTML = $("cpClientCards")?.innerHTML || "";
-    });
+    refreshStudio(true);
     if (new URLSearchParams(window.location.search).get("wizard") === "1") openWizard();
   </script>
 </body>

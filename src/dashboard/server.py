@@ -229,6 +229,24 @@ def _collect_episode_manifest(c_root: Path, client: str, episode: str) -> dict[s
 
     plan_json_p = analysis_dir / "pre_edit_plan.json"
     plan = _read_json_safe(plan_json_p)
+    audio = (plan.get("settings") or {}).get("audio") or {}
+    track = Path(str(audio.get("music_track") or ""))
+    track_url = ""
+    auto_track = not track.name and bool(audio) and str(audio.get("music_mode")).lower() not in {"off", "none", "false", "0", "disabled"}
+    if auto_track:
+        from scene_builder import _pick_music_track
+        track = _pick_music_track("auto", plan.get("prompt") or "", cdir) or track
+    if track.suffix.lower() in {".wav", ".mp3", ".m4a", ".ogg", ".flac", ".aac"}:
+        library = (ROOT / "assets" / "audio" / "music").resolve()
+        for base in (cdir, cdir / "assets" / "audio" / "music", ROOT, library):
+            candidate = base / track
+            if candidate.resolve().parent == library and candidate.is_file():
+                track_url = "/api/music-preview/" + urllib.parse.quote(candidate.name)
+                break
+            url = _media_url(c_root, cdir.name, candidate)
+            if url and candidate.is_file():
+                track_url = url
+                break
     plan_md = _read_text_safe(analysis_dir / "PRE_EDIT_PLAN.md")
     storyboard_md = _read_text_safe(analysis_dir / "STORYBOARD.md")
     qc_md = _read_text_safe(analysis_dir / "FINISHING_QC.md")
@@ -313,13 +331,22 @@ def _collect_episode_manifest(c_root: Path, client: str, episode: str) -> dict[s
             "storyboard_sheet_url": _media_url(c_root, cdir.name, sb_sheet) if sb_sheet.exists() else "",
             "storyboard_review_url": _media_url(c_root, cdir.name, sb_review) if sb_review.exists() else "",
             "plan_summary": {
+                "music": {
+                    "mode": audio.get("music_mode"),
+                    "name": track.name,
+                    "automatic": auto_track,
+                    "url": track_url,
+                    "gap": audio.get("music_gap_db"),
+                    "bpm": ((plan.get("sound_design") or {}).get("music_bar_sync") or {}).get("bpm"),
+                },
+                "sfx_enabled": audio.get("sfx_enabled"),
                 "status": str(plan.get("status") or ""),
                 "version": plan.get("plan_version"),
                 "captions": (plan.get("settings") or {}).get("captions") or {},
                 "camera": (plan.get("settings") or {}).get("camera_and_focus") or {},
                 "transitions": (plan.get("settings") or {}).get("transitions") or {},
                 "export": (plan.get("settings") or {}).get("export") or {},
-                "storyboard": list(plan.get("storyboard") or [])[:40],
+                "storyboard": list(plan.get("storyboard") or []),
             } if plan else None,
         },
         "commands": commands,
@@ -497,6 +524,18 @@ def make_handler(c_root: Path):
         def do_GET(self) -> None:  # noqa: N802
             parsed = urllib.parse.urlparse(self.path)
             path = parsed.path
+
+            if path.startswith("/api/music-preview/"):
+                library = (ROOT / "assets" / "audio" / "music").resolve()
+                name = urllib.parse.unquote(path.removeprefix("/api/music-preview/"))
+                candidate = (library / name).resolve()
+                if (candidate.parent == library and candidate.name == name
+                        and candidate.suffix.lower() in {".wav", ".mp3", ".m4a", ".ogg", ".flac", ".aac"}
+                        and candidate.is_file()):
+                    self._send_file(candidate)
+                else:
+                    self.send_error(404)
+                return
 
             if path in ("/", "/index.html"):
                 raw = (STATIC_DIR / "index.html").read_bytes()
