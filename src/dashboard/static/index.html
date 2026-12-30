@@ -884,7 +884,6 @@
               <button type="button" class="folder-tab" data-folder="previews" aria-selected="false">Previews <span class="tab-pill" id="pillPreviews">0</span></button>
               <button type="button" class="folder-tab" data-folder="finals" aria-selected="false">Final Exports <span class="tab-pill" id="pillFinals">0</span></button>
               <button type="button" class="folder-tab" data-folder="thumbnails" aria-selected="false">Thumbnails <span class="tab-pill" id="pillThumbs">0</span></button>
-              <button type="button" class="folder-tab" data-folder="avatar" aria-selected="false">Avatar (Kaggle/Colab)</button>
               <button type="button" class="folder-tab" data-folder="others" aria-selected="false">Assets &amp; QA <span class="tab-pill" id="pillOthers">0</span></button>
               <button type="button" class="folder-tab" data-folder="profile" aria-selected="false">Profile</button>
             </div>
@@ -946,54 +945,6 @@
               </div>
               <div class="empty" id="sceneNone" hidden>No matching scenes.</div>
               <div id="cpSceneList" class="sb-scene-list"></div>
-              </div>
-            </div>
-
-            <div class="cp-folder-pane" id="cpFolder-avatar" hidden>
-              <div class="grid-2" style="margin-bottom:14px;">
-                <div style="border:1px solid var(--line);border-radius:10px;padding:12px;background:#f8fafc;">
-                  <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
-                    <strong>Your Photos (1–5 Clear Shots)</strong>
-                    <label class="btn btn-sm btn-accent" style="cursor:pointer;">+ Upload Photo<input type="file" id="avPhotoInput" multiple hidden accept=".jpg,.jpeg,.png,.webp" /></label>
-                  </div>
-                  <div id="avPhotoGrid" class="thumbs"></div>
-                </div>
-                <div style="border:1px solid var(--line);border-radius:10px;padding:12px;background:#f8fafc;">
-                  <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
-                    <strong>Voice Sample (30–90s Clean Audio)</strong>
-                    <label class="btn btn-sm btn-accent" style="cursor:pointer;">+ Upload Voice<input type="file" id="avVoiceInput" multiple hidden accept=".wav,.mp3,.m4a" /></label>
-                  </div>
-                  <div id="avVoiceList" class="item-list"></div>
-                </div>
-              </div>
-              <div style="border:1px solid var(--line);border-radius:10px;padding:14px;background:#fff;">
-                <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:8px;">
-                  <div>
-                    <strong>Script-to-Avatar Director (Zero Offline Models)</strong>
-                    <div class="ep-sub">Add cues or let Open Video Studio auto-detect emotions, hands, legs &amp; pauses</div>
-                  </div>
-                  <button type="button" class="btn btn-sm btn-accent" id="avBuildBtn">Build Kaggle &amp; Colab Notebooks</button>
-                </div>
-                <div class="ep-sub" style="margin-bottom:10px;padding:8px 10px;background:#f8fafc;border:1px solid var(--line);border-radius:8px;">
-                  Dashboard is for <strong>uploading &amp; viewing</strong> only. Kaggle API keys and automated GPU execution stay securely in <strong>Antigravity / VS Code / Codex / Cursor / Claude Code</strong> (<code>python ovs.py avatar auth</code> &amp; <code>run-kaggle</code>).
-                </div>
-                <div style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:8px;">
-                  <button type="button" class="btn btn-sm" onclick="insertAvTag('[laugh]')">+ Laugh</button>
-                  <button type="button" class="btn btn-sm" onclick="insertAvTag('[cry]')">+ Cry</button>
-                  <button type="button" class="btn btn-sm" onclick="insertAvTag('[smile]')">+ Smile</button>
-                  <button type="button" class="btn btn-sm" onclick="insertAvTag('[pause 1.2s]')">+ Pause</button>
-                  <button type="button" class="btn btn-sm" onclick="insertAvTag('[walk_in]')">+ Walk In</button>
-                  <button type="button" class="btn btn-sm" onclick="insertAvTag('[point]')">+ Point</button>
-                  <button type="button" class="btn btn-sm" onclick="insertAvTag('[count_1_2_3]')">+ Count 1-2-3</button>
-                  <button type="button" class="btn btn-sm" onclick="insertAvTag('[rest]')">+ Still / Rest</button>
-                </div>
-                <textarea id="avScriptInput" rows="5" style="width:100%;" placeholder="[walk_in] [smile] Hey everyone, welcome back! [pause 0.8s] Today I'll show you 3 steps. [count_1_2_3] First, stay consistent. [laugh] Trust me, it's easier than you think!"></textarea>
-                <div id="avBuildResult" style="margin-top:12px;"></div>
-                <div id="avTimelineOut" class="sb-scene-list" style="margin-top:10px;"></div>
-              </div>
-              <div style="margin-top:12px;">
-                <div style="font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:0.05em;color:var(--muted);margin-bottom:6px;">Saved Cloud Notebooks</div>
-                <div id="avNotebooksList" class="item-list"></div>
               </div>
             </div>
 
@@ -3103,91 +3054,6 @@
     document.addEventListener("keydown", (e) => { if (e.key === "Escape" && $("leadModal") && !$("leadModal").hidden) closeLeadModal(); });
 
     if ($("cpBackToEpsBtn")) $("cpBackToEpsBtn").addEventListener("click", showClientEpisodesGrid);
-    // --- FREE CLOUD GPU AVATAR (KAGGLE & COLAB) ---
-    window.insertAvTag = (tag) => {
-      const ta = $("avScriptInput");
-      if (!ta) return;
-      const start = ta.selectionStart ?? ta.value.length;
-      const end = ta.selectionEnd ?? ta.value.length;
-      const ins = `${start > 0 && !/\s$/.test(ta.value.slice(0, start)) ? " " : ""}${tag} `;
-      ta.value = ta.value.slice(0, start) + ins + ta.value.slice(end);
-      ta.focus();
-      ta.selectionStart = ta.selectionEnd = start + ins.length;
-    };
-    async function loadAvatarPack() {
-      if (!state.client) return;
-      const r = await fetch(`/api/clients/${encodeURIComponent(state.client)}/avatar`);
-      if (!r.ok) return;
-      const d = await r.json();
-      if ($("avPhotoGrid")) {
-        if ((d.photos || []).length) renderThumbCards($("avPhotoGrid"), d.photos);
-        else $("avPhotoGrid").innerHTML = '<div class="empty">No photos uploaded yet.</div>';
-      }
-      if ($("avVoiceList")) {
-        if ((d.voices || []).length) {
-          $("avVoiceList").innerHTML = d.voices.map((v) => {
-            const rel = mediaRelFromUrl(v.url, state.client);
-            return `<div class="item-row" style="flex-direction:column;align-items:stretch;gap:6px;">
-              <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
-                <strong>${esc(v.name)}</strong>
-                <button type="button" class="btn btn-sm btn-danger" onclick="deleteMediaFile('${esc(rel)}','${esc(v.name)}')">Del</button>
-              </div>
-              <audio controls preload="metadata" src="${esc(v.url)}" style="width:100%;height:32px;"></audio>
-            </div>`;
-          }).join("");
-        } else $("avVoiceList").innerHTML = '<div class="empty">No voice sample uploaded yet.</div>';
-      }
-      if ($("avNotebooksList")) {
-        $("avNotebooksList").innerHTML = (d.notebooks || []).length
-          ? d.notebooks.map((nb) => `<div class="item-row">
-              <span><strong>${esc(nb.name)}</strong> <span class="ep-sub">(${esc(nb.episode)})</span></span>
-              <a class="btn btn-sm btn-accent" href="${esc(downloadUrl(nb.url))}" download="${esc(nb.name)}">Download .ipynb</a>
-            </div>`).join("")
-          : '<div class="empty">No cloud notebooks generated yet.</div>';
-      }
-    }
-    if ($("avPhotoInput")) $("avPhotoInput").addEventListener("change", async (e) => {
-      if (e.target.files.length) { await uploadFiles(e.target.files, "avatar_photo"); await loadAvatarPack(); }
-      e.target.value = "";
-    });
-    if ($("avVoiceInput")) $("avVoiceInput").addEventListener("change", async (e) => {
-      if (e.target.files.length) { await uploadFiles(e.target.files, "avatar_voice"); await loadAvatarPack(); }
-      e.target.value = "";
-    });
-    if ($("avBuildBtn")) $("avBuildBtn").addEventListener("click", async () => {
-      if (!state.client) { toast("Select a client first"); return; }
-      const script = ($("avScriptInput")?.value || "").trim();
-      if (!script) { toast("Paste your script first"); $("avScriptInput")?.focus(); return; }
-      const ep = state.episode || "episode_01";
-      const r = await fetch(`/api/clients/${encodeURIComponent(state.client)}/avatar/build`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ episode: ep, script }),
-      });
-      const d = await r.json();
-      if (!r.ok) { toast(d.error || "Build failed"); return; }
-      $("avBuildResult").innerHTML = `<div class="item-row" style="background:var(--ok-bg);border-color:#a7f3d0;">
-        <span><strong>Ready!</strong> ${d.timeline.scene_count} directed scenes (${d.timeline.total_duration_s}s)</span>
-        <span style="display:flex;gap:8px;flex-wrap:wrap;">
-          <a class="btn btn-sm btn-accent" href="${esc(downloadUrl(d.kaggle_url))}" download="${esc(d.kaggle_name)}">Kaggle .ipynb</a>
-          <a class="btn btn-sm btn-soft" href="${esc(downloadUrl(d.colab_url))}" download="${esc(d.colab_name)}">Colab .ipynb</a>
-        </span>
-      </div>`;
-      $("avTimelineOut").innerHTML = (d.timeline.scenes || []).map((sc) => `<div class="sb-scene">
-        <div class="sb-time">${Number(sc.start_s).toFixed(1)}–${Number(sc.end_s).toFixed(1)}s</div>
-        <div style="min-width:0;">
-          <div style="font-weight:700;font-size:13px;">${esc(sc.emotion.toUpperCase())} · ${esc(sc.hand_motion.replace(/_/g, " "))} · ${esc(sc.body_motion.replace(/_/g, " "))}</div>
-          <div style="font-size:13px;color:#1e293b;">${esc(sc.spoken_text)}</div>
-        </div>
-        <span class="badge PLANNED">${esc(sc.framing.replace(/_/g, " "))}</span>
-      </div>`).join("");
-      await loadAvatarPack();
-      toast("Kaggle & Colab notebooks generated!");
-    });
-    document.querySelectorAll("#cpFolderTabs .folder-tab").forEach((btn) => {
-      btn.addEventListener("click", () => { if (btn.dataset.folder === "avatar") loadAvatarPack(); });
-    });
-
     if ($("backToClientsBtn")) $("backToClientsBtn").addEventListener("click", () => showView("clients"));
     showView("dashboard");
     refreshStudio(true);

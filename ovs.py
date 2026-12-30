@@ -80,7 +80,6 @@ COMMANDS: dict[str, Path] = {
     "publish-pack":     SRC / "agency" / "publish_pack.py",
     "quote":            SRC / "agency" / "quotation_maker.py",
     "dashboard":        SRC / "dashboard" / "server.py",
-    "avatar":           SRC / "avatar" / "cli.py",
     "desktop":          SRC / "desktop" / "app.py",
     "wizard":           SRC / "desktop" / "app.py",
     "build-desktop":    SRC / "desktop" / "packager.py",

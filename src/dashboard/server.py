@@ -619,37 +619,6 @@ def make_handler(c_root: Path):
                 self._send_json({"clients": list_clients_data(c_root)})
                 return
 
-            if path == "/api/avatar/kaggle/status":
-                sys.path.insert(0, str(ROOT / "src" / "avatar"))
-                import kaggle_runner  # noqa: E402
-                self._send_json({"auth": kaggle_runner.get_kaggle_auth(), "job": kaggle_runner.get_job_status()})
-                return
-            # /api/clients/<client>/avatar
-            m_av = re.fullmatch(r"/api/clients/([^/]+)/avatar", path)
-            if m_av:
-                c_slug = safe_slug(urllib.parse.unquote(m_av.group(1)))
-                c_dir = _safe_child(c_root, c_slug)
-                if c_dir is None:
-                    self._send_json({"error": "Forbidden"}, 403)
-                    return
-                av_dir = c_dir / "assets" / "avatar"
-                photos = []
-                voices = []
-                if (av_dir / "photos").exists():
-                    for f in sorted((av_dir / "photos").iterdir()):
-                        if f.is_file() and f.suffix.lower() in IMAGE_EXTS:
-                            photos.append({"name": f.name, "size_bytes": f.stat().st_size, "url": _media_url(c_root, c_slug, f)})
-                if (av_dir / "voice").exists():
-                    for f in sorted((av_dir / "voice").iterdir()):
-                        if f.is_file() and f.suffix.lower() in {".wav", ".mp3", ".m4a", ".flac", ".ogg"}:
-                            voices.append({"name": f.name, "size_bytes": f.stat().st_size, "url": _media_url(c_root, c_slug, f)})
-                nbs = []
-                if (av_dir / "notebooks").exists():
-                    for f in sorted((av_dir / "notebooks").rglob("*.ipynb"), key=lambda p: p.stat().st_mtime, reverse=True):
-                        nbs.append({"name": f.name, "episode": f.parent.name, "url": _media_url(c_root, c_slug, f)})
-                self._send_json({"client": c_slug, "photos": photos, "voices": voices, "notebooks": nbs})
-                return
-
             # /api/clients/<client>/profile
             m_prof = re.fullmatch(r"/api/clients/([^/]+)/profile", path)
             if m_prof:
@@ -914,75 +883,6 @@ def make_handler(c_root: Path):
                 self._send_json({"ok": True, "slug": slug}, 201)
                 return
 
-            # Save one-time Kaggle API token strictly in ~/.kaggle/kaggle.json
-            if path == "/api/avatar/kaggle/auth":
-                sys.path.insert(0, str(ROOT / "src" / "avatar"))
-                import kaggle_runner  # noqa: E402
-                try:
-                    data = json.loads(self._read_body().decode("utf-8") or "{}")
-                    res = kaggle_runner.save_kaggle_auth(str(data.get("username") or ""), str(data.get("key") or ""))
-                    self._send_json(res, 200 if res.get("ok") else 400)
-                except Exception as exc:
-                    self._send_json({"error": str(exc)}, 400)
-                return
-
-            # 1-Click Automated Kaggle GPU Run (uploads dataset, runs GPU notebook, downloads clips into Raw!)
-            m_avk = re.fullmatch(r"/api/clients/([^/]+)/avatar/run-kaggle", path)
-            if m_avk:
-                sys.path.insert(0, str(ROOT / "src" / "avatar"))
-                import kaggle_runner  # noqa: E402
-                try:
-                    c_slug = safe_slug(urllib.parse.unquote(m_avk.group(1)))
-                    data = json.loads(self._read_body().decode("utf-8") or "{}")
-                    ep_slug = safe_slug(str(data.get("episode") or "episode_01"), "episode_01")
-                    script_text = str(data.get("script") or "").strip()
-                    if not script_text:
-                        self._send_json({"error": "Script text is required"}, 400)
-                        return
-                    res = kaggle_runner.start_kaggle_job(c_slug, ep_slug, script_text, clients_root=c_root)
-                    self._send_json(res, 202 if res.get("ok") else 400)
-                except Exception as exc:
-                    self._send_json({"error": str(exc)}, 400)
-                return
-
-            # Build Avatar Timeline + Free Kaggle/Colab Notebooks
-            m_avb = re.fullmatch(r"/api/clients/([^/]+)/avatar/build", path)
-            if m_avb:
-                sys.path.insert(0, str(ROOT / "src" / "avatar"))
-                import notebook_builder  # noqa: E402
-                import script_director  # noqa: E402
-                try:
-                    c_slug = safe_slug(urllib.parse.unquote(m_avb.group(1)))
-                    data = json.loads(self._read_body().decode("utf-8") or "{}")
-                    ep_slug = safe_slug(str(data.get("episode") or "episode_01"), "episode_01")
-                    script_text = str(data.get("script") or "").strip()
-                    if not script_text:
-                        self._send_json({"error": "Script text is required"}, 400)
-                        return
-                    c_dir = _safe_child(c_root, c_slug)
-                    if c_dir is None:
-                        self._send_json({"error": "Forbidden"}, 403)
-                        return
-                    out_dir = c_dir / "assets" / "avatar" / "notebooks" / ep_slug
-                    out_dir.mkdir(parents=True, exist_ok=True)
-                    (out_dir / "avatar_script.txt").write_text(script_text, encoding="utf-8")
-                    timeline = script_director.direct_script(script_text, c_slug, ep_slug)
-                    script_director.save_timeline(timeline, out_dir)
-                    k_path = notebook_builder.save_notebook(timeline, out_dir / f"ovs_avatar_{ep_slug}_kaggle.ipynb", platform="kaggle")
-                    c_path = notebook_builder.save_notebook(timeline, out_dir / f"ovs_avatar_{ep_slug}_colab.ipynb", platform="colab")
-                    self._send_json({
-                        "ok": True,
-                        "timeline": timeline,
-                        "kaggle_url": _media_url(c_root, c_slug, k_path),
-                        "kaggle_name": k_path.name,
-                        "colab_url": _media_url(c_root, c_slug, c_path),
-                        "colab_name": c_path.name,
-                        "director_md_url": _media_url(c_root, c_slug, out_dir / "AVATAR_DIRECTOR_SHEET.md"),
-                    }, 201)
-                except Exception as exc:
-                    self._send_json({"error": str(exc)}, 400)
-                return
-
             # Upload raw video / B-roll / script / brief (non-destructive!)
             m_up = re.fullmatch(r"/api/clients/([^/]+)/projects/([^/]+)/upload", path)
             if m_up:
@@ -1003,10 +903,6 @@ def make_handler(c_root: Path):
                     dest_dir = cdir / "assets" / "broll" / ep_slug
                 elif target_kind == "thumbnail":
                     dest_dir = cdir / "03_final_deliveries" / ep_slug / "thumbnails"
-                elif target_kind == "avatar_photo":
-                    dest_dir = cdir / "assets" / "avatar" / "photos"
-                elif target_kind == "avatar_voice":
-                    dest_dir = cdir / "assets" / "avatar" / "voice"
                 else:
                     dest_dir = cdir / "01_raw_uploads" / ep_slug
                 dest = _unique_dest(dest_dir, raw_name)
@@ -1201,7 +1097,6 @@ def make_handler(c_root: Path):
                     "02_auto_workspace/merged_rough_cuts/",
                     "03_final_deliveries/",
                     "assets/broll/",
-                    "assets/avatar/",
                 )
                 if not rel_decoded.startswith(allowed_prefixes):
                     self._send_json({"error": "Deleting this file type is not permitted"}, 403)
