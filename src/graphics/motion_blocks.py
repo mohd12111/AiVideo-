@@ -120,6 +120,70 @@ def build_motion_blocks_from_plan(
             )
             tweens.append(f'tl.fromTo("#{iid}", {{ x: -22, opacity: 0 }}, {{ x: 0, opacity: 1, duration: 0.28, ease: "{ease}" }}, {st:.3f});')
             tweens.append(f'tl.to("#{iid}", {{ opacity: 0, x: 10, duration: 0.22, ease: "power2.in" }}, {st + dur - 0.24:.3f});')
+        elif role == "problem":
+            spoken_low = str(b.get("spoken_text") or "").lower()
+            is_reject = any(k in spoken_low for k in ("stop", "don't", "dont", "never", "fail", "wrong", "mistake", "not the"))
+            is_cam_pain = any(k in spoken_low for k in ("camera", "record", "video", "film", "shoot", "content", "screen"))
+            is_q = "?" in spoken_low
+            if is_reject:
+                html_parts.append(
+                    f'    <div id="{bid}" class="clip mb-slot" data-start="{st:.3f}" data-duration="{dur:.2f}" data-track-index="2">\n'
+                    f'      <div id="{iid}" class="mb-card mb-slash" style="top:{top_pad_px}px;">\n'
+                    f'        <span class="mb-slash-text">{title}</span>\n'
+                    f'        <svg class="mb-slash-svg" viewBox="0 0 260 44" preserveAspectRatio="none"><line id="{bid}_ln" x1="4" y1="36" x2="256" y2="8" stroke="#ef4444" stroke-width="5" stroke-linecap="round" stroke-dasharray="260" stroke-dashoffset="260" /></svg>\n'
+                    f'      </div>\n'
+                    f'    </div>'
+                )
+                tweens.append(f'tl.fromTo("#{iid}", {{ y: 12, opacity: 0 }}, {{ y: 0, opacity: 1, duration: 0.24, ease: "{ease}" }}, {st:.3f});')
+                tweens.append(f'tl.fromTo("#{bid}_ln", {{ strokeDashoffset: 260 }}, {{ strokeDashoffset: 0, duration: 0.34, ease: "power2.out" }}, {st + 0.16:.3f});')
+                tweens.append(f'tl.to("#{iid}", {{ opacity: 0, duration: 0.20, ease: "power2.in" }}, {st + dur - 0.22:.3f});')
+            elif is_q:
+                html_parts.append(
+                    f'    <div id="{bid}" class="clip mb-slot" data-start="{st:.3f}" data-duration="{dur:.2f}" data-track-index="2">\n'
+                    f'      <div id="{iid}" class="mb-card mb-alert" style="top:{top_pad_px}px;">\n'
+                    f'        <span class="mb-alert-dot" aria-hidden="true">!</span>\n'
+                    f'        <span class="mb-step-title">{title}</span>\n'
+                    f'      </div>\n'
+                    f'    </div>'
+                )
+                tweens.append(f'tl.fromTo("#{iid}", {{ y: 16, opacity: 0 }}, {{ y: 0, opacity: 1, duration: 0.28, ease: "{ease}" }}, {st:.3f});')
+                tweens.append(f'tl.to("#{iid}", {{ opacity: 0, y: -8, duration: 0.20, ease: "power2.in" }}, {st + dur - 0.22:.3f});')
+            elif is_cam_pain:
+                html_parts.append(
+                    f'    <div id="{bid}" class="clip mb-slot mb-rec-wrap" data-start="{st:.3f}" data-duration="{dur:.2f}" data-track-index="2">\n'
+                    f'      <div id="{iid}" class="mb-rec">\n'
+                    f'        <span class="mb-rec-dot" aria-hidden="true"></span><span>REC</span>\n'
+                    f'      </div>\n'
+                    f'    </div>'
+                )
+                tweens.append(f'tl.fromTo("#{iid}", {{ opacity: 0 }}, {{ opacity: 1, duration: 0.22 }}, {st:.3f});')
+                tweens.append(f'tl.to("#{iid}", {{ opacity: 0, duration: 0.20 }}, {st + dur - 0.22:.3f});')
+        elif role in ("benefit", "offer"):
+            raw_parts = [p.strip(" .!?") for p in re.split(r",|•|\|", str(b.get("spoken_text") or "")) if p.strip(" .!?")]
+            if len(raw_parts) >= 2:
+                pills_html = "".join(
+                    f'<span class="mb-pill{" mb-pill-acc" if idx % 2 == 0 else ""}" style="{"background:" + html.escape(accent_hex) + ";color:#0c1018;" if idx % 2 == 0 else ""}">{html.escape(p[:24])}</span>'
+                    for idx, p in enumerate(raw_parts[:3])
+                )
+                html_parts.append(
+                    f'    <div id="{bid}" class="clip mb-slot" data-start="{st:.3f}" data-duration="{dur:.2f}" data-track-index="2">\n'
+                    f'      <div id="{iid}" class="mb-pill-stack" style="top:{top_pad_px}px;">{pills_html}</div>\n'
+                    f'    </div>'
+                )
+                tweens.append(f'tl.fromTo("#{iid} .mb-pill", {{ y: 12, opacity: 0 }}, {{ y: 0, opacity: 1, duration: 0.26, stagger: 0.14, ease: "{ease}" }}, {st:.3f});')
+                tweens.append(f'tl.to("#{iid}", {{ opacity: 0, y: -8, duration: 0.20, ease: "power2.in" }}, {st + dur - 0.22:.3f});')
+        elif role == "cta":
+            html_parts.append(
+                f'    <div id="{bid}" class="clip mb-slot" data-start="{st:.3f}" data-duration="{dur:.2f}" data-track-index="2">\n'
+                f'      <div id="{iid}" class="mb-oval-wrap" style="top:{top_pad_px}px;">\n'
+                f'        <svg class="mb-oval-svg" viewBox="0 0 340 84" preserveAspectRatio="none"><ellipse id="{bid}_ov" cx="170" cy="42" rx="162" ry="34" fill="none" stroke="{html.escape(accent_hex)}" stroke-width="4" stroke-dasharray="760" stroke-dashoffset="760" /></svg>\n'
+                f'        <span class="mb-step-title">{title}</span>\n'
+                f'      </div>\n'
+                f'    </div>'
+            )
+            tweens.append(f'tl.fromTo("#{iid}", {{ opacity: 0, scale: 0.96 }}, {{ opacity: 1, scale: 1, duration: 0.26, ease: "{ease}" }}, {st:.3f});')
+            tweens.append(f'tl.fromTo("#{bid}_ov", {{ strokeDashoffset: 760 }}, {{ strokeDashoffset: 0, duration: 0.55, ease: "power2.out" }}, {st + 0.10:.3f});')
+            tweens.append(f'tl.to("#{iid}", {{ opacity: 0, duration: 0.20, ease: "power2.in" }}, {st + dur - 0.22:.3f});')
 
     return "\n".join(html_parts), "\n".join("    " + tw for tw in tweens)
 
@@ -136,6 +200,19 @@ def build_css() -> str:
         ".mb-caption { font-size: 18px; font-weight: 600; color: rgba(241,245,249,0.75); }\n"
         ".mb-step-num { font-size: 18px; font-weight: 800; letter-spacing: 0.1em; }\n"
         ".mb-step-title { font-size: 26px; font-weight: 800; color: #fff; }\n"
+        ".mb-slash { position: relative; padding: 12px 24px; }\n"
+        ".mb-slash-text { font-size: 28px; font-weight: 800; color: #fff; }\n"
+        ".mb-slash-svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }\n"
+        ".mb-alert { border-color: rgba(239,68,68,0.48); background: rgba(17,24,39,0.86); }\n"
+        ".mb-alert-dot { width: 28px; height: 28px; border-radius: 50%; background: #ef4444; color: #fff; font-weight: 900; font-size: 18px; display: inline-flex; align-items: center; justify-content: center; flex: none; }\n"
+        ".mb-rec-wrap { top: 4.5%; }\n"
+        ".mb-rec { display: inline-flex; align-items: center; gap: 10px; font-size: 20px; font-weight: 800; letter-spacing: 0.14em; color: #fff; background: rgba(0,0,0,0.45); padding: 6px 14px; border-radius: 999px; }\n"
+        ".mb-rec-dot { width: 12px; height: 12px; border-radius: 50%; background: #ef4444; }\n"
+        ".mb-pill-stack { position: absolute; left: 0; display: flex; flex-wrap: wrap; gap: 10px; max-width: 92%; }\n"
+        ".mb-pill { font-size: 22px; font-weight: 700; color: #fff; border: 1.5px solid rgba(255,255,255,0.45); background: rgba(15,23,42,0.72); border-radius: 999px; padding: 8px 18px; }\n"
+        ".mb-pill-acc { border-color: transparent; }\n"
+        ".mb-oval-wrap { position: relative; display: inline-flex; align-items: center; justify-content: center; padding: 18px 34px; }\n"
+        ".mb-oval-svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }\n"
     )
 
 

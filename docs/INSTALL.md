@@ -26,3 +26,9 @@ python ovs.py toolchain
 python ovs.py doctor --no-write-profile
 python ovs.py hygiene
 ```
+
+## Optional External Companions (Standalone, Not Vendored)
+These popular open-source tools are licensed under **`AGPL-3.0`** and run separately on your own machine (no source code from them is copied into this repository):
+- **[VoiceStudio](https://github.com/debpalash/VoiceStudio)** — Fully-local ElevenLabs alternative (voice cloning, voice design, video dubbing, dictation, transcription & audiobooks in 646 languages, zero API keys). Ideal if you want unlimited human-grade local voiceovers (e.g., Hinglish/regional languages) on your own PC/GPU before dropping the `.mp3`/`.wav` into `clients/<client>/01_raw_uploads/`.
+- **[OpenMontage](https://github.com/OpenMontageInc/OpenMontage)** — Agentic video production system (multi-pipeline scripting, stock retrieval, HyperFrames composition, reference-video analysis). Useful as an optional companion workflow alongside Open Video Studio's `ovs.py plan` & `studio-render` pipeline.
+

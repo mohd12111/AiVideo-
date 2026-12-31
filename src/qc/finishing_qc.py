@@ -186,6 +186,24 @@ def run_finishing_qc(
         except Exception:
             pass
 
+        # 6. Caption Copy QA (catch duplicate words & stray punctuation spacing)
+        import re as _re
+        copy_issues: list[str] = []
+        for b in sb:
+            txt = f"{b.get('title') or ''} {b.get('spoken_text') or ''}"
+            for m in _re.finditer(r"\b([a-zA-Z]{2,})\s+\1\b", txt, _re.I):
+                copy_issues.append(f"{b.get('id', '?')}: duplicate '{m.group(1)}'")
+            if _re.search(r"\s+[,.;:!?]", txt):
+                copy_issues.append(f"{b.get('id', '?')}: stray space before punctuation")
+            if _re.search(r"\?\?|,,|;;", txt):
+                copy_issues.append(f"{b.get('id', '?')}: double punctuation")
+        checks.append({
+            "check": "caption_copy_qa",
+            "status": "pass" if not copy_issues else "warn",
+            "detail": "clean copy" if not copy_issues else f"{len(copy_issues)} issue(s): " + "; ".join(copy_issues[:4]),
+            "issues": copy_issues,
+        })
+
     if video_path is not None:
         checks.append(_check_av_sync(video_path))
         checks.extend(_check_flicker_and_skin(video_path))

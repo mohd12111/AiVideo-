@@ -333,7 +333,38 @@ def test_expert_human_editor_suite() -> None:
         sp = series_planner.plan_series(ser_dir, prompt="Tech tips", out_dir=tmp / "ser_out")
         assert sp["episode_count"] == 2 and (tmp / "ser_out" / "SERIES_PLAN.md").exists()
         assert sp["episodes"][0]["camera_style"] != sp["episodes"][1]["camera_style"]
-    print("PASS expert_human_editor_suite (all 17 v8.3-v8.5 modules integrated & verified)")
+
+        # 9. Batch 1 human-editor upgrades + suitability rationale + copy QA
+        import creative_presets  # type: ignore
+        bp_ids = {b["id"] for b in creative_presets.REEL_BLUEPRINTS}
+        assert {"authority_depth_reel", "kinetic_light_explainer"}.issubset(bp_ids)
+        assert "suitability_rationale" in plan and "caption_style_and_type" in plan["suitability_rationale"]
+        assert "Why These Settings Suit This Video" in (tmp / "plan_out" / "PRE_EDIT_PLAN.md").read_text(encoding="utf-8")
+
+        b1_plan = {
+            "storyboard": [
+                {"id": "B01", "start": 0.0, "end": 3.0, "role": "hook", "title": "Hook", "spoken_text": "Wait before filming"},
+                {"id": "B02", "start": 3.0, "end": 6.0, "role": "problem", "title": "Wrong way", "spoken_text": "Stop doing the wrong thing"},
+                {"id": "B03", "start": 6.0, "end": 9.0, "role": "problem", "title": "Not sure", "spoken_text": "What should you say?"},
+                {"id": "B04", "start": 9.0, "end": 12.0, "role": "problem", "title": "Camera shy", "spoken_text": "Being on camera feels hard"},
+                {"id": "B05", "start": 12.0, "end": 15.0, "role": "benefit", "title": "Clearer sharper", "spoken_text": "Clearer, sharper, faster"},
+                {"id": "B06", "start": 15.0, "end": 18.0, "role": "cta", "title": "DM us today", "spoken_text": "DM us today"},
+            ],
+        }
+        b1_h, b1_j = motion_blocks.build_motion_blocks_from_plan(b1_plan, accent_hex="#22c55e")
+        for cls in ("mb-slash", "mb-alert", "mb-rec", "mb-pill-stack", "mb-oval-wrap"):
+            assert cls in b1_h, f"Missing motion block {cls}"
+        assert "tl.fromTo" in b1_j
+
+        typo_plan = {
+            "understanding": {"aspect": "9:16"},
+            "settings": {"color_and_clarity": {"grain": 0}, "audio": {"music_gap_db": 18, "target_lufs": -14}, "camera_and_focus": {}, "captions": {}, "pacing_and_export": {"endcard_cta": "Go"}},
+            "storyboard": [{"id": "B01", "role": "hook", "title": "The the hook", "spoken_text": "Check this out , okay?"}],
+        }
+        qc_typo = finishing_qc.run_finishing_qc(typo_plan)
+        cqa = next(c for c in qc_typo["checks"] if c["check"] == "caption_copy_qa")
+        assert cqa["status"] == "warn" and len(cqa["issues"]) >= 2, f"Expected copy QA warning, got {cqa}"
+    print("PASS expert_human_editor_suite (all 17 v8.3-v8.5 modules + Batch 1 upgrades verified)")
 
 
 def test_dashboard_and_quotation() -> None:

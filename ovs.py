@@ -6,6 +6,7 @@ VS Code, Claude Code, Cursor, PowerShell, CMD, macOS & Linux.
 
 Primary Agent-First Entries:
   python ovs.py plan --video raw.mp4 --prompt "Custom motion edit"       # PLAN-FIRST: understand, storyboard & edit plan!
+  python ovs.py auto-edit --video raw.mp4 --prompt "Custom motion edit"  # CHECK -> AUTO-PICK BEST STYLE -> STORYBOARD -> MAKE!
   python ovs.py plan --approve <pre_edit_plan.json>                       # Approve plan before rendering
   python ovs.py blueprint --video raw.mp4 --plan <pre_edit_plan.json>     # EXPERT MODE (Unlimited HTML/SVG/GSAP!)
   python ovs.py studio-render --project <studio_dir> --mode preview|final # Check, 4K render, version & QA sheet
@@ -54,6 +55,7 @@ SRC = ROOT / "src"
 COMMANDS: dict[str, Path] = {
     # Primary Agent-First Pipeline
     "plan":             SRC / "planning" / "edit_planner.py",
+    "auto-edit":        SRC / "planning" / "edit_planner.py",
     "blueprint":        SRC / "core" / "bespoke_director.py",
     "studio-render":    SRC / "core" / "bespoke_director.py",
     "produce":          SRC / "core" / "produce.py",
@@ -186,6 +188,8 @@ def main() -> None:
         extra_args = ["render", *extra_args]
     elif cmd_name == "wizard" and "--wizard" not in extra_args:
         extra_args = ["--wizard", *extra_args]
+    elif cmd_name == "auto-edit" and "--auto-render" not in extra_args:
+        extra_args = ["--auto-render", *extra_args]
     if cmd_name in ("desktop", "wizard") and sys.platform == "win32":
         pyw = Path(py).with_name("pythonw.exe")
         if pyw.exists():

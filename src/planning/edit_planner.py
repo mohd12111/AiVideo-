@@ -863,6 +863,14 @@ def _render_plan_markdown(plan: dict[str, Any]) -> str:
         f"| **Audio** | Music & SFX | music `{aud['music_mode']}` (`{aud['music_track'] or 'auto'}`), SFX `{aud['sfx_enabled']}` (`{aud['sfx_density']}`) |",
         f"| **Export** | Engine & Output | `{st['engine']}` · `{exp['resolution']}` · `{exp['fps']} fps` · endcard `{exp['endcard_sec']}s` (`{exp['endcard_cta']}`) |",
         "",
+    ]
+    rat = plan.get("suitability_rationale") or {}
+    if rat:
+        lines += ["### Why These Settings Suit This Video"]
+        for k, v in rat.items():
+            lines.append(f"- **{k.replace('_', ' ').title()}:** {v}")
+        lines.append("")
+    lines += [
         "## 3. Storyboard Preview",
         f"- **Shot Sheet:** [STORYBOARD.md](STORYBOARD.md)",
         f"- **Visual Contact Sheet:** `{Path(plan['artifacts']['storyboard_sheet']).name if plan['artifacts'].get('storyboard_sheet') else 'not generated'}`",
@@ -1330,8 +1338,8 @@ def create_plan(
         eff_cap_style = "multi_mix"
     else:
         eff_cap_style = creative_presets.detect_caption_style_from_prompt(combined_prompt, requested="auto")
-        if eff_cap_style == "editorial_frameless" and rec_style.get("caption_style"):
-            eff_cap_style = str(rec_style["caption_style"])
+        if eff_cap_style == "editorial_frameless":
+            eff_cap_style = str(l_prefs.get("caption_style") or rec_style.get("caption_style") or eff_cap_style)
 
     eff_cap_type = _pick_caption_type(intel["content_type"], float(sa.get("speaking_wpm") or 0.0), prompt, caption_type)
     eff_cap_place = creative_presets.detect_placement_from_prompt(prompt, requested=caption_placement)
@@ -1339,8 +1347,10 @@ def create_plan(
         eff_cap_place = "chin_track"
 
     eff_cam_default = creative_presets.detect_camera_style_from_prompt(combined_prompt, requested=camera_style)
+    if camera_style == "auto" and not prompt and l_prefs.get("camera_style"):
+        eff_cam_default = str(l_prefs["camera_style"])
     eff_focus_mode, eff_focus_anchor, eff_focus_note = _resolve_focus(intel, focus_mode)
-    eff_tx_default = transition_style if transition_style not in ("", "auto") else str(rec_style.get("transition") or dir_plan["pacing"]["transition"] or "dissolve")
+    eff_tx_default = transition_style if transition_style not in ("", "auto") else str(l_prefs.get("transition_style") or rec_style.get("transition") or dir_plan["pacing"]["transition"] or "dissolve")
     eff_anim_preset = _pick_animation_preset(intel["content_type"], prompt, animation_preset)
     eff_ease = _ANIMATION_EASES.get(eff_anim_preset, "power2.out")
 
@@ -1544,7 +1554,7 @@ def create_plan(
             "animations": {
                 "default_preset": eff_anim_preset,
                 "ease": eff_ease,
-                "progress_bar": True,
+                "progress_bar": False,
                 "hero_title_card": True,
                 "chapter_pills": True,
                 "logo_bug": not bool(intel.get("protect_top_badge")),
@@ -1634,6 +1644,33 @@ def create_plan(
             plan["applied_from_taste_memory"] = sorted(t_ov.keys())
             plan["finishing_qc"] = finishing_qc.run_finishing_qc(plan, video_path=None)
 
+    und_r = plan["understanding"]
+    st_r = plan["settings"]
+    wpm_r = float((plan.get("script_analysis") or {}).get("speaking_wpm") or 0.0)
+    plan["suitability_rationale"] = {
+        "caption_style_and_type": (
+            f"Picked `{st_r['captions']['style']}` ({st_r['captions']['type']}, max {st_r['captions']['max_words']} words, `{st_r['captions']['placement']}`) "
+            f"for `{und_r['video_type']}` / `{und_r['content_type']}` at {wpm_r:.0f} WPM — "
+            f"{'one cohesive style across the whole edit' if st_r['captions']['cohesive_family'] else 'multi-mix requested'}."
+        ),
+        "color_and_clarity": (
+            f"Picked `{st_r['color_and_clarity']['lut']}` for `{und_r['lighting_mood']}` lighting "
+            f"with skin-safe clarity `{st_r['color_and_clarity']['clarity']}` and `grain=0` (native {und_r['resolution_label']})."
+        ),
+        "transitions": (
+            f"Picked `{st_r['transitions']['default_style']}` ({st_r['transitions']['duration_sec']}s) "
+            f"balanced with straight hard cuts for natural human-editor rhythm."
+        ),
+        "broll": (
+            f"Layout `{st_r['broll']['default_layout']}` — matched {st_r['broll']['matched_count']}/{st_r['broll']['local_pool_count']} "
+            f"local clip(s) while protecting {'face box' if und_r.get('face_box') else 'focal subject'}."
+        ),
+        "animations": (
+            f"Picked `{st_r['animations']['default_preset']}` (`{st_r['animations']['ease']}`) "
+            f"paired with script-driven SVG/GSAP motion blocks from real spoken beats."
+        ),
+    }
+
     write_plan_artifacts(plan, dest_dir, video_path=video_path, render_frames=render_frames)
     # Save baseline draft snapshot so future `--approve` learns your exact edits!
     baseline_p = dest_dir / "draft_baseline.json"
@@ -1677,6 +1714,11 @@ def print_plan_summary(plan: dict[str, Any]) -> None:
         print(f"Expert  : hook={ret.get('hook_score', '-')}/100 | human={hr.get('human_realism_score', '-')}/100 | retakes={len(ec.get('retake_drops') or [])} | fillers={ec.get('exact_filler_cut_count', 0)}/{ec.get('flagged_filler_count', 0)} | sfx={snd.get('sfx_cue_count', 0)} | qc={(fqc.get('overall') or '-').upper()}")
     if plan.get("applied_from_taste_memory"):
         print(f"Taste   : applied {', '.join(plan['applied_from_taste_memory'])}")
+    rat = plan.get("suitability_rationale") or {}
+    if rat:
+        print("\nWhy These Settings Suit This Video:")
+        for k, v in rat.items():
+            print(f"  - {k.replace('_', ' ').title()}: {v}")
     print("\nStoryboard:")
     for b in plan["storyboard"]:
         br = b["broll"]["asset_name"] or (f"[suggest: {b['broll']['search_query_suggestion']}]" if b["broll"]["search_query_suggestion"] else "-")
@@ -1731,6 +1773,9 @@ def main() -> None:
     ap.add_argument("--no-endcard", action="store_true")
     ap.add_argument("--no-transcribe", action="store_true")
     ap.add_argument("--no-frames", action="store_true")
+    ap.add_argument("--auto-render", action="store_true", help="Approve auto-picked plan and immediately launch blueprint/produce")
+    ap.add_argument("--mode", choices=["preview", "final"], default="preview", help="Render mode for --auto-render")
+    ap.add_argument("--plan-only", action="store_true", help="Stop after writing plan & storyboard even with --auto-render")
     ap.add_argument("--out-dir", default="")
     ap.add_argument("--json", action="store_true")
     args = ap.parse_args()
@@ -1823,7 +1868,7 @@ def main() -> None:
         no_endcard=args.no_endcard,
         allow_transcribe=not args.no_transcribe,
         render_frames=not args.no_frames,
-        approve=bool(overrides["approve"]),
+        approve=bool(overrides["approve"] or args.auto_render),
         out_dir=Path(args.out_dir) if args.out_dir else None,
         aspects=asp_list,
         use_taste=not args.no_taste,
@@ -1835,6 +1880,19 @@ def main() -> None:
         print(json.dumps(plan, indent=2, ensure_ascii=False))
     else:
         print_plan_summary(plan)
+
+    if args.auto_render and not args.plan_only:
+        plan_json = str(plan["artifacts"].get("plan_json") or "")
+        src_video = str(plan["understanding"].get("source_path") or "")
+        chosen_engine = str(plan["settings"].get("engine") or "blueprint")
+        if chosen_engine == "produce":
+            cmd = [sys.executable, str(SRC / "core" / "produce.py"), "--video", src_video, "--plan", plan_json, "--mode", args.mode]
+        else:
+            cmd = [sys.executable, str(SRC / "core" / "bespoke_director.py"), "create", "--video", src_video, "--plan", plan_json]
+        print(f"\n==> [auto-edit] Launching {chosen_engine} with auto-picked settings...")
+        rc = subprocess.run(cmd).returncode
+        if rc != 0:
+            sys.exit(rc)
 
 
 if __name__ == "__main__":

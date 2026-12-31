@@ -169,6 +169,22 @@ REEL_BLUEPRINTS: list[dict[str, Any]] = [
         "camera_style": "punch_zoom",
         "transition_style": "whip_right",
     },
+    {
+        "id": "authority_depth_reel",
+        "name": "Authority Depth Reel",
+        "prompt": "Authority talking-head reel, contrarian hook, behind speaker depth keywords, cohesive split weight accent captions, tactile slide and hard cut transitions, moody balanced color",
+        "caption_style": "split_accent",
+        "camera_style": "punch_zoom",
+        "transition_style": "slide_left",
+    },
+    {
+        "id": "kinetic_light_explainer",
+        "name": "Kinetic Light Explainer",
+        "prompt": "Minimal white background kinetic typography explainer, two-tone magazine serif and clean sans pairing, single accent color, smooth editorial glide, diagram motion blocks",
+        "caption_style": "two_tone_editorial",
+        "camera_style": "calm_tripod",
+        "transition_style": "dissolve",
+    },
 ]
 
 
@@ -184,7 +200,7 @@ def detect_caption_style_from_prompt(prompt: str, requested: str = "auto") -> st
         (("reel bounce", "spring bounce", "bouncy"), "reel_bounce"),
         (("glass pill", "frosted pill", "apple caption", "capsule", "glass subtitle"), "glass_pill"),
         (("neon", "cyber", "glow caption", "glowing"), "neon_glow"),
-        (("two-tone", "two tone", "magazine", "luxury serif"), "two_tone_editorial"),
+        (("two-tone", "two tone", "magazine", "luxury serif", "kinetic explainer", "white background", "minimal explainer"), "two_tone_editorial"),
         (("karaoke", "word highlight", "sing along"), "karaoke_highlight"),
         (("typewriter", "investigative", "true crime"), "typewriter_doc"),
         (("stacked", "vertical punch"), "stacked_punch"),
@@ -192,7 +208,7 @@ def detect_caption_style_from_prompt(prompt: str, requested: str = "auto") -> st
         (("mono", "terminal", "code style"), "minimal_mono"),
         (("bold creator", "creator bold"), "bold_creator"),
         (("cinema", "netflix", "documentary", "film subtitle", "serif"), "cinema_subtitle"),
-        (("split accent", "split weight"), "split_accent"),
+        (("split accent", "split weight", "authority", "manifesto", "behind speaker", "depth reel"), "split_accent"),
     ]
     for kws, sid in rules:
         if any(k in pl for k in kws):
