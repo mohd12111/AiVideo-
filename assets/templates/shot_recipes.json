@@ -1,0 +1,292 @@
+{
+  "version": "1.0.0",
+  "attribution": "Taxonomy adapted from Vincentwei1021/video-shotcraft (Apache-2.0) into clean zero-Node HTML/CSS/SVG/GSAP recipes for Open Video Studio.",
+  "categories": [
+    "opening",
+    "camera",
+    "typography",
+    "ui-entrance",
+    "interaction",
+    "data",
+    "effects",
+    "rhythm",
+    "transition",
+    "outro"
+  ],
+  "theme_frames": [
+    {
+      "id": "clean_borderless",
+      "label": "Clean Borderless",
+      "best_for": ["cinema", "documentary", "full_bleed_hero"],
+      "css_class": "ovs-frame-clean",
+      "description": "Edge-to-edge media with subtle vignette and zero border chrome."
+    },
+    {
+      "id": "browser_window",
+      "label": "Browser Window",
+      "best_for": ["saas", "web_demo", "evidence"],
+      "css_class": "ovs-frame-browser",
+      "description": "Minimal chrome browser frame with three subtle dots and address pill."
+    },
+    {
+      "id": "blueprint_sheet",
+      "label": "Blueprint Sheet",
+      "best_for": ["architecture", "real_estate", "engineering", "explainer"],
+      "css_class": "ovs-frame-blueprint",
+      "description": "Warm paper CAD grid backdrop with hairline registration ticks."
+    },
+    {
+      "id": "filmstrip",
+      "label": "35mm Filmstrip",
+      "best_for": ["storytelling", "retro", "before_after"],
+      "css_class": "ovs-frame-filmstrip",
+      "description": "Dark editorial border with understated sprocket accents."
+    },
+    {
+      "id": "instant_photo",
+      "label": "Instant Print",
+      "best_for": ["testimonial", "event", "community"],
+      "css_class": "ovs-frame-instant",
+      "description": "Warm off-white print border with soft natural drop shadow and caption margin."
+    },
+    {
+      "id": "editorial_card",
+      "label": "Editorial Hairline Card",
+      "best_for": ["authority", "announcement", "finance"],
+      "css_class": "ovs-frame-editorial",
+      "description": "1px hairline frame with generous margin and restrained typographic header."
+    },
+    {
+      "id": "mobile_bezel",
+      "label": "Mobile Device Frame",
+      "best_for": ["app_demo", "social_proof", "whatsapp_preview"],
+      "css_class": "ovs-frame-mobile",
+      "description": "Slim rounded phone silhouette with soft ambient shadow (no gaudy glare)."
+    },
+    {
+      "id": "architectural_hairline",
+      "label": "Architectural Corner Ticks",
+      "best_for": ["luxury", "real_estate", "product_hero"],
+      "css_class": "ovs-frame-corners",
+      "description": "Open full-bleed canvas marked only by delicate corner L-brackets."
+    }
+  ],
+  "recipes": [
+    {
+      "id": "spotlight_hero_card",
+      "category": "opening",
+      "roles": ["hook", "hero"],
+      "duration_sec": 3.5,
+      "inputs": ["title", "subtitle", "media_url"],
+      "motion": "Soft radial spotlight fade + subtle 1.0→1.05 push-in + masked title lift.",
+      "anti_ai_note": "No bouncing badges or top progress bars."
+    },
+    {
+      "id": "fullbleed_sky_title",
+      "category": "opening",
+      "roles": ["hook", "hero", "announcement"],
+      "duration_sec": 4.0,
+      "inputs": ["badge", "title", "subtitle", "media_url"],
+      "motion": "Full-bleed portrait/tower/product with reserved top headroom, corner hairlines, and hairline rule draw.",
+      "anti_ai_note": "Keep subject unobstructed; avoid putting addresses/small print in opening."
+    },
+    {
+      "id": "masked_word_curtain",
+      "category": "opening",
+      "roles": ["hook", "chapter"],
+      "duration_sec": 2.4,
+      "inputs": ["eyebrow", "headline"],
+      "motion": "Overflow-hidden line masks lifting words at staggered 90ms intervals with cubic-bezier(0.22,1,0.36,1).",
+      "anti_ai_note": "Max 2 short lines."
+    },
+    {
+      "id": "slow_push_ken_burns",
+      "category": "camera",
+      "roles": ["broll", "hero", "breath"],
+      "duration_sec": 5.0,
+      "inputs": ["media_url", "anchor_x", "anchor_y"],
+      "motion": "Single linear/ease-out slow push (1.00→1.07) or pull (1.07→1.00) anchored on subject.",
+      "anti_ai_note": "One clean curve per shot; never stack wobble + pulse."
+    },
+    {
+      "id": "graze_evidence_tour",
+      "category": "camera",
+      "roles": ["proof", "demo", "evidence"],
+      "duration_sec": 4.5,
+      "inputs": ["media_url", "focus_points"],
+      "motion": "Camera pans smoothly across a high-res document or webpage pausing briefly on key lines.",
+      "anti_ai_note": "Drive coordinates from real DOM measurements via web_capture.py."
+    },
+    {
+      "id": "parallax_depth_drift",
+      "category": "camera",
+      "roles": ["hero", "reveal"],
+      "duration_sec": 4.0,
+      "inputs": ["bg_url", "fg_cutout_url", "headline"],
+      "motion": "Background scales 1.03→1.00 while foreground lifts 18px with 1.00→1.05 depth separation.",
+      "anti_ai_note": "Use subtle 2-layer displacement only to avoid cutout halo artifacts."
+    },
+    {
+      "id": "two_tone_editorial_line",
+      "category": "typography",
+      "roles": ["thesis", "quote", "benefit"],
+      "duration_sec": 3.0,
+      "inputs": ["sans_lead", "serif_accent"],
+      "motion": "Clean sans headline paired with italic display serif accent fading up cleanly.",
+      "anti_ai_note": "Limit to 1 accent color on crisp high-contrast ground."
+    },
+    {
+      "id": "split_weight_callout",
+      "category": "typography",
+      "roles": ["problem", "insight"],
+      "duration_sec": 2.8,
+      "inputs": ["kicker", "headline", "detail"],
+      "motion": "Heavy uppercase anchor line followed by calm light-weight supporting phrase.",
+      "anti_ai_note": "Zero neon glow."
+    },
+    {
+      "id": "kinetic_strike_warning",
+      "category": "typography",
+      "roles": ["problem", "warning"],
+      "duration_sec": 3.5,
+      "inputs": ["badge", "blocked_label", "headline", "subtitle"],
+      "motion": "Card reveal → SVG diagonal crimson slash draw → micro horizontal shake + shockwave ring → consequence headline.",
+      "anti_ai_note": "Reserve red pulse strictly for genuine warning beats."
+    },
+    {
+      "id": "progressive_card_assemble",
+      "category": "ui-entrance",
+      "roles": ["agenda", "features", "steps"],
+      "duration_sec": 5.0,
+      "inputs": ["heading", "items"],
+      "motion": "Cards slide cleanly along opposite horizontal axes joined by a vertical timeline spine.",
+      "anti_ai_note": "Stagger entries to match exact voiceover timestamps."
+    },
+    {
+      "id": "panel_grid_moves",
+      "category": "ui-entrance",
+      "roles": ["showcase", "proof", "broll"],
+      "duration_sec": 4.2,
+      "inputs": ["panels"],
+      "motion": "2×2 or 3-panel asymmetric bento grid sliding into alignment with unified gutter rhythm.",
+      "anti_ai_note": "Keep aspect ratio matched to source assets."
+    },
+    {
+      "id": "stacked_pill_reveal",
+      "category": "ui-entrance",
+      "roles": ["benefit", "summary"],
+      "duration_sec": 3.2,
+      "inputs": ["pills"],
+      "motion": "3 compact rounded callouts rise sequentially with 120ms stagger and crisp hairline border.",
+      "anti_ai_note": "Keep each pill under 4 words."
+    },
+    {
+      "id": "magnifier_evidence_scan",
+      "category": "interaction",
+      "roles": ["proof", "warning", "document"],
+      "duration_sec": 4.0,
+      "inputs": ["doc_title", "highlight_row"],
+      "motion": "3D perspective document flip-in followed by a smooth vector magnifier sweeping just below the highlighted row.",
+      "anti_ai_note": "Never let the lens rim obscure critical words."
+    },
+    {
+      "id": "stamp_seal_impact",
+      "category": "interaction",
+      "roles": ["proof", "trust", "official"],
+      "duration_sec": 3.8,
+      "inputs": ["doc_label", "seal_text", "caption"],
+      "motion": "Document ink lines draw sequentially, then official seal slams 2.1→1.0 with concentric ring ripple.",
+      "anti_ai_note": "Pair with subtle low thud SFX when available."
+    },
+    {
+      "id": "schematic_icon_companion",
+      "category": "interaction",
+      "roles": ["explainer", "agenda", "process"],
+      "duration_sec": 4.2,
+      "inputs": ["nodes", "arrows"],
+      "motion": "Text paired with clean vector icon + box + animated SVG path arrows (never bare text alone).",
+      "anti_ai_note": "Matches clean-room schematic companion discipline."
+    },
+    {
+      "id": "metric_counter_lock",
+      "category": "data",
+      "roles": ["proof", "result", "data"],
+      "duration_sec": 3.0,
+      "inputs": ["value", "unit", "label", "source_note"],
+      "motion": "Tabular-nums count-up with ease-out deceleration settling sharply on verified figure.",
+      "anti_ai_note": "Strict zero fabrication — use only verified numbers from brief."
+    },
+    {
+      "id": "before_after_split",
+      "category": "data",
+      "roles": ["proof", "comparison"],
+      "duration_sec": 4.0,
+      "inputs": ["before_label", "after_label", "before_url", "after_url"],
+      "motion": "Smooth vertical divider wipe revealing before→after transformation with thin high-contrast handle.",
+      "anti_ai_note": "Hold final state at least 1.0s for visual inspection."
+    },
+    {
+      "id": "diagonal_sheen_sweep",
+      "category": "effects",
+      "roles": ["highlight", "venue", "cta"],
+      "duration_sec": 1.2,
+      "inputs": ["target_id"],
+      "motion": "Single restrained diagonal light sheen passing once across key card or pill.",
+      "anti_ai_note": "Run once on entrance; never loop endlessly."
+    },
+    {
+      "id": "ambient_sunbeam_flare",
+      "category": "effects",
+      "roles": ["reveal", "hero"],
+      "duration_sec": 2.0,
+      "inputs": ["tint"],
+      "motion": "Warm soft angled beam drifting once across bright sky transitions.",
+      "anti_ai_note": "Keep opacity <= 0.30 so typography stays crisp."
+    },
+    {
+      "id": "beat_cut_triplet",
+      "category": "rhythm",
+      "roles": ["montage", "hook"],
+      "duration_sec": 2.4,
+      "inputs": ["clips"],
+      "motion": "Three crisp hard cuts snapped strictly to audio transients/beats (0.6–0.9s each).",
+      "anti_ai_note": "Avoid spamming transitions between rapid cuts."
+    },
+    {
+      "id": "circular_iris_reveal",
+      "category": "transition",
+      "roles": ["pivot", "reveal"],
+      "duration_sec": 0.65,
+      "inputs": ["origin_x", "origin_y"],
+      "motion": "clip-path circle(0%→135%) unveiling upbeat scene out of darker warning scene.",
+      "anti_ai_note": "Use once at the emotional turning point of a video."
+    },
+    {
+      "id": "soft_cross_dissolve",
+      "category": "transition",
+      "roles": ["general", "editorial"],
+      "duration_sec": 0.28,
+      "inputs": [],
+      "motion": "Restrained 280ms opacity overlap keeping pacing crisp and human.",
+      "anti_ai_note": "Default transition when no directional motion motivates a wipe."
+    },
+    {
+      "id": "logo_shrink_wordmark",
+      "category": "outro",
+      "roles": ["cta", "brand"],
+      "duration_sec": 3.0,
+      "inputs": ["brand_name", "tagline", "logo_url"],
+      "motion": "Centered mark settles cleanly upward/smaller as crisp wordmark and tagline lock beside/below it.",
+      "anti_ai_note": "Clean 1.0s static hold at end for crisp thumbnail/screenshot."
+    },
+    {
+      "id": "fullbleed_poster_hold",
+      "category": "outro",
+      "roles": ["cta", "invitation", "event"],
+      "duration_sec": 6.0,
+      "inputs": ["badge", "title", "media_url", "date", "time", "venue", "points", "closing_line"],
+      "motion": "Full-bleed upper hero fading into dark info panel with staggered 2×2 date/time, venue, key items, and closing pill.",
+      "anti_ai_note": "Reserve sky headroom above subject so title/address never cross the roofline."
+    }
+  ]
+}

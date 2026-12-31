@@ -52,8 +52,14 @@ sys.path.insert(0, str(ROOT / "src" / "agency"))
 sys.path.insert(0, str(ROOT / "src" / "desktop"))
 
 sys.path.insert(0, str(ROOT / "src" / "planning"))
-import story_review
-import plan_music
+try:
+    import story_review  # type: ignore
+except ImportError:
+    story_review = None  # type: ignore
+try:
+    import plan_music  # type: ignore
+except ImportError:
+    plan_music = None  # type: ignore
 import brand_kit  # noqa: E402
 from paths import CLIENTS_DIR, resolve_project, safe_slug  # noqa: E402
 import quotation_maker  # noqa: E402
@@ -237,7 +243,7 @@ def _collect_episode_manifest(c_root: Path, client: str, episode: str) -> dict[s
     track_error = ""
     auto_track = bool(audio.get("music_automatic") or not audio.get("music_track"))
     try:
-        track = plan_music.resolve(audio, plan.get("prompt"), cdir) if audio else None
+        track = plan_music.resolve(audio, plan.get("prompt"), cdir) if (audio and plan_music is not None) else None
     except (OSError, ValueError) as exc:
         track = None
         track_error = str(exc) if isinstance(exc, ValueError) else "Music file unavailable."
@@ -331,7 +337,7 @@ def _collect_episode_manifest(c_root: Path, client: str, episode: str) -> dict[s
             "storyboard_sheet_url": _media_url(c_root, cdir.name, sb_sheet) if sb_sheet.exists() else "",
             "storyboard_review_url": _media_url(c_root, cdir.name, sb_review) if sb_review.exists() else "",
             "plan_summary": {
-                "editorial_review": story_review.review(plan),
+                "editorial_review": story_review.review(plan) if story_review is not None else {},
                 "music": {
                     "mode": audio.get("music_mode"),
                     "name": track.name if track else "",

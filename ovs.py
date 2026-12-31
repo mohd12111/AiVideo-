@@ -58,6 +58,7 @@ COMMANDS: dict[str, Path] = {
     "auto-edit":        SRC / "planning" / "edit_planner.py",
     "blueprint":        SRC / "core" / "bespoke_director.py",
     "studio-render":    SRC / "core" / "bespoke_director.py",
+    "shot-render":      SRC / "core" / "shot_renderer.py",
     "produce":          SRC / "core" / "produce.py",
     # Planning & Editorial Intelligence (v8.2–v8.5)
     "taste":            SRC / "planning" / "taste_memory.py",
@@ -76,8 +77,11 @@ COMMANDS: dict[str, Path] = {
     # Audio, Motion, Multi-Export, Publish, Dashboard & Quotation (v8.3–v8.6)
     "sound-plan":       SRC / "audio" / "sound_designer.py",
     "voice-polish":     SRC / "audio" / "voice_polish.py",
+    "voice-trim":       SRC / "audio" / "voice_trim.py",
     "bilingual":        SRC / "graphics" / "bilingual_captions.py",
     "motion-blocks":    SRC / "graphics" / "motion_blocks.py",
+    "shots":            SRC / "graphics" / "shot_recipes.py",
+    "web-capture":      SRC / "media" / "web_capture.py",
     "multi-export":     SRC / "media" / "multi_export.py",
     "publish-pack":     SRC / "agency" / "publish_pack.py",
     "quote":            SRC / "agency" / "quotation_maker.py",

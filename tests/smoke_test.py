@@ -460,12 +460,62 @@ def test_dashboard_and_quotation() -> None:
     print("PASS dashboard_and_quotation (INR/USD/GST quote + upload + 206 range + security)")
 
 
+def test_v87_shot_and_voice_suite() -> None:
+    assert (ROOT / "CLAUDE.md").exists() and (ROOT / "THIRD_PARTY_NOTICES.md").exists()
+    assert "video-shotcraft" in (ROOT / "THIRD_PARTY_NOTICES.md").read_text(encoding="utf-8")
+    assert "Noncommercial" in (ROOT / "THIRD_PARTY_NOTICES.md").read_text(encoding="utf-8") or "noncommercial" in (ROOT / "THIRD_PARTY_NOTICES.md").read_text(encoding="utf-8")
+
+    sys.path.insert(0, str(ROOT / "src" / "graphics"))
+    sys.path.insert(0, str(ROOT / "src" / "media"))
+    sys.path.insert(0, str(ROOT / "src" / "core"))
+    sys.path.insert(0, str(ROOT / "src" / "audio"))
+    import shot_recipes  # type: ignore
+    import web_capture  # type: ignore
+    import shot_renderer  # type: ignore
+    import voice_trim  # type: ignore
+
+    # 1. Shot recipes & 8 domain theme frames + schematic SVG
+    recipes = shot_recipes.list_recipes()
+    frames = shot_recipes.list_theme_frames()
+    assert len(recipes) == 24 and len(frames) == 8
+    html_out = shot_recipes.render_recipe_html("spotlight_hero_card", title="Hello", frame_id="blueprint_sheet")
+    assert "ovs-frame-blueprint" in html_out and "Hello" in html_out and "<svg" in html_out
+
+    # 2. Playwright capture planner
+    plan = web_capture.build_capture_plan("https://example.com", width=1080, height=1920, fps=24, duration_sec=4.0)
+    assert plan["total_frames"] == 96 and plan["viewport"]["width"] == 1080
+
+    # 3. Clean-room per-shot cache hashing & selection
+    shots = [
+        {"id": "s1", "html": "a.html", "start": 0.0, "end": 3.0},
+        {"id": "s2", "html": "a.html", "start": 3.0, "end": 6.0},
+    ]
+    shot_renderer.validate_manifest({"shots": shots})
+    h1 = shot_renderer.compute_shot_hash(shots[0], b"<html>v1</html>", 1080, 1920, 30)
+    h2 = shot_renderer.compute_shot_hash(shots[0], b"<html>v2</html>", 1080, 1920, 30)
+    assert h1 != h2
+    assert [s["id"] for s in shot_renderer.select_shots_to_render(shots, first_shot_sample=True)] == ["s1"]
+    assert [s["id"] for s in shot_renderer.select_shots_to_render(shots, only_id="s2")] == ["s2"]
+    assert "file '" in shot_renderer.build_concat_list([Path("s1.mp4"), Path("s2.mp4")])
+
+    # 4. Clean-room script-grounded voice pre-trimmer math
+    log_sample = "silence_start: 0.0\nsilence_end: 0.8\nsilence_start: 2.5\nsilence_end: 3.6\n"
+    sils = voice_trim.parse_silencedetect_log(log_sample, 5.0)
+    assert len(sils) == 2
+    keeps = voice_trim.compute_keep_segments(5.0, sils, max_pause=0.45, keep_pause=0.22, fps=30)
+    assert len(keeps) == 2 and keeps[0]["start"] > 0.5 and keeps[1]["end"] == 5.0
+    flagged = voice_trim.flag_unscripted_fillers("We start today.", [{"word": "um", "start": 0.4, "end": 0.6}, {"word": "today", "start": 1.0, "end": 1.4}])
+    assert [f["word"] for f in flagged] == ["um"]
+    print("PASS v87_shot_and_voice_suite (CLAUDE.md + 24 shot recipes + 8 frames + web_capture + shot_renderer + voice_trim)")
+
+
 def main() -> None:
     test_compile_all()
     test_catalogs()
     test_agent_first_core()
     test_expert_human_editor_suite()
     test_dashboard_and_quotation()
+    test_v87_shot_and_voice_suite()
     test_cinema_and_ads_pipeline()
     print("\nSMOKE_TEST_V8_ALL_PASSED")
 
