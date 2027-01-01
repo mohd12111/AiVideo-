@@ -1,0 +1,40 @@
+{
+  "stages": [
+    {
+      "file": "stage_industrial_obsidian_9x16.png",
+      "aspect": "9:16",
+      "resolution": "1080x1920",
+      "description": "Dark wet-look obsidian reflective industrial factory floor",
+      "product_floor_anchor_y": 0.72,
+      "paired_lut": "assets/luts/industrial_steel_cold.cube",
+      "paired_hdri": "assets/3d-pbr/hdris/industrial_warehouse_rim.hdr"
+    },
+    {
+      "file": "stage_luxury_gold_pedestal_9x16.png",
+      "aspect": "9:16",
+      "resolution": "1080x1920",
+      "description": "Matte-black & brushed satin-gold circular product pedestal",
+      "product_floor_anchor_y": 0.68,
+      "paired_lut": "assets/luts/luxury_obsidian_gold.cube",
+      "paired_hdri": "assets/3d-pbr/hdris/luxury_dark_gold_dome.hdr"
+    },
+    {
+      "file": "stage_clean_cyclorama_9x16.png",
+      "aspect": "9:16",
+      "resolution": "1080x1920",
+      "description": "Bright modern minimalist white-to-gray seamless studio cyclorama",
+      "product_floor_anchor_y": 0.7,
+      "paired_lut": "assets/luts/neutral_punch.cube",
+      "paired_hdri": "assets/3d-pbr/hdris/studio_softbox_3point.hdr"
+    },
+    {
+      "file": "stage_industrial_workbench_16x9.png",
+      "aspect": "16:9",
+      "resolution": "1920x1080",
+      "description": "Widescreen dark brushed stainless-steel engineering studio surface",
+      "product_floor_anchor_y": 0.62,
+      "paired_lut": "assets/luts/industrial_steel_cold.cube",
+      "paired_hdri": "assets/3d-pbr/hdris/industrial_warehouse_rim.hdr"
+    }
+  ]
+}

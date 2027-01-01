@@ -1,0 +1,29 @@
+{
+  "hdris": [
+    {
+      "file": "hdris/studio_softbox_3point.hdr",
+      "use": "Clean commercial product studio"
+    },
+    {
+      "file": "hdris/industrial_warehouse_rim.hdr",
+      "use": "Bearings, machinery, steel hardware"
+    },
+    {
+      "file": "hdris/luxury_dark_gold_dome.hdr",
+      "use": "Festive, jewelry, dark obsidian reveals"
+    }
+  ],
+  "materials": [
+    "brushed_steel",
+    "wet_obsidian_floor",
+    "industrial_concrete",
+    "satin_gold_metal"
+  ],
+  "maps_per_material": [
+    "albedo.png",
+    "roughness.png",
+    "metallic.png",
+    "normal.png"
+  ],
+  "resolution": "1024x1024 tileable"
+}

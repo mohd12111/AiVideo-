@@ -1,5 +1,5 @@
 {
-  "package": "AiVideo- GitHub Update v9.0",
+  "package": "AiVideo- GitHub Update v9.1 (All 4 Waves / 12 of 12 Asset Packs)",
   "commercial_safe_assets": true,
   "counts": {
     "sfx_wav": 12,
@@ -10,7 +10,12 @@
     "svg_icons": 16,
     "motion_elements_html": 5,
     "templates_json": 6,
-    "brand_vaults": 2
+    "brand_vaults": 2,
+    "studio_hdris_hdr": 3,
+    "pbr_material_sets": 4,
+    "pbr_texture_maps_png": 16,
+    "bilingual_ofl_fonts_ttf": 8,
+    "empty_studio_stages_png": 4
   },
   "new_skills": [
     {
@@ -37,5 +42,11 @@
       "license": "MIT (code) / CC BY-NC 4.0 (docs)",
       "commercial_safe": false
     }
+  ],
+  "waves_completed": [
+    "Wave 1",
+    "Wave 2",
+    "Wave 3",
+    "Wave 4"
   ]
 }

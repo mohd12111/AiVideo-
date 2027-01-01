@@ -1,0 +1,14 @@
+{
+  "license": "SIL Open Font License 1.1 (Commercial-Safe)",
+  "files": [
+    "BebasNeue-Regular.ttf",
+    "NotoSansDevanagari-Bold.ttf",
+    "NotoSansDevanagari-Regular.ttf",
+    "NotoSerifDevanagari-Bold.ttf",
+    "NotoSerifDevanagari-Regular.ttf",
+    "Poppins-Bold.ttf",
+    "Poppins-ExtraBold.ttf",
+    "Poppins-Regular.ttf"
+  ],
+  "hindi_devanagari_ready": true
+}
