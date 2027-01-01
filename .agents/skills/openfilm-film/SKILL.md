@@ -1,0 +1,68 @@
+---
+name: film
+description: Make, edit and inspect OpenFilm films, timelines and pages. Read this guide before working on a film. Load only the references for the features you use.
+---
+
+# Making a film
+
+Read missing topics together, e.g. `openfilm skill openfilm/film --reference pages motion`. Reuse guides already in context.
+
+- [layout](references/layout.md) — HTML example, CSS, colors, files and version history
+- [motion](references/motion.md) — animation, dissolves, speed ramps, reverse and video correction
+- [mix](references/mix.md) — overrides, fades, automation, processing, ducking, loudness and styled text
+- [pages](references/pages.md) — page shots, loading, sizing, GPU rendering and sound cues
+- [captions](references/captions.md) — read before timing, styling or translating subtitles
+- [timelines](references/timelines.md) — alternate cuts, shared paths and nested films
+- [track](references/track.md) — subject tracking and mask correction
+- [review](references/review.md) — inspection, region links, loudness and interrupted renders
+
+## The project
+
+For a saved workflow, read its files and linked examples before editing. Prioritize the current request, then the workflow, then defaults. If a required file is missing or rules conflict, ask before changing the affected part.
+
+Edit only the requested timelines, by default the one Studio shows. Run film commands beside each `film.html` (project root or `timelines/<name>/`). Create another timeline only on request. Never delete or reorder timelines or nest one inside itself, even indirectly.
+
+Start with the **read tool** on the current `film.html` (shell output cannot authorize a whole-file write). Respect concurrent Studio edits. Before a large edit save `openfilm film history save <name>`. Leave restores to the person.
+
+Read the inventory. Run `openfilm film look assets/*.mp4 assets/*.m4a` once with matching files (up to 48). Read its sheet once. Use the index for source times, pictures and levels. Use timed speech when available (`openfilm media get asr`).
+
+For a new sequence, **write the picture track through the ending now.** Set the rhythm and story with clip order and trims. Refine in small changes. Group closer looks for undecided cuts and cues. Skip repeat inventories or scripts when the index suffices.
+
+Keep media in `assets/`. Preserve originals. Delete your temporary files only after removing all references. Leave dot folders like `.openfilm` and `.git` to the tools. `openfilm film markers` lists markers with clips and words.
+
+## film.html
+
+The viewport sets the frame in CSS pixels and defaults to 1920×1080. Each `<section>` is a track with no overlapping clips. The first track is on top. Put titles above footage and backgrounds last. Reuse tracks. Add one for layering and leave none empty. Adjacent shots share one exact cut on one track. Set the next `at` to the trimmed, speed-adjusted end of the previous clip. Preserve `data-openfilm-frame-cut` markers and their exact times.
+
+    <section>
+      <video id="a" src="assets/a.mp4#t=2,5"></video>
+      <video id="b" src="assets/b.mp4#t=0,4" at="3"></video>
+    </section>
+
+- Use `<video>`, `<audio>`, `<img>` (no closing tag) or `<iframe>` for a page. A clip's `src` is relative to film.html. Give it a unique `id`. Its `at` is film seconds, default 0.
+- Trim with `#t=in,out` in source seconds. To play to the end, use `#t=in` or omit the fragment for the whole file. Never derive the end from rounded durations or frame counts. Images and pages without a duration need `#t=0,length`. Use `<audio>` with `#t=12,15&track=2` to select another sound.
+- Reuse the file for every trim. Crop with CSS in `style` or `class` (`object-fit: cover`). Keep edits reversible. Never re-encode originals for clip effects. For `speed` from 0.1 to 100, duration is `(out − in) / speed`. Use the motion reference for `speed-curve` or `reverse`. A `volume` of 1 plays at the original level.
+- Never edit a `locked` track. Respect `hidden`, `muted`, `disabled` and the person's `data-label` colors. Preserve page `size`, styled character runs and every `overrides` entry you are not changing.
+- Use one editable page per shot. The host calls `window.film.frame(t)` with page-local time. No autoplay or independent loop. Place sound on the timeline and move it with its shot.
+- Keep word-timed WebVTT files beside the corresponding media. Studio, while the project is open in a window of it, adds a caption track of them to film.html by itself, unless the film has a caption track already. Never draw subtitles in a page.
+
+**The one rule: the picture depends only on t.** The same t always draws the same picture, whatever was drawn before and in whatever order.
+
+## Finish the cut
+
+Build sound across cuts. Let ambience carry transitions. Use a recurring cue for a reason, vary its timing and texture, and leave room for quiet. A repeated accent at every cut can turn into a mechanical beat. Smooth exposed edges, e.g. `<audio id="air" src="assets/air.wav#t=1,9" at="2.5" volume="0.4" overrides='[{"fade":[0.5,1]}]'></audio>`. Place requested titles over shots where they read clearly. A static title page can use ordinary HTML/CSS and `<script>window.film={duration:4,frame(t){}}</script>` with fades on its clip.
+
+Run `openfilm film look --check` on each changed timeline (included below for export). Fix reported issues, preserving the person's work. For caption edits, run `openfilm film look <cue times> --frames` at the suggested times. Open the images and compare them with the workflow before delivery.
+
+- **Video requested** — once the complete cut is ready, run `openfilm film look --check && openfilm film render --fps <rate> --out <path> --review` together. Use the actual export as the review copy. Omit `--fps` for 30 fps. `openfilm film render [start-end]` limits the export to a requested stretch. Measure loudness with the review. Set `--loudness` only for a requested target.
+- **Project only** — keep it editable. Inspect one sheet with `openfilm film look`, or group specific moments, e.g. `openfilm film look 0.3 2.6 8.4-8.8 --frames`. Read the mix report. Open saved numbered frames for finer detail. Never render without a file request.
+
+Read the sheet. Judge story, action continuity, title contrast, sound bridges and the ending. `--review` includes `openfilm film look --full`, format, frame count, encoded loudness, dynamics and quiet intervals. Judge flags against intent. Meters cannot tell you whether a sound belongs. Preserve expressive contrasts.
+
+Group unresolved moments in one `openfilm film look <output> <times…>`. If inspection fails, keep the file and recover missing evidence. Combine fixes before re-export. Check the affected moments and final output, carrying forward judgments about unchanged parts. When the brief is met, deliver.
+
+<!-- in the app -->
+The person can export from Studio. Link the file you deliver. Point to clips and moments with `film.html#s3` or `film.html#t=12.5` on the relevant timeline.
+
+<!-- in a terminal -->
+For other delivery formats, use `openfilm film export --help`.

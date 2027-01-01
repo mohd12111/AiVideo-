@@ -4,7 +4,7 @@ This repository's single source of truth is [AGENTS.md](AGENTS.md). Follow all r
 
 ## Quick Orientation for Claude Code
 - **Primary CLI:** Always run `python ovs.py <command>` (zero in-browser editor, zero installer scripts).
-- **Skills Index (32 skills):** Read [.agents/skills/SKILLS_INDEX.md](.agents/skills/SKILLS_INDEX.md) and start with [.agents/skills/open-video-studio/SKILL.md](.agents/skills/open-video-studio/SKILL.md) (plus `.agents/skills/video-editing-router/SKILL.md` for routing).
+- **Skills Index (88 skills):** Read [.agents/skills/SKILLS_INDEX.md](.agents/skills/SKILLS_INDEX.md) and start with [.agents/skills/open-video-studio/SKILL.md](.agents/skills/open-video-studio/SKILL.md) (plus `.agents/skills/video-editing-router/SKILL.md` for routing). Editable HyperFrames registry modules (213 blocks, 239 components, 9 examples, 4 themes) live under [assets/templates/hyperframes-registry/](assets/templates/hyperframes-registry/).
 - **Plan-First & Visual QA:**
   1. `python ovs.py plan --video "<raw.mp4>" --prompt "<direction>"` → review `PRE_EDIT_PLAN.md`, `STORYBOARD.md`, `STORYBOARD_FRAMES.jpg`.
   2. Use `python ovs.py shot-render --first-shot-sample` (or `studio-render`) to get sign-off on the hero shot before rendering the full sequence.
