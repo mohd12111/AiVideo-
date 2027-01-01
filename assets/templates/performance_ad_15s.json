@@ -1,0 +1,16 @@
+{
+  "name": "15s High-Converting Performance Ad",
+  "aspect": "9:16",
+  "fps": 30,
+  "duration_sec": 15,
+  "lut": "assets/luts/vibrant_social_pop.cube",
+  "bgm": "assets/audio/bgm/upbeat_reel_groove_124bpm.wav",
+  "blueprint": "assets/ads-kit/ugc_ad_blueprint.json",
+  "slots": [
+    "hook_text",
+    "pain_broll",
+    "product_demo",
+    "offer_card",
+    "cta_pill"
+  ]
+}

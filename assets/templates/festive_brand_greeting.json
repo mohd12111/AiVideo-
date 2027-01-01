@@ -1,0 +1,16 @@
+{
+  "name": "Corporate Festive Greeting Reel",
+  "aspect": "9:16",
+  "fps": 30,
+  "duration_sec": 12,
+  "lut": "assets/luts/luxury_obsidian_gold.cube",
+  "bgm": "assets/audio/bgm/industrial_pulse_120bpm.wav",
+  "overlay": "assets/overlays/light_leak_gold_warm.png",
+  "slots": [
+    "company_logo",
+    "product_stage",
+    "greeting_title",
+    "tagline",
+    "website_footer"
+  ]
+}

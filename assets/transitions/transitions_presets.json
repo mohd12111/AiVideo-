@@ -1,0 +1,45 @@
+{
+  "version": "1.0",
+  "ffmpeg_xfade_presets": {
+    "whip_pan_left": {
+      "xfade": "slideleft",
+      "duration": 0.25,
+      "sfx": "assets/audio/sfx/whoosh_fast.wav"
+    },
+    "whip_pan_right": {
+      "xfade": "slideright",
+      "duration": 0.25,
+      "sfx": "assets/audio/sfx/whoosh_fast.wav"
+    },
+    "light_leak_flash": {
+      "xfade": "fadewhite",
+      "duration": 0.3,
+      "sfx": "assets/audio/sfx/whoosh_deep.wav"
+    },
+    "zoom_punch": {
+      "xfade": "zoomin",
+      "duration": 0.28,
+      "sfx": "assets/audio/sfx/sub_drop_impact.wav"
+    },
+    "film_dip_black": {
+      "xfade": "fadeblack",
+      "duration": 0.45,
+      "sfx": "assets/audio/sfx/metallic_shimmer.wav"
+    },
+    "diagonal_wipe": {
+      "xfade": "diagtl",
+      "duration": 0.35,
+      "sfx": "assets/audio/sfx/whoosh_fast.wav"
+    },
+    "smooth_dissolve": {
+      "xfade": "dissolve",
+      "duration": 0.4,
+      "sfx": null
+    },
+    "glitch_pixelize": {
+      "xfade": "pixelize",
+      "duration": 0.22,
+      "sfx": "assets/audio/sfx/glitch_zap.wav"
+    }
+  }
+}

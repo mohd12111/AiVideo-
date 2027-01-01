@@ -1,0 +1,17 @@
+{
+  "brand_name": "[Client Brand Name]",
+  "website": "[clientdomain.com]",
+  "tagline": "[Brand Tagline]",
+  "voice_profile": "Orus (hi-IN / Hinglish) or English",
+  "palette": {
+    "primary": "#0F172A",
+    "accent": "#F59E0B",
+    "text": "#F8FAFC"
+  },
+  "fonts": {
+    "heading": "Inter Bold",
+    "body": "Inter Regular",
+    "hindi": "Noto Sans Devanagari"
+  },
+  "default_lut": "assets/luts/neutral_punch.cube"
+}

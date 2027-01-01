@@ -1,0 +1,17 @@
+{
+  "hooks_en": [
+    "Stop scrolling if your {{PROBLEM}} still costs you {{PAIN_METRIC}}.",
+    "3 engineering reasons {{PRODUCT}} outlasts standard alternatives.",
+    "Watch what happens in 5 seconds when you switch to {{BRAND}}."
+  ],
+  "hooks_hinglish": [
+    "Agar aap abhi bhi purana {{OLD_WAY}} use kar rahe ho, toh yeh 10 second dekho.",
+    "Sirf 3 cheezein jo {{PRODUCT}} ko baaki sabse alag banati hain.",
+    "Factory se seedha aapke doorstep tak \u2014 dekhiye {{BRAND}} ka difference."
+  ],
+  "ctas": [
+    "DM 'QUOTE' for wholesale pricing",
+    "Visit {{WEBSITE}} \u2014 Link in Bio",
+    "WhatsApp now for instant catalog"
+  ]
+}

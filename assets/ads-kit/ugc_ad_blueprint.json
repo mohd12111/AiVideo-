@@ -1,0 +1,30 @@
+{
+  "format": "9:16",
+  "duration_sec": 15,
+  "beats": [
+    {
+      "t": "0.0-2.2",
+      "role": "Visual + Verbal Hook",
+      "sfx": "assets/audio/sfx/whoosh_fast.wav",
+      "transition": "zoom_punch"
+    },
+    {
+      "t": "2.2-6.5",
+      "role": "Problem Agitation + Quick Cut",
+      "sfx": "assets/audio/sfx/ui_click_crisp.wav",
+      "transition": "whip_pan_left"
+    },
+    {
+      "t": "6.5-11.5",
+      "role": "Product Demo + Social Proof Bar",
+      "sfx": "assets/audio/sfx/glass_ping.wav",
+      "transition": "light_leak_flash"
+    },
+    {
+      "t": "11.5-15.0",
+      "role": "Offer Card + Clear CTA End-Card",
+      "sfx": "assets/audio/sfx/success_chime.wav",
+      "transition": "film_dip_black"
+    }
+  ]
+}

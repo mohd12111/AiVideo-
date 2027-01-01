@@ -1,0 +1,13 @@
+{
+  "name": "Founder Talking-Head + Auto B-Roll",
+  "aspect": "9:16",
+  "fps": 30,
+  "duration_sec": 45,
+  "engine": "skills/video-use",
+  "lut": "assets/luts/kodak_2383_warm.cube",
+  "bgm": "assets/audio/bgm/minimal_tech_underscore_105bpm.wav",
+  "captions": {
+    "style": "2-word-uppercase-highlight",
+    "language": "hinglish_or_en"
+  }
+}

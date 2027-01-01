@@ -1,0 +1,41 @@
+{
+  "package": "AiVideo- GitHub Update v9.0",
+  "commercial_safe_assets": true,
+  "counts": {
+    "sfx_wav": 12,
+    "bgm_wav": 3,
+    "luts_cube": 8,
+    "overlays_png": 5,
+    "safe_zones": 4,
+    "svg_icons": 16,
+    "motion_elements_html": 5,
+    "templates_json": 6,
+    "brand_vaults": 2
+  },
+  "new_skills": [
+    {
+      "name": "video-use",
+      "source": "browser-use/video-use",
+      "license": "MIT",
+      "commercial_safe": true
+    },
+    {
+      "name": "video-use-manim",
+      "source": "browser-use/video-use",
+      "license": "MIT",
+      "commercial_safe": true
+    },
+    {
+      "name": "rea-video",
+      "source": "JuneYaooo/rea-video",
+      "license": "Apache-2.0",
+      "commercial_safe": true
+    },
+    {
+      "name": "lemo-opuscar",
+      "source": "lemomo-ai/lemo-opuscar",
+      "license": "MIT (code) / CC BY-NC 4.0 (docs)",
+      "commercial_safe": false
+    }
+  ]
+}

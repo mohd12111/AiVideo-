@@ -1,0 +1,16 @@
+{
+  "name": "Industrial Product Showcase Reel",
+  "aspect": "9:16",
+  "fps": 30,
+  "duration_sec": 12,
+  "lut": "assets/luts/industrial_steel_cold.cube",
+  "bgm": "assets/audio/bgm/industrial_pulse_120bpm.wav",
+  "safe_zone": "assets/safe-zones/safe_zone_reels_9x16.png",
+  "slots": [
+    "brand_logo_top",
+    "product_hero_visuals",
+    "headline_text",
+    "sub_brands",
+    "footer_website"
+  ]
+}

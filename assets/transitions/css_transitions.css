@@ -1,0 +1,22 @@
+/* Open Video Studio v9.0 — Motivated HyperFrames CSS Transitions */
+@keyframes ovs-whip-in {
+  0% { transform: translateX(110%) skewX(-12deg); filter: blur(12px); opacity: 0; }
+  75% { transform: translateX(-2%) skewX(2deg); filter: blur(0px); opacity: 1; }
+  100% { transform: translateX(0) skewX(0); opacity: 1; }
+}
+@keyframes ovs-zoom-punch {
+  0% { transform: scale(1.32); filter: blur(8px); opacity: 0; }
+  100% { transform: scale(1.0); filter: blur(0); opacity: 1; }
+}
+@keyframes ovs-mask-reveal-up {
+  0% { clip-path: inset(100% 0 0 0); transform: translateY(24px); }
+  100% { clip-path: inset(0 0 0 0); transform: translateY(0); }
+}
+@keyframes ovs-light-flash {
+  0% { opacity: 0; }
+  45% { opacity: 0.92; }
+  100% { opacity: 0; }
+}
+.ovs-whip-in { animation: ovs-whip-in 0.32s cubic-bezier(0.22, 1, 0.36, 1) forwards; }
+.ovs-zoom-punch { animation: ovs-zoom-punch 0.35s cubic-bezier(0.16, 1, 0.3, 1) forwards; }
+.ovs-mask-reveal-up { animation: ovs-mask-reveal-up 0.48s cubic-bezier(0.22, 1, 0.36, 1) forwards; }

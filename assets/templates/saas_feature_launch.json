@@ -1,0 +1,15 @@
+{
+  "name": "SaaS / App Feature Launch",
+  "aspect": "16:9",
+  "fps": 60,
+  "duration_sec": 30,
+  "engine": "hyperframes",
+  "lut": "assets/luts/neutral_punch.cube",
+  "bgm": "assets/audio/bgm/minimal_tech_underscore_105bpm.wav",
+  "slots": [
+    "hook_title",
+    "ui_walkthrough_clip",
+    "kpi_stat_cards",
+    "cta_endcard"
+  ]
+}

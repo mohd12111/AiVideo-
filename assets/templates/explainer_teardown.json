@@ -1,0 +1,15 @@
+{
+  "name": "Technical / Product Exploded Teardown",
+  "aspect": "16:9",
+  "fps": 30,
+  "duration_sec": 45,
+  "engine": "hyperframes_or_lemo_opuscar",
+  "lut": "assets/luts/moody_doc_desat.cube",
+  "bgm": "assets/audio/bgm/minimal_tech_underscore_105bpm.wav",
+  "slots": [
+    "part_diagram",
+    "callout_labels",
+    "voiceover_script",
+    "brand_outro"
+  ]
+}
