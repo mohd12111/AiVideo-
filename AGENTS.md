@@ -6,8 +6,8 @@ Instructions for AI coding agents (**Antigravity**, **Claude Code**, **Cursor**,
 Install directly using the user's shell (`winget` on Windows, `brew` on macOS, `apt` on Linux):
 1. Check what is already installed: `python ovs.py toolchain` (and `python ovs.py doctor --no-write-profile`).
 2. Create/activate `.venv` (Python 3.10+) and install packages:
-   - Core (required): `pip install -r requirements-core.txt`
-   - Optional (as needed): `-r requirements-transcribe.txt`, `-r requirements-cutout.txt`, `-r requirements-audio.txt`
+   - Core (required): `pip install -r config/requirements/requirements-core.txt`
+   - Optional (as needed): `-r config/requirements/requirements-transcribe.txt`, `-r config/requirements/requirements-cutout.txt`, `-r config/requirements/requirements-audio.txt`
 3. Install missing CLI tools if approved: `ffmpeg` (required), `auto-editor`, `imagemagick`, `inkscape`, `blender`, `yt-dlp`, plus optional `node` + `hyperframes`.
 4. Download free CC0 local models (`YuNet` face detector + `RNNoise` `sh.rnnn`): `python ovs.py download`.
 5. Verify everything passes: `python ovs.py toolchain` & `python ovs.py doctor --no-write-profile`.
