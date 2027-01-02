@@ -1,8 +1,8 @@
-# Open Video Studio — Complete 91-Skill Pack
+# Open Video Studio — Complete 92-Skill Pack
 
-All **91 skills** live under `.agents/skills/<skill-name>/` (each containing `SKILL.md`), alongside the editable HyperFrames registry source modules under `assets/templates/hyperframes-registry/` (**213 blocks**, **239 components**, **9 examples**, **4 theme files**, `registry.json`, and `gemini-extension.json`).
+All **92 skills** live under `.agents/skills/<skill-name>/` (each containing `SKILL.md`), alongside the editable HyperFrames registry source modules under `assets/templates/hyperframes-registry/` (**213 blocks**, **239 components**, **9 examples**, **4 theme files**, `registry.json`, and `gemini-extension.json`).
 
-## Core Open Video Studio & Editing Pack (35 Core Skills)
+## Core Open Video Studio & Editing Pack (36 Core Skills)
 
 - `ai-film-director`
 - `audio-mixing`
@@ -11,6 +11,7 @@ All **91 skills** live under `.agents/skills/<skill-name>/` (each containing `SK
 - `captions-subtitles`
 - `cinema-understanding`
 - `cinematic-color-film-look`
+- `conversion-creative-director`
 - `demucs-stem-separation`
 - `expert-editor-judgment`
 - `ffmpeg-essentials`

@@ -57,6 +57,7 @@ import creative_presets  # noqa: E402
 import director  # noqa: E402
 import editorial_cuts  # noqa: E402
 import finishing_qc  # noqa: E402
+import goal_intel  # noqa: E402
 import human_realism  # noqa: E402
 from paths import resolve_project  # noqa: E402
 import retention_editor  # noqa: E402
@@ -870,6 +871,22 @@ def _render_plan_markdown(plan: dict[str, Any]) -> str:
         for k, v in rat.items():
             lines.append(f"- **{k.replace('_', ' ').title()}:** {v}")
         lines.append("")
+    conv = plan.get("conversion_strategy") or {}
+    if conv:
+        lines += [
+            "### Conversion Strategy & Goal Alignment",
+            f"- **Goal:** `{conv.get('goal')}` ({conv.get('goal_confidence', 0)}%) · **Funnel Stage:** `{conv.get('funnel_stage')}` · **Content Type:** `{conv.get('content_type')}`",
+            f"- **Primary Metric:** {conv.get('primary_metric', '-')}",
+            f"- **Hook Formula:** {conv.get('hook_formula', '-')}",
+            f"- **Beat Structure:** {' → '.join(conv.get('beat_structure') or [])}",
+        ]
+        if conv.get("ab_hooks_recommended"):
+            hv = conv.get("hook_variants") or {}
+            lines.append(f"- **Hook A:** {hv.get('hook_a', '-')}")
+            lines.append(f"- **Hook B:** {hv.get('hook_b', '-')}")
+        for ca in conv.get("conversion_alerts") or []:
+            lines.append(f"- **Alert:** {ca}")
+        lines.append("")
     lines += [
         "## 3. Storyboard Preview",
         f"- **Shot Sheet:** [STORYBOARD.md](STORYBOARD.md)",
@@ -1255,6 +1272,7 @@ def create_plan(
     bilingual_mode: str = "auto",
     bpm: float = 110.0,
     humanize: bool = True,
+    goal: str = "auto",
 ) -> dict[str, Any]:
     """Analyze a raw video (or project folder) and generate the Pre-Edit Plan + Visual Storyboard."""
     tp = Path(target)
@@ -1324,9 +1342,22 @@ def create_plan(
 
     raw_beats = _build_beats_from_segments(segs, total_dur)
 
-    # 3. Synthesize creative choices from prompt + content_intel + director + brand
+    # 3. Synthesize creative choices from prompt + goal_intel + content_intel + director + brand
     dir_plan = director.direct_prompt(prompt or f"{intel['content_type'].replace('_', ' ')} video")
     rec_style = intel.get("style_recommendation") or {}
+    transcript_str = " ".join(str(s.get("text") or "") for s in segs)
+    conv_strategy = goal_intel.classify_goal_and_funnel(
+        prompt=prompt,
+        transcript_text=transcript_str,
+        brief=brand_data,
+        video_type=str(intel.get("video_type") or "presenter_product_demo"),
+        total_dur=total_dur,
+        is_vertical=(intel.get("aspect") == "9:16"),
+        requested_goal=goal,
+    )
+    goal_style = conv_strategy.get("recommended_style") or {}
+    if goal != "auto" or conv_strategy.get("goal_confidence", 0) >= 75:
+        intel["content_type"] = conv_strategy["content_type"]
     combined_prompt = " ".join(x for x in [prompt, biz_summary[:120], intel["content_type"].replace("_", " ")] if x)
 
     want_multi_mix = (caption_style == "multi_mix") or any(
@@ -1339,7 +1370,7 @@ def create_plan(
     else:
         eff_cap_style = creative_presets.detect_caption_style_from_prompt(combined_prompt, requested="auto")
         if eff_cap_style == "editorial_frameless":
-            eff_cap_style = str(l_prefs.get("caption_style") or rec_style.get("caption_style") or eff_cap_style)
+            eff_cap_style = str(l_prefs.get("caption_style") or goal_style.get("caption_style") or rec_style.get("caption_style") or eff_cap_style)
 
     eff_cap_type = _pick_caption_type(intel["content_type"], float(sa.get("speaking_wpm") or 0.0), prompt, caption_type)
     eff_cap_place = creative_presets.detect_placement_from_prompt(prompt, requested=caption_placement)
@@ -1347,15 +1378,17 @@ def create_plan(
         eff_cap_place = "chin_track"
 
     eff_cam_default = creative_presets.detect_camera_style_from_prompt(combined_prompt, requested=camera_style)
-    if camera_style == "auto" and not prompt and l_prefs.get("camera_style"):
-        eff_cam_default = str(l_prefs["camera_style"])
+    if camera_style == "auto" and not prompt:
+        eff_cam_default = str(l_prefs.get("camera_style") or goal_style.get("camera_style") or eff_cam_default)
     eff_focus_mode, eff_focus_anchor, eff_focus_note = _resolve_focus(intel, creative_presets.detect_focus_mode_from_prompt(combined_prompt, focus_mode))
-    eff_tx_default = transition_style if transition_style not in ("", "auto") else str(l_prefs.get("transition_style") or rec_style.get("transition") or dir_plan["pacing"]["transition"] or "dissolve")
+    eff_tx_default = transition_style if transition_style not in ("", "auto") else str(l_prefs.get("transition_style") or goal_style.get("transition") or rec_style.get("transition") or dir_plan["pacing"]["transition"] or "dissolve")
     eff_anim_preset = _pick_animation_preset(intel["content_type"], prompt, animation_preset)
     eff_ease = _ANIMATION_EASES.get(eff_anim_preset, "power2.out")
 
-    eff_lut = lut or str(brand_data.get("default_lut") or l_prefs.get("lut") or rec_style.get("lut") or dir_plan["color_grading"]["lut"] or "neutral_film_balance.cube")
-    eff_lighting_preset = creative_presets.detect_lighting_preset_from_prompt(combined_prompt, mood=str(intel.get("lighting_mood") or ""))
+    eff_lut = lut or str(brand_data.get("default_lut") or l_prefs.get("lut") or goal_style.get("lut") or rec_style.get("lut") or dir_plan["color_grading"]["lut"] or "neutral_film_balance.cube")
+    eff_lighting_preset = creative_presets.detect_lighting_preset_from_prompt(combined_prompt, requested="auto", mood=str(intel.get("lighting_mood") or ""))
+    if not prompt and goal_style.get("lighting_preset") and "backlit" not in str(intel.get("lighting_mood") or ""):
+        eff_lighting_preset = str(goal_style["lighting_preset"])
     eff_clarity = round(max(0.0, min(0.35, float(clarity if clarity is not None else (l_prefs.get("clarity") or dir_plan["color_grading"].get("clarity") or 0.14)))), 2)
     eff_lufs = round(float(lufs if lufs is not None else (l_prefs.get("target_lufs") or rec_style.get("target_lufs") or dir_plan["music"].get("target_lufs") or -14.0)), 1)
     eff_music_mode = music_mode or str(dir_plan["music"].get("mood") or "auto")
@@ -1597,6 +1630,7 @@ def create_plan(
         "storyboard": storyboard,
         "artifacts": {},
     }
+    plan["conversion_strategy"] = conv_strategy
     plan["applied_from_taste_memory"] = []
     plan["edl_preview"] = _build_edl_preview(plan)
     _attach_expert_diagnostics(plan, segs, video_path=video_path, aspects=aspects, bilingual_mode=bilingual_mode, bpm=bpm, humanize=humanize)
@@ -1768,6 +1802,7 @@ def main() -> None:
     ap.add_argument("--res", choices=["auto", "1080p", "4k"], default="")
     ap.add_argument("--aspects", default="9:16,1:1,16:9", help="Comma-separated reframe & safe-zone target aspects")
     ap.add_argument("--bilingual-mode", choices=["auto", "single_roman", "single_native", "dual_line"], default="auto")
+    ap.add_argument("--goal", choices=["auto", *goal_intel.VALID_GOALS], default="auto", help="Target business outcome (sales/leads/views/education/trust/event)")
     ap.add_argument("--bpm", type=float, default=110.0)
     ap.add_argument("--no-taste", action="store_true", help="Ignore learned client Taste Memory")
     ap.add_argument("--no-humanize", action="store_true", help="Audit AI tells without auto-applying De-AI restraint pass")
@@ -1877,6 +1912,7 @@ def main() -> None:
         bilingual_mode=args.bilingual_mode,
         bpm=args.bpm,
         humanize=not args.no_humanize,
+        goal=args.goal,
     )
     if args.json:
         print(json.dumps(plan, indent=2, ensure_ascii=False))

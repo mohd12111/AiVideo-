@@ -32,6 +32,7 @@ except ImportError:
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "src" / "core"))
+import goal_intel  # noqa: E402
 from paths import resolve_project  # noqa: E402
 
 VIDEO_EXTS = {".mp4", ".mov", ".mkv", ".avi", ".webm", ".m4v"}
@@ -284,10 +285,22 @@ STYLE_MAP: dict[str, dict[str, Any]] = {
     "local_business_promo":  {"caption_style": "stacked_punch",      "transition": "whip_left",  "motion_style": "high_energy_reel", "lut": "warm_commercial.cube",      "voice_preset": "loud_clear",     "duck_preset": "balanced",    "music_gap_db": 17, "target_lufs": -14},
     "announcement_launch":   {"caption_style": "karaoke_highlight",  "transition": "film_burn",  "motion_style": "high_energy_reel", "lut": "teal_orange_cinema.cube",   "voice_preset": "loud_clear",     "duck_preset": "balanced",    "music_gap_db": 16, "target_lufs": -14},
     "founder_update":        {"caption_style": "editorial_frameless","transition": "dissolve",   "motion_style": "corporate_clean",  "lut": "neutral_film_balance.cube", "voice_preset": "natural",        "duck_preset": "balanced",    "music_gap_db": 18, "target_lufs": -14},
+    "direct_response_ad":    {"caption_style": "hormozi_pop",        "transition": "whip_left",  "motion_style": "high_energy_reel", "lut": "warm_commercial.cube",      "voice_preset": "loud_clear",     "duck_preset": "voice_first", "music_gap_db": 19, "target_lufs": -14},
+    "lead_gen_dm_funnel":    {"caption_style": "split_accent",       "transition": "slide_left", "motion_style": "corporate_clean",  "lut": "neutral_film_balance.cube", "voice_preset": "broadcast_warm", "duck_preset": "voice_first", "music_gap_db": 19, "target_lufs": -14},
+    "viral_reach_hook":      {"caption_style": "word_pop_scale",     "transition": "whip_right", "motion_style": "high_energy_reel", "lut": "teal_orange_cinema.cube",   "voice_preset": "loud_clear",     "duck_preset": "balanced",    "music_gap_db": 16, "target_lufs": -14},
+    "objection_buster_sales":{"caption_style": "hook_split_dual",    "transition": "zoom_in",    "motion_style": "high_energy_reel", "lut": "warm_commercial.cube",      "voice_preset": "loud_clear",     "duck_preset": "voice_first", "music_gap_db": 19, "target_lufs": -14},
+    "ugc_creator_ad":        {"caption_style": "reel_bounce",        "transition": "hard_cut",   "motion_style": "high_energy_reel", "lut": "neutral_film_balance.cube", "voice_preset": "natural",        "duck_preset": "voice_first", "music_gap_db": 20, "target_lufs": -14},
+    "event_invitation_notice":{"caption_style":"glass_pill",         "transition": "circle_open","motion_style": "calm_luxury",      "lut": "golden_product.cube",       "voice_preset": "broadcast_warm", "duck_preset": "voice_first", "music_gap_db": 18, "target_lufs": -14},
 }
 
 
-def understand_project(target: str, client: str | None = None, out_json: Path | None = None) -> dict[str, Any]:
+def understand_project(
+    target: str,
+    client: str | None = None,
+    out_json: Path | None = None,
+    prompt: str = "",
+    goal: str = "auto",
+) -> dict[str, Any]:
     proj = resolve_project(target, client=client, must_exist=True)
     raw_dir = proj.raw_dir
     files = sorted(f for f in raw_dir.iterdir() if f.is_file())
@@ -302,6 +315,12 @@ def understand_project(target: str, client: str | None = None, out_json: Path | 
                 brief.update(json.loads(bp.read_text(encoding="utf-8")))
             except Exception:
                 pass
+
+    transcript_text = ""
+    for tf in ("script.txt", "transcript.txt"):
+        tp = raw_dir / tf
+        if tp.exists():
+            transcript_text += " " + tp.read_text(encoding="utf-8")[:1500]
 
     clip_stats = []
     total_dur = 0.0
@@ -332,7 +351,17 @@ def understand_project(target: str, client: str | None = None, out_json: Path | 
         agg = {"face_ratio": 0.0, "avg_face_area": 0.0, "max_faces": 0, "motion": 0.0, "edge_density": 0.0, "luma": 120.0, "warmth": 0.0, "contrast": 40.0, "sharpness": 0.0}
 
     vtype, vconf, reasons = _classify_video_type(agg, len(videos), len(images), total_dur)
-    ctype, cconf = _classify_content_type(vtype, brief, total_dur, is_vertical)
+    goal_info = goal_intel.classify_goal_and_funnel(
+        prompt=prompt,
+        transcript_text=transcript_text,
+        brief=brief,
+        video_type=vtype,
+        total_dur=total_dur,
+        is_vertical=is_vertical,
+        requested_goal=goal,
+    )
+    ctype = goal_info["content_type"]
+    cconf = goal_info["content_type_confidence"]
     rec = dict(STYLE_MAP.get(ctype, STYLE_MAP["educational_explainer"]))
     shot_scale = _classify_shot_scale(agg["face_ratio"], agg.get("avg_face_area", 0.0), agg["edge_density"], agg["motion"])
     lighting_diag = _diagnose_lighting(agg["luma"], agg["contrast"], agg["warmth"], agg["face_ratio"])
@@ -360,14 +389,18 @@ def understand_project(target: str, client: str | None = None, out_json: Path | 
         "video_type_confidence": vconf,
         "content_type": ctype,
         "content_type_confidence": cconf,
-        "reasons": reasons,
+        "goal": goal_info["goal"],
+        "goal_confidence": goal_info["goal_confidence"],
+        "funnel_stage": goal_info["funnel_stage"],
+        "conversion_strategy": goal_info,
+        "reasons": reasons + goal_info["reasons"],
         "recommended_plan": rec,
         "clips": clip_stats,
     }
     dest = out_json or (proj.analysis_dir / "content_intel.json")
     dest.parent.mkdir(parents=True, exist_ok=True)
     dest.write_text(json.dumps(result, indent=2), encoding="utf-8")
-    print(f"UNDERSTAND_OK: video_type={vtype} ({vconf}%) | content_type={ctype} ({cconf}%) | mood={mood} -> {dest}")
+    print(f"UNDERSTAND_OK: video_type={vtype} ({vconf}%) | content_type={ctype} ({cconf}%) | goal={goal_info['goal']} | mood={mood} -> {dest}")
     return result
 
 
@@ -376,8 +409,10 @@ def main() -> None:
     ap.add_argument("target", help="Project name, '<client>/<project>', or full folder path")
     ap.add_argument("--client", default="", help="Client slug inside clients/")
     ap.add_argument("--out", default="", help="Optional JSON output path")
+    ap.add_argument("--prompt", default="", help="Optional creative direction")
+    ap.add_argument("--goal", default="auto", choices=["auto", *goal_intel.VALID_GOALS])
     args = ap.parse_args()
-    understand_project(args.target, client=args.client or None, out_json=Path(args.out) if args.out else None)
+    understand_project(args.target, client=args.client or None, out_json=Path(args.out) if args.out else None, prompt=args.prompt, goal=args.goal)
 
 
 if __name__ == "__main__":

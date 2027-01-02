@@ -99,6 +99,7 @@ COMMANDS: dict[str, Path] = {
     "audit-source":     SRC / "core" / "source_audit.py",
     "trace-quality":    SRC / "core" / "quality_trace.py",
     "understand":       SRC / "core" / "content_intel.py",
+    "goal-analyze":     SRC / "core" / "goal_intel.py",
     "script-plan":      SRC / "core" / "script_intel.py",
     "story-edit":       SRC / "core" / "story_editor.py",
     "direct":           SRC / "core" / "director.py",

@@ -544,6 +544,46 @@ def test_v88_lighting_depth_and_packs() -> None:
     print("PASS v88_lighting_depth_and_packs (expanded packs + lighting_fx + depth_focus + intel + 3 skills)")
 
 
+def test_v89_goal_conversion_intel() -> None:
+    sys.path.insert(0, str(ROOT / "src" / "core"))
+    sys.path.insert(0, str(ROOT / "src" / "planning"))
+    import goal_intel  # type: ignore
+    import edit_planner  # type: ignore
+
+    pb = goal_intel.load_playbooks()
+    assert set(goal_intel.VALID_GOALS).issubset(set((pb.get("goals") or {}).keys()))
+
+    s_res = goal_intel.classify_goal_and_funnel(prompt="Direct response ad 20% off serum order now")
+    assert s_res["goal"] == "sales" and s_res["funnel_stage"] == "hot_conversion" and s_res["ab_hooks_recommended"] is True
+
+    l_res = goal_intel.classify_goal_and_funnel(prompt="B2B agency reel: DM AUDIT for free consultation")
+    assert l_res["goal"] == "leads" and l_res["content_type"] == "lead_gen_dm_funnel"
+
+    v_res = goal_intel.classify_goal_and_funnel(prompt="Viral shorts hook pattern interrupt share this")
+    assert v_res["goal"] == "views" and v_res["content_type"] == "viral_reach_hook"
+
+    e_res = goal_intel.classify_goal_and_funnel(prompt="SGM invitation notice Sunday 10 AM at Hall")
+    assert e_res["goal"] == "event" and e_res["content_type"] == "event_invitation_notice"
+
+    miss_res = goal_intel.classify_goal_and_funnel(prompt="Minimal product showcase", requested_goal="sales")
+    assert any("MISSING_OFFER_OR_CTA" in a for a in miss_res["conversion_alerts"])
+
+    assert (ROOT / ".agents" / "skills" / "conversion-creative-director" / "SKILL.md").exists()
+
+    with tempfile.TemporaryDirectory(prefix="ovs_v89_test_") as td:
+        tmp = Path(td)
+        raw_dir = tmp / "raw"
+        raw_dir.mkdir()
+        raw_vid = raw_dir / "ad_raw.mp4"
+        raw_vid.write_bytes(b"")
+        (raw_dir / "script.txt").write_text("Tired of slow edits? Order now for 20% off today.", encoding="utf-8")
+        out_dir = tmp / "analysis"
+        plan = edit_planner.create_plan(raw_vid, prompt="Boost direct sales", goal="sales", out_dir=out_dir, allow_transcribe=False, render_frames=False)
+        assert plan["conversion_strategy"]["goal"] == "sales"
+        assert "Conversion Strategy & Goal Alignment" in (out_dir / "PRE_EDIT_PLAN.md").read_text(encoding="utf-8")
+    print("PASS v89_goal_conversion_intel (sales/leads/views/education/trust/event + funnel + Hook A/B + skill)")
+
+
 def main() -> None:
     test_compile_all()
     test_catalogs()
@@ -552,6 +592,7 @@ def main() -> None:
     test_dashboard_and_quotation()
     test_v87_shot_and_voice_suite()
     test_v88_lighting_depth_and_packs()
+    test_v89_goal_conversion_intel()
     test_cinema_and_ads_pipeline()
     print("\nSMOKE_TEST_V8_ALL_PASSED")
 

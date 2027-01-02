@@ -1,0 +1,133 @@
+{
+  "version": "1.0.0",
+  "goals": {
+    "sales": {
+      "label": "Direct Sales & Conversion",
+      "primary_metric": "ROAS / Purchases / Add-to-Cart",
+      "hook_formula": "Visible transformation or sharp pain + clear outcome in 0-2.5s",
+      "beat_structure": ["hook_pain_or_outcome", "mechanism_demo", "verified_proof", "offer_and_risk_reversal", "urgency_cta"],
+      "caption_style": "hormozi_pop",
+      "caption_type": "word_pop",
+      "camera_style": "punch_zoom",
+      "transition": "whip_left",
+      "lighting_preset": "daylight_commercial",
+      "lut": "warm_commercial.cube",
+      "voice_preset": "loud_clear",
+      "duck_preset": "voice_first",
+      "music_gap_db": 19,
+      "target_lufs": -14,
+      "cta_hold_sec": 2.0,
+      "ab_hooks_recommended": true
+    },
+    "leads": {
+      "label": "Lead Generation (DM / WhatsApp / Call Booking)",
+      "primary_metric": "Qualified Inquiries / Form Fills / DMs",
+      "hook_formula": "Specific audience callout + costly mistake in 0-3s",
+      "beat_structure": ["audience_callout", "costly_mistake", "3_step_framework", "real_client_proof", "dm_or_call_cta"],
+      "caption_style": "split_accent",
+      "caption_type": "phrase_block",
+      "camera_style": "ken_burns_push",
+      "transition": "slide_left",
+      "lighting_preset": "studio_key_lift",
+      "lut": "neutral_film_balance.cube",
+      "voice_preset": "broadcast_warm",
+      "duck_preset": "voice_first",
+      "music_gap_db": 19,
+      "target_lufs": -14,
+      "cta_hold_sec": 2.2,
+      "ab_hooks_recommended": true
+    },
+    "views": {
+      "label": "Organic Views, Reach & Shares",
+      "primary_metric": "3s Hold Rate / Avg Watch Time / Shares",
+      "hook_formula": "Curiosity loop or contrarian claim with visual pattern interrupt",
+      "beat_structure": ["curiosity_hook", "open_loop_escalation", "rapid_proof_beats", "payoff_insight", "save_or_comment_trigger"],
+      "caption_style": "word_pop_scale",
+      "caption_type": "word_pop",
+      "camera_style": "snap_beat_zoom",
+      "transition": "whip_right",
+      "lighting_preset": "daylight_commercial",
+      "lut": "teal_orange_cinema.cube",
+      "voice_preset": "loud_clear",
+      "duck_preset": "balanced",
+      "music_gap_db": 16,
+      "target_lufs": -14,
+      "cta_hold_sec": 0.8,
+      "ab_hooks_recommended": true
+    },
+    "education": {
+      "label": "Education, Tutorials & Explainers",
+      "primary_metric": "Completion Rate / Saves / Comprehension",
+      "hook_formula": "Clear 'Why X happens' or 'How to fix Y' promise without clickbait",
+      "beat_structure": ["clear_promise", "core_concept_schematic", "step_by_step_breakdown", "recap_takeaway"],
+      "caption_style": "two_tone_editorial",
+      "caption_type": "phrase_block",
+      "camera_style": "calm_tripod",
+      "transition": "dissolve",
+      "lighting_preset": "crisp_tech_desk",
+      "lut": "neutral_film_balance.cube",
+      "voice_preset": "broadcast_warm",
+      "duck_preset": "balanced",
+      "music_gap_db": 18,
+      "target_lufs": -14,
+      "cta_hold_sec": 1.5,
+      "ab_hooks_recommended": false
+    },
+    "trust": {
+      "label": "Authority, Social Proof & Brand Trust",
+      "primary_metric": "Brand Recall / Profile Visits / High-Ticket Trust",
+      "hook_formula": "Real verified result or grounded customer story (no hype)",
+      "beat_structure": ["verified_outcome", "before_context", "process_evidence", "authentic_quote", "soft_authority_cta"],
+      "caption_style": "cinema_subtitle",
+      "caption_type": "line_subtitle",
+      "camera_style": "ken_burns_push",
+      "transition": "luma_fade",
+      "lighting_preset": "doc_matte",
+      "lut": "kodak_warm_print.cube",
+      "voice_preset": "broadcast_warm",
+      "duck_preset": "voice_first",
+      "music_gap_db": 19,
+      "target_lufs": -15,
+      "cta_hold_sec": 1.8,
+      "ab_hooks_recommended": false
+    },
+    "event": {
+      "label": "Event, Launch & Community Attendance",
+      "primary_metric": "Attendance / RSVPs / Date-Venue Recall",
+      "hook_formula": "Why attending matters right now (stakes) before formal invite details",
+      "beat_structure": ["why_it_matters_stakes", "official_notice", "agenda_points", "date_time_venue_card", "clean_poster_hold"],
+      "caption_style": "glass_pill",
+      "caption_type": "phrase_block",
+      "camera_style": "crane_rise",
+      "transition": "circle_open",
+      "lighting_preset": "golden_rim",
+      "lut": "golden_product.cube",
+      "voice_preset": "broadcast_warm",
+      "duck_preset": "voice_first",
+      "music_gap_db": 18,
+      "target_lufs": -14,
+      "cta_hold_sec": 3.0,
+      "ab_hooks_recommended": false
+    }
+  },
+  "funnel_rules": {
+    "cold_awareness": {
+      "label": "Cold Audience (Top of Funnel)",
+      "logo_delay_sec": 3.0,
+      "target_cut_sec": 2.1,
+      "guidance": "Lead with curiosity, pain, or visual contrast. Do not open with a brand logo or hard-sell pitch."
+    },
+    "warm_consideration": {
+      "label": "Warm Audience (Middle of Funnel)",
+      "logo_delay_sec": 1.0,
+      "target_cut_sec": 3.0,
+      "guidance": "Lead with mechanism, demo proof, comparisons, and objection handling."
+    },
+    "hot_conversion": {
+      "label": "Hot Audience (Bottom of Funnel / Retargeting)",
+      "logo_delay_sec": 0.0,
+      "target_cut_sec": 2.6,
+      "guidance": "Lead with the concrete offer, deadline, or next step and hold a clear CTA card at the end."
+    }
+  }
+}
