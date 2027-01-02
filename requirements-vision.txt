@@ -1,0 +1,6 @@
+# Optional local AI vision & depth models (all free & commercial-safe: BSD-3-Clause / Apache-2.0)
+# Core Open Video Studio runs without these using built-in FFmpeg signalstats & YuNet ONNX fallbacks.
+scenedetect>=0.6.4
+mediapipe>=0.10.14
+# Optional monocular depth estimation for true subject bokeh & rack-focus:
+# depth-anything-v2 (or transformers>=4.43.0 + torch)

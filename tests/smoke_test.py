@@ -509,6 +509,41 @@ def test_v87_shot_and_voice_suite() -> None:
     print("PASS v87_shot_and_voice_suite (CLAUDE.md + 24 shot recipes + 8 frames + web_capture + shot_renderer + voice_trim)")
 
 
+def test_v88_lighting_depth_and_packs() -> None:
+    sys.path.insert(0, str(ROOT / "src" / "core"))
+    sys.path.insert(0, str(ROOT / "src" / "media"))
+    import creative_presets  # type: ignore
+    import content_intel  # type: ignore
+    import lighting_fx  # type: ignore
+    import depth_focus  # type: ignore
+
+    cp = creative_presets.get_public_presets()
+    assert len(cp["caption_styles"]) >= 28
+    assert len(cp["caption_types"]) >= 12
+    assert len(cp["caption_placements"]) >= 18
+    assert len(cp["camera_styles"]) >= 16
+    assert len(cp["focus_modes"]) >= 12
+    assert len(cp["animation_presets"]) >= 16
+    assert len(cp["transition_styles"]) >= 36
+    assert len(cp["lighting_presets"]) >= 13
+
+    assert creative_presets.detect_lighting_preset_from_prompt("", mood="dark_moody_backlit") == "backlit_recovery"
+    assert creative_presets.detect_focus_mode_from_prompt("rack focus pull on speaker") == "rack_focus_in"
+
+    assert len(lighting_fx.LIGHTING_VF) >= 12
+    assert "vignette" in lighting_fx.build_lighting_vf("golden_rim")
+    assert "ffmpeg_spatial_fallback" in depth_focus.probe_depth_backends()
+    assert "blend=" in depth_focus.build_focus_filter("rack_focus_in")
+
+    assert content_intel._classify_shot_scale(0.8, 0.10, 0.02, 4.0) == "closeup"
+    diag = content_intel._diagnose_lighting(145.0, 62.0, 0.0, 0.50)
+    assert diag["backlit_risk"] is True and diag["recommended_lighting"] == "backlit_recovery"
+
+    for skill_name in ("lighting-relight-depth", "cinema-understanding", "ffmpeg-transitions-pack"):
+        assert (ROOT / ".agents" / "skills" / skill_name / "SKILL.md").exists(), f"Missing skill {skill_name}"
+    print("PASS v88_lighting_depth_and_packs (expanded packs + lighting_fx + depth_focus + intel + 3 skills)")
+
+
 def main() -> None:
     test_compile_all()
     test_catalogs()
@@ -516,6 +551,7 @@ def main() -> None:
     test_expert_human_editor_suite()
     test_dashboard_and_quotation()
     test_v87_shot_and_voice_suite()
+    test_v88_lighting_depth_and_packs()
     test_cinema_and_ads_pipeline()
     print("\nSMOKE_TEST_V8_ALL_PASSED")
 

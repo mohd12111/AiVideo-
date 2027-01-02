@@ -113,6 +113,8 @@ COMMANDS: dict[str, Path] = {
     "actor-restore":    SRC / "media" / "actor_restore.py",
     "color-match":      SRC / "media" / "color_match.py",
     "film-look":        SRC / "media" / "film_emulation.py",
+    "relight":          SRC / "media" / "lighting_fx.py",
+    "depth-focus":      SRC / "media" / "depth_focus.py",
     "scopes":           SRC / "media" / "scopes_qc.py",
     "speed-ramp":       SRC / "media" / "speed_ramp.py",
     "animate":          SRC / "media" / "motion_fx.py",

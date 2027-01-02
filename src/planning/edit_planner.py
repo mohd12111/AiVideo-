@@ -858,7 +858,7 @@ def _render_plan_markdown(plan: dict[str, Any]) -> str:
         f"| **Transitions** | Default Cut | `{tx['default_style']}` (`{tx['duration_sec']}s`, optical overlays=`{tx['optical_overlay_enabled']}`) |",
         f"| **Animations** | Preset & Ease | `{anim['default_preset']}` (`{anim['ease']}`) |",
         f"| **Animations** | Elements | hero=`{anim['hero_title_card']}`, chapters=`{anim['chapter_pills']}`, progress_bar=`{anim['progress_bar']}`, endcard=`{anim['endcard']}` |",
-        f"| **Color & Clarity** | Grade | LUT `{col['lut']}`, clarity `{col['clarity']}`, auto-exposure `{col['auto_exposure']}`, grain `{col['grain']}` |",
+        f"| **Color & Clarity** | Grade & Lighting | LUT `{col['lut']}`, lighting `{col.get('lighting_preset', 'daylight_commercial')}`, clarity `{col['clarity']}`, auto-exposure `{col['auto_exposure']}`, grain `{col['grain']}` |",
         f"| **Audio** | Voice & Mix | RNNoise `{aud['voice_repair_rnnoise']}`, preset `{aud['voice_preset']}`, duck `{aud['duck_preset']}`, gap `-{aud['music_gap_db']} dB`, target `{aud['target_lufs']} LUFS` |",
         f"| **Audio** | Music & SFX | music `{aud['music_mode']}` (`{aud['music_track'] or 'auto'}`), SFX `{aud['sfx_enabled']}` (`{aud['sfx_density']}`) |",
         f"| **Export** | Engine & Output | `{st['engine']}` · `{exp['resolution']}` · `{exp['fps']} fps` · endcard `{exp['endcard_sec']}s` (`{exp['endcard_cta']}`) |",
@@ -1349,12 +1349,13 @@ def create_plan(
     eff_cam_default = creative_presets.detect_camera_style_from_prompt(combined_prompt, requested=camera_style)
     if camera_style == "auto" and not prompt and l_prefs.get("camera_style"):
         eff_cam_default = str(l_prefs["camera_style"])
-    eff_focus_mode, eff_focus_anchor, eff_focus_note = _resolve_focus(intel, focus_mode)
+    eff_focus_mode, eff_focus_anchor, eff_focus_note = _resolve_focus(intel, creative_presets.detect_focus_mode_from_prompt(combined_prompt, focus_mode))
     eff_tx_default = transition_style if transition_style not in ("", "auto") else str(l_prefs.get("transition_style") or rec_style.get("transition") or dir_plan["pacing"]["transition"] or "dissolve")
     eff_anim_preset = _pick_animation_preset(intel["content_type"], prompt, animation_preset)
     eff_ease = _ANIMATION_EASES.get(eff_anim_preset, "power2.out")
 
     eff_lut = lut or str(brand_data.get("default_lut") or l_prefs.get("lut") or rec_style.get("lut") or dir_plan["color_grading"]["lut"] or "neutral_film_balance.cube")
+    eff_lighting_preset = creative_presets.detect_lighting_preset_from_prompt(combined_prompt, mood=str(intel.get("lighting_mood") or ""))
     eff_clarity = round(max(0.0, min(0.35, float(clarity if clarity is not None else (l_prefs.get("clarity") or dir_plan["color_grading"].get("clarity") or 0.14)))), 2)
     eff_lufs = round(float(lufs if lufs is not None else (l_prefs.get("target_lufs") or rec_style.get("target_lufs") or dir_plan["music"].get("target_lufs") or -14.0)), 1)
     eff_music_mode = music_mode or str(dir_plan["music"].get("mood") or "auto")
@@ -1562,6 +1563,7 @@ def create_plan(
             },
             "color_and_clarity": {
                 "lut": eff_lut,
+                "lighting_preset": eff_lighting_preset,
                 "auto_exposure": bool(l_prefs.get("fix_exposure", True)),
                 "clarity": eff_clarity,
                 "grain": 0,

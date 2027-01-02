@@ -17,13 +17,18 @@ from __future__ import annotations
 
 import argparse
 import json
+import re
 import subprocess
 import sys
 from pathlib import Path
 from typing import Any
 
-import cv2
-import numpy as np
+try:
+    import cv2  # type: ignore
+    import numpy as np  # type: ignore
+except ImportError:
+    cv2 = None  # type: ignore
+    np = None  # type: ignore
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "src" / "core"))
@@ -53,10 +58,77 @@ def _probe_video_meta(path: Path) -> dict[str, Any]:
     }
 
 
+def _ffmpeg_signalstats_fallback(path: Path) -> dict[str, Any]:
+    """Zero-cv2 fallback using FFmpeg signalstats on sampled frames."""
+    res = subprocess.run([
+        "ffmpeg", "-hide_banner", "-i", str(path),
+        "-vf", "fps=1,signalstats,metadata=mode=print",
+        "-frames:v", "6", "-f", "null", "-",
+    ], capture_output=True, text=True)
+    yavgs = [float(x) for x in re.findall(r"lavfi\.signalstats\.YAVG=([0-9.]+)", res.stderr)]
+    sats = [float(x) for x in re.findall(r"lavfi\.signalstats\.SATAVG=([0-9.]+)", res.stderr)]
+    ymax = [float(x) for x in re.findall(r"lavfi\.signalstats\.YMAX=([0-9.]+)", res.stderr)]
+    ymin = [float(x) for x in re.findall(r"lavfi\.signalstats\.YMIN=([0-9.]+)", res.stderr)]
+    luma = round(sum(yavgs) / len(yavgs), 1) if yavgs else 120.0
+    sat = round(sum(sats) / len(sats), 1) if sats else 80.0
+    contrast = round(((sum(ymax) / len(ymax)) - (sum(ymin) / len(ymin))) * 0.25, 1) if (ymax and ymin) else 40.0
+    return {
+        "face_ratio": 0.0, "avg_face_area": 0.0, "max_faces": 0,
+        "motion": 8.0, "edge_density": 0.03,
+        "luma": luma, "contrast": contrast, "warmth": 0.0, "sat": sat, "sharpness": 120.0,
+    }
+
+
+def _classify_shot_scale(face_ratio: float, avg_face_area: float, edge_density: float, motion: float) -> str:
+    if edge_density >= 0.085 and motion < 14 and face_ratio < 0.45:
+        return "screen_demo"
+    if face_ratio < 0.15:
+        return "wide_or_broll"
+    if avg_face_area >= 0.16:
+        return "extreme_closeup"
+    if avg_face_area >= 0.08:
+        return "closeup"
+    if avg_face_area >= 0.03:
+        return "medium"
+    return "wide_talking"
+
+
+def _diagnose_lighting(luma: float, contrast: float, warmth: float, face_ratio: float) -> dict[str, Any]:
+    backlit_risk = bool(face_ratio >= 0.35 and luma > 135 and contrast > 55)
+    if luma < 85:
+        exp_zone = "underexposed"
+        rec_light = "studio_key_lift"
+    elif backlit_risk:
+        exp_zone = "backlit_high_contrast"
+        rec_light = "backlit_recovery"
+    elif luma > 185:
+        exp_zone = "overexposed_bright"
+        rec_light = "doc_matte"
+    elif contrast < 26:
+        exp_zone = "flat_log"
+        rec_light = "daylight_commercial"
+    elif warmth > 14:
+        exp_zone = "warm_balanced"
+        rec_light = "golden_rim"
+    elif warmth < -10:
+        exp_zone = "cool_balanced"
+        rec_light = "crisp_tech_desk"
+    else:
+        exp_zone = "balanced_studio"
+        rec_light = "daylight_commercial"
+    return {
+        "exposure_zone": exp_zone,
+        "backlit_risk": backlit_risk,
+        "recommended_lighting": rec_light,
+    }
+
+
 def _analyze_clip_visuals(path: Path, samples: int = 10) -> dict[str, Any]:
+    if cv2 is None or np is None:
+        return _ffmpeg_signalstats_fallback(path)
     cap = cv2.VideoCapture(str(path))
     if not cap.isOpened():
-        return {"face_ratio": 0.0, "max_faces": 0, "motion": 0.0, "edge_density": 0.0, "luma": 120.0, "contrast": 40.0, "warmth": 0.0, "sat": 80.0, "sharpness": 0.0}
+        return {"face_ratio": 0.0, "avg_face_area": 0.0, "max_faces": 0, "motion": 0.0, "edge_density": 0.0, "luma": 120.0, "contrast": 40.0, "warmth": 0.0, "sat": 80.0, "sharpness": 0.0}
 
     w = int(cap.get(cv2.CAP_PROP_FRAME_WIDTH)) or 640
     h = int(cap.get(cv2.CAP_PROP_FRAME_HEIGHT)) or 360
@@ -243,24 +315,31 @@ def understand_project(target: str, client: str | None = None, out_json: Path | 
         clip_stats.append({"file": vp.name, **meta, **vis})
 
     if clip_stats:
+        _avg = lambda k: round(sum(float(c[k]) for c in clip_stats) / len(clip_stats), 2)
+        _med = lambda k: round(sorted(float(c[k]) for c in clip_stats)[len(clip_stats) // 2], 1)
         agg = {
-            "face_ratio": round(float(np.mean([c["face_ratio"] for c in clip_stats])), 2),
+            "face_ratio": _avg("face_ratio"),
+            "avg_face_area": _avg("avg_face_area"),
             "max_faces": max(c["max_faces"] for c in clip_stats),
-            "motion": round(float(np.mean([c["motion"] for c in clip_stats])), 2),
-            "edge_density": round(float(np.mean([c["edge_density"] for c in clip_stats])), 4),
-            "luma": round(float(np.mean([c["luma"] for c in clip_stats])), 1),
-            "warmth": round(float(np.mean([c["warmth"] for c in clip_stats])), 1),
-            "contrast": round(float(np.mean([c["contrast"] for c in clip_stats])), 1),
-            "sharpness": round(float(np.median([c["sharpness"] for c in clip_stats])), 1),
+            "motion": _avg("motion"),
+            "edge_density": round(sum(float(c["edge_density"]) for c in clip_stats) / len(clip_stats), 4),
+            "luma": round(sum(float(c["luma"]) for c in clip_stats) / len(clip_stats), 1),
+            "warmth": round(sum(float(c["warmth"]) for c in clip_stats) / len(clip_stats), 1),
+            "contrast": round(sum(float(c["contrast"]) for c in clip_stats) / len(clip_stats), 1),
+            "sharpness": _med("sharpness"),
         }
     else:
-        agg = {"face_ratio": 0.0, "max_faces": 0, "motion": 0.0, "edge_density": 0.0, "luma": 120.0, "warmth": 0.0, "contrast": 40.0, "sharpness": 0.0}
+        agg = {"face_ratio": 0.0, "avg_face_area": 0.0, "max_faces": 0, "motion": 0.0, "edge_density": 0.0, "luma": 120.0, "warmth": 0.0, "contrast": 40.0, "sharpness": 0.0}
 
     vtype, vconf, reasons = _classify_video_type(agg, len(videos), len(images), total_dur)
     ctype, cconf = _classify_content_type(vtype, brief, total_dur, is_vertical)
     rec = dict(STYLE_MAP.get(ctype, STYLE_MAP["educational_explainer"]))
+    shot_scale = _classify_shot_scale(agg["face_ratio"], agg.get("avg_face_area", 0.0), agg["edge_density"], agg["motion"])
+    lighting_diag = _diagnose_lighting(agg["luma"], agg["contrast"], agg["warmth"], agg["face_ratio"])
     # Auto-detect warm vs cool lighting mood hint
     mood = "dark_moody" if agg["luma"] < 85 else ("bright_studio" if agg["luma"] > 155 else "balanced_natural")
+    if lighting_diag["backlit_risk"]:
+        mood += "_backlit"
     if agg["warmth"] > 14:
         mood += "_warm"
     elif agg["warmth"] < -10:
@@ -273,7 +352,9 @@ def understand_project(target: str, client: str | None = None, out_json: Path | 
         "image_count": len(images),
         "total_duration_sec": round(total_dur, 2),
         "orientation": "vertical_9_16" if is_vertical else "horizontal_16_9",
+        "shot_scale": shot_scale,
         "lighting_mood": mood,
+        "lighting_diagnosis": lighting_diag,
         "visual_signals": agg,
         "video_type": vtype,
         "video_type_confidence": vconf,

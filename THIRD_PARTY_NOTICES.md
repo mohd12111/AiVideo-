@@ -20,6 +20,11 @@ See [.agents/skills/SKILLS_INDEX.md](.agents/skills/SKILLS_INDEX.md) for the com
 ## 2. Permissive Shot-Recipe & Workflow References (`Apache-2.0`)
 - **`Vincentwei1021/video-shotcraft`** (`https://github.com/Vincentwei1021/video-shotcraft`, **`Apache-2.0`**):
   - Open Video Studio's HTML/CSS/SVG/GSAP shot-recipe taxonomy (`src/graphics/shot_recipes.py`, `assets/templates/shot_recipes.json`) and Playwright real-page filming pattern (`src/media/web_capture.py`) adapt high-level categories (`opening`, `camera`, `typography`, `ui-entrance`, `interaction`, `data`, `effects`, `rhythm`, `transition`, `outro`) into standalone zero-Node Python/Playwright/FFmpeg implementations.
+- **Optional Vision, Depth & Transitions Ecosystem (`BSD-3-Clause` / `Apache-2.0` / `MIT`):**
+  - `Breakthrough/PySceneDetect` (`BSD-3-Clause`) — optional shot-cut detection (`requirements-vision.txt`).
+  - `DepthAnything/Depth-Anything-V2` (`Apache-2.0`) — optional monocular depth backend referenced by `src/media/depth_focus.py`.
+  - `google-ai-edge/mediapipe` (`Apache-2.0`) — optional Face Mesh / gaze landmark backend (`requirements-vision.txt`).
+  - `bryanwhl/ffmpeg-video-editor` (`MIT`) — FFmpeg `xfade` transition catalog reference (`.agents/skills/ffmpeg-transitions-pack/SKILL.md`, `src/core/creative_presets.py`).
 
 ## 3. Clean-Room Concepts Only (NO Code Copied)
 - **`Vincentwei1021/video-talkcraft`** (`https://github.com/Vincentwei1021/video-talkcraft`):

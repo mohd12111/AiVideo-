@@ -22,82 +22,136 @@ CAPTION_STYLES: list[dict[str, str]] = [
     {"id": "karaoke_highlight",  "label": "Karaoke Word Highlight",      "group": "Viral Reels",     "badge": ""},
     {"id": "stacked_punch",      "label": "Stacked Vertical Punch",      "group": "Viral Reels",     "badge": ""},
     {"id": "bold_creator",       "label": "Bold Creator Shadow",         "group": "Viral Reels",     "badge": ""},
+    {"id": "word_pop_scale",     "label": "Dynamic Word-Pop Scale",      "group": "Viral Reels",     "badge": "NEW"},
+    {"id": "hook_split_dual",    "label": "Hook Split Two-Color",        "group": "Viral Reels",     "badge": "NEW"},
     {"id": "glass_pill",         "label": "Glass Pill Capsule (Apple)",  "group": "Clean & Modern",  "badge": "NEW"},
     {"id": "editorial_frameless","label": "Editorial Frameless",         "group": "Clean & Modern",  "badge": ""},
     {"id": "two_tone_editorial", "label": "Two-Tone Magazine Serif",     "group": "Clean & Modern",  "badge": "NEW"},
+    {"id": "glass_float_card",   "label": "Glassmorphic Floating Card",  "group": "Clean & Modern",  "badge": "NEW"},
+    {"id": "editorial_pullquote","label": "Editorial Pull-Quote Serif",  "group": "Clean & Modern",  "badge": "NEW"},
+    {"id": "minimal_whisper",    "label": "Minimal Whisper Subtitle",    "group": "Clean & Modern",  "badge": "NEW"},
+    {"id": "bilingual_dual",     "label": "Bilingual / Hinglish Stack",  "group": "Clean & Modern",  "badge": "HOT"},
     {"id": "outline_ghost",      "label": "Hollow Ghost Outline",        "group": "Stylized & Doc",  "badge": "NEW"},
     {"id": "neon_glow",          "label": "Neon Glow Cyber",             "group": "Stylized & Doc",  "badge": "NEW"},
     {"id": "cinema_subtitle",    "label": "Cinema Documentary Serif",    "group": "Stylized & Doc",  "badge": ""},
+    {"id": "doc_lower_third",    "label": "Documentary Lower-Third",     "group": "Stylized & Doc",  "badge": "NEW"},
     {"id": "typewriter_doc",     "label": "Typewriter Investigative",    "group": "Stylized & Doc",  "badge": ""},
     {"id": "minimal_mono",       "label": "Minimal Terminal Mono",       "group": "Stylized & Doc",  "badge": ""},
+    {"id": "code_terminal",      "label": "Code / Terminal Highlight",   "group": "Stylized & Doc",  "badge": "NEW"},
     {"id": "split_accent",       "label": "Split Weight Accent",         "group": "Stylized & Doc",  "badge": ""},
+    {"id": "behind_depth",       "label": "Behind-Subject 3D Depth",     "group": "Depth & Studio",  "badge": "HOT"},
+    {"id": "podcast_wave",       "label": "Podcast Wave-Bar Caption",    "group": "Depth & Studio",  "badge": "NEW"},
+    {"id": "handwritten_accent", "label": "Kinetic Handwritten Accent",  "group": "Depth & Studio",  "badge": "NEW"},
+    {"id": "news_ticker",        "label": "Broadcast News Ticker",       "group": "Depth & Studio",  "badge": "NEW"},
 ]
 
 CAMERA_STYLES: list[dict[str, str]] = [
-    {"id": "auto",           "label": "Auto (Agent Picks Per Scene)", "desc": "Balances push-ins, wide anchors & subtle motion"},
-    {"id": "snap_hook_zoom", "label": "Snap Hook Zoom (100→114→104)","desc": "Fast attention-grabbing opening zoom easing back"},
-    {"id": "punch_zoom",     "label": "Viral Punch Zoom (100→112%)", "desc": "Snappy retention zooms on key hooks & beats"},
-    {"id": "ken_burns_push", "label": "Slow Cinema Push-In",          "desc": "Smooth eased documentary push toward eye line"},
-    {"id": "handheld_doc",   "label": "Organic Handheld Doc",         "desc": "Dual-wave subtle breathing motion (sharpness locked)"},
-    {"id": "orbit_drift",    "label": "Gentle Pan / Drift",           "desc": "Smooth eased lateral glide for product & B-roll"},
-    {"id": "calm_tripod",    "label": "Locked Tripod (Ultra Clean)",  "desc": "Zero digital zoom — maximum native pixel sharpness"},
+    {"id": "auto",               "label": "Auto (Agent Picks Per Scene)", "desc": "Balances push-ins, wide anchors & subtle motion"},
+    {"id": "snap_hook_zoom",     "label": "Snap Hook Zoom (100→114→104)","desc": "Fast attention-grabbing opening zoom easing back"},
+    {"id": "punch_zoom",         "label": "Viral Punch Zoom (100→112%)", "desc": "Snappy retention zooms on key hooks & beats"},
+    {"id": "snap_beat_zoom",     "label": "Audio-Beat Snap Zoom",        "desc": "Micro scale hit synced precisely to transient/downbeat"},
+    {"id": "ken_burns_push",     "label": "Slow Cinema Push-In",          "desc": "Smooth eased documentary push toward eye line"},
+    {"id": "handheld_doc",       "label": "Organic Handheld Doc",         "desc": "Dual-wave subtle breathing motion (sharpness locked)"},
+    {"id": "handheld_perlin",    "label": "Perlin Organic Micro-Drift",   "desc": "Non-repeating camera-operator drift (zero robotic sine)"},
+    {"id": "orbit_drift",        "label": "Gentle Pan / Drift",           "desc": "Smooth eased lateral glide for product & B-roll"},
+    {"id": "whip_pan_entry",     "label": "Whip-Pan Directional Entry",   "desc": "Fast horizontal whip settle with subtle motion blur"},
+    {"id": "dolly_zoom_vertigo", "label": "Vertigo / Dolly-Zoom Tension", "desc": "Background-expanding push for dramatic hook reveals"},
+    {"id": "tilt_card_pan",      "label": "3D Tilt-Card Perspective Pan", "desc": "Subtle 3D perspective glide for UI, docs & flyers"},
+    {"id": "ots_peek",           "label": "Over-the-Shoulder Peek",       "desc": "Asymmetric foreground framing revealing subject/screen"},
+    {"id": "crane_rise",         "label": "Architectural Crane Rise",     "desc": "Slow vertical upward reveal for buildings & hero shots"},
+    {"id": "focus_follow_pan",   "label": "Focus-Follow Subject Track",   "desc": "Smooth YuNet/POI tracking keeping speaker eyes locked"},
+    {"id": "tabletop_glide",     "label": "Tabletop Overhead Glide",      "desc": "Smooth top-down lateral pass for unboxing & flat-lays"},
+    {"id": "calm_tripod",        "label": "Locked Tripod (Ultra Clean)",  "desc": "Zero digital zoom — maximum native pixel sharpness"},
 ]
 
 CAPTION_PLACEMENTS: list[dict[str, str]] = [
-    {"id": "auto",           "label": "Auto (Smart Safe Zone)",       "group": "Smart & Face-Aware", "badge": "AUTO", "desc": "Picks best clear zone away from face & app UI"},
-    {"id": "safe_bottom",    "label": "Standard Safe Bottom",         "group": "Smart & Face-Aware", "badge": "",     "desc": "Clean classic Reel/YouTube lower safe area"},
-    {"id": "chin_track",     "label": "Follow Chin (Face-Aware)",     "group": "Smart & Face-Aware", "badge": "NEW",  "desc": "YuNet locks caption right below speaker's chin"},
-    {"id": "above_head",     "label": "Above Actor Head",             "group": "Smart & Face-Aware", "badge": "HOT",  "desc": "Floats cleanly above the speaker's headroom"},
-    {"id": "behind_actor",   "label": "Behind the Actor (3D Depth)",  "group": "Viral 3D & Curved",  "badge": "HOT",  "desc": "Giant text layered behind speaker via rembg ONNX"},
-    {"id": "curved_arc",     "label": "Curved Arc (Over Head)",       "group": "Viral 3D & Curved",  "badge": "NEW",  "desc": "Smooth rainbow arc text bending above speaker"},
-    {"id": "curved_under",   "label": "Curved Smile (Under Chin)",    "group": "Viral 3D & Curved",  "badge": "NEW",  "desc": "Upward cradle arc hugging below chin or product"},
-    {"id": "diagonal_tilt",  "label": "Diagonal Tilt (-8°)",          "group": "Viral 3D & Curved",  "badge": "NEW",  "desc": "Energetic slanted creator typography"},
-    {"id": "side_callout",   "label": "Side Callout (Auto Empty)",    "group": "Split & Layout",     "badge": "NEW",  "desc": "Automatically uses open left/right space by face"},
-    {"id": "left_stack",     "label": "Left Vertical Column",         "group": "Split & Layout",     "badge": "",     "desc": "Stacked bold captions pinned on left third"},
-    {"id": "right_stack",    "label": "Right Vertical Column",        "group": "Split & Layout",     "badge": "",     "desc": "Stacked bold captions pinned on right third"},
-    {"id": "hook_to_bottom", "label": "Center Hook → Bottom Body",    "group": "Split & Layout",     "badge": "HOT",  "desc": "Big center punch hook (0–3s), then safe bottom"},
-    {"id": "top_banner",     "label": "Top Floating Header",          "group": "Split & Layout",     "badge": "",     "desc": "Clean headline pinned in upper third"},
+    {"id": "auto",             "label": "Auto (Smart Safe Zone)",       "group": "Smart & Face-Aware", "badge": "AUTO", "desc": "Picks best clear zone away from face & app UI"},
+    {"id": "safe_bottom",      "label": "Standard Safe Bottom",         "group": "Smart & Face-Aware", "badge": "",     "desc": "Clean classic Reel/YouTube lower safe area"},
+    {"id": "chin_track",       "label": "Follow Chin (Face-Aware)",     "group": "Smart & Face-Aware", "badge": "NEW",  "desc": "YuNet locks caption right below speaker's chin"},
+    {"id": "above_head",       "label": "Above Actor Head",             "group": "Smart & Face-Aware", "badge": "HOT",  "desc": "Floats cleanly above the speaker's headroom"},
+    {"id": "eyeline_safe",     "label": "Eye-Line Balanced Lower",      "group": "Smart & Face-Aware", "badge": "NEW",  "desc": "Sits comfortably below chest line without hiding hands"},
+    {"id": "behind_actor",     "label": "Behind the Actor (3D Depth)",  "group": "Viral 3D & Curved",  "badge": "HOT",  "desc": "Giant text layered behind speaker via depth/rembg mask"},
+    {"id": "curved_arc",       "label": "Curved Arc (Over Head)",       "group": "Viral 3D & Curved",  "badge": "NEW",  "desc": "Smooth rainbow arc text bending above speaker"},
+    {"id": "curved_under",     "label": "Curved Smile (Under Chin)",    "group": "Viral 3D & Curved",  "badge": "NEW",  "desc": "Upward cradle arc hugging below chin or product"},
+    {"id": "diagonal_tilt",    "label": "Diagonal Tilt (-8°)",          "group": "Viral 3D & Curved",  "badge": "NEW",  "desc": "Energetic slanted creator typography"},
+    {"id": "depth_shoulder",   "label": "Behind-Shoulder Parallax",     "group": "Viral 3D & Curved",  "badge": "NEW",  "desc": "Tucks keyword behind speaker shoulder via depth mask"},
+    {"id": "side_callout",     "label": "Side Callout (Auto Empty)",    "group": "Split & Layout",     "badge": "NEW",  "desc": "Automatically uses open left/right space by face"},
+    {"id": "left_stack",       "label": "Left Vertical Column",         "group": "Split & Layout",     "badge": "",     "desc": "Stacked bold captions pinned on left third"},
+    {"id": "right_stack",      "label": "Right Vertical Column",        "group": "Split & Layout",     "badge": "",     "desc": "Stacked bold captions pinned on right third"},
+    {"id": "hook_to_bottom",   "label": "Center Hook → Bottom Body",    "group": "Split & Layout",     "badge": "HOT",  "desc": "Big center punch hook (0–3s), then safe bottom"},
+    {"id": "top_banner",       "label": "Top Floating Header",          "group": "Split & Layout",     "badge": "",     "desc": "Clean headline pinned in upper third"},
+    {"id": "split_bottom_bar", "label": "Split-Screen Center Seam",     "group": "Split & Layout",     "badge": "NEW",  "desc": "Anchors captions cleanly on 50/50 split divider"},
+    {"id": "lower_third_left", "label": "Broadcast Lower-Third Left",   "group": "Split & Layout",     "badge": "NEW",  "desc": "Classic documentary name/topic bar on lower-left"},
+    {"id": "cinema_letterbox", "label": "Cinema Matte Bottom Band",     "group": "Split & Layout",     "badge": "NEW",  "desc": "Rests inside subtle 2.39:1 bottom matte margin"},
 ]
 
 TRANSITION_STYLES: list[dict[str, str]] = [
-    {"id": "auto",        "label": "Auto Cinema Rhythm",          "xfade": ""},
-    {"id": "whip_left",   "label": "Whip Pan Left",               "xfade": "smoothleft"},
-    {"id": "whip_right",  "label": "Whip Pan Right",              "xfade": "smoothright"},
-    {"id": "whip_up",     "label": "Whip Swipe Up",               "xfade": "smoothup"},
-    {"id": "whip_down",   "label": "Whip Swipe Down",             "xfade": "smoothdown"},
-    {"id": "zoom_in",     "label": "Zoom Punch",                  "xfade": "zoomin"},
-    {"id": "dissolve",    "label": "Smooth Dissolve",             "xfade": "fade"},
-    {"id": "luma_fade",   "label": "Dip to Black (Netflix)",      "xfade": "fadeblack"},
-    {"id": "film_burn",   "label": "Flash / Film Burn",           "xfade": "fadewhite"},
-    {"id": "slide_left",  "label": "Slide Push Left",             "xfade": "slideleft"},
-    {"id": "slide_right", "label": "Slide Push Right",            "xfade": "slideright"},
-    {"id": "circle_open", "label": "Circle Reveal (Iris)",        "xfade": "circleopen"},
-    {"id": "radial_wipe", "label": "Radial Clock Wipe",           "xfade": "radial"},
-    {"id": "diag_wipe",   "label": "Diagonal Sweep",              "xfade": "diagtl"},
-    {"id": "squeeze_h",   "label": "Horizontal Squeeze",          "xfade": "squeezeh"},
-    {"id": "pixelize",    "label": "Digital Glitch Pixelize",     "xfade": "pixelize"},
-    {"id": "hl_wind",     "label": "Wind Streak Blur",            "xfade": "hlwind"},
-    {"id": "hard_cut",    "label": "Crisp Hard Cut",              "xfade": ""},
+    {"id": "auto",           "label": "Auto Cinema Rhythm",          "xfade": ""},
+    {"id": "hard_cut",       "label": "Crisp Hard Cut",              "xfade": ""},
+    {"id": "j_cut_lead",     "label": "J-Cut (Audio Leads Picture)", "xfade": ""},
+    {"id": "l_cut_trail",    "label": "L-Cut (Audio Trails Picture)","xfade": ""},
+    {"id": "whip_left",      "label": "Whip Pan Left",               "xfade": "smoothleft"},
+    {"id": "whip_right",     "label": "Whip Pan Right",              "xfade": "smoothright"},
+    {"id": "whip_up",        "label": "Whip Swipe Up",               "xfade": "smoothup"},
+    {"id": "whip_down",      "label": "Whip Swipe Down",             "xfade": "smoothdown"},
+    {"id": "zoom_in",        "label": "Zoom Punch",                  "xfade": "zoomin"},
+    {"id": "dissolve",       "label": "Smooth Dissolve",             "xfade": "fade"},
+    {"id": "luma_fade",      "label": "Dip to Black (Netflix)",      "xfade": "fadeblack"},
+    {"id": "film_burn",      "label": "Flash / Film Burn",           "xfade": "fadewhite"},
+    {"id": "fade_grays",     "label": "Desaturate Fade",             "xfade": "fadegrays"},
+    {"id": "slide_left",     "label": "Slide Push Left",             "xfade": "slideleft"},
+    {"id": "slide_right",    "label": "Slide Push Right",            "xfade": "slideright"},
+    {"id": "slide_up",       "label": "Slide Push Up",               "xfade": "slideup"},
+    {"id": "slide_down",     "label": "Slide Push Down",             "xfade": "slidedown"},
+    {"id": "wipe_left",      "label": "Hard Wipe Left",              "xfade": "wipeleft"},
+    {"id": "wipe_right",     "label": "Hard Wipe Right",             "xfade": "wiperight"},
+    {"id": "wipe_up",        "label": "Hard Wipe Up",                "xfade": "wipeup"},
+    {"id": "wipe_down",      "label": "Hard Wipe Down",              "xfade": "wipedown"},
+    {"id": "cover_left",     "label": "Card Cover Left",             "xfade": "coverleft"},
+    {"id": "cover_right",    "label": "Card Cover Right",            "xfade": "coverright"},
+    {"id": "reveal_left",    "label": "Card Reveal Left",            "xfade": "revealleft"},
+    {"id": "reveal_right",   "label": "Card Reveal Right",           "xfade": "revealright"},
+    {"id": "circle_open",    "label": "Circle Reveal (Iris)",        "xfade": "circleopen"},
+    {"id": "circle_close",   "label": "Circle Close (Iris)",         "xfade": "circleclose"},
+    {"id": "circle_crop",    "label": "Circle Crop Snap",            "xfade": "circlecrop"},
+    {"id": "radial_wipe",    "label": "Radial Clock Wipe",           "xfade": "radial"},
+    {"id": "diag_wipe",      "label": "Diagonal Sweep TL",           "xfade": "diagtl"},
+    {"id": "diag_tr",        "label": "Diagonal Sweep TR",           "xfade": "diagtr"},
+    {"id": "squeeze_h",      "label": "Horizontal Squeeze",          "xfade": "squeezeh"},
+    {"id": "squeeze_v",      "label": "Vertical Squeeze",            "xfade": "squeezev"},
+    {"id": "pixelize",       "label": "Digital Glitch Pixelize",     "xfade": "pixelize"},
+    {"id": "hl_wind",        "label": "Wind Streak Blur",            "xfade": "hlwind"},
+    {"id": "hr_wind",        "label": "Wind Streak Blur Right",      "xfade": "hrwind"},
 ]
 
 CAPTION_TYPES: list[dict[str, str]] = [
-    {"id": "auto",           "label": "Auto (From Video Tone)",        "desc": "Matches caption cadence to speaking pace & style"},
-    {"id": "word_pop",       "label": "Word-by-Word Pop (1-3 words)",  "desc": "High-retention short bursts with active keyword pop"},
-    {"id": "karaoke_sweep",  "label": "Karaoke Active Sweep",          "desc": "Phrase stays visible while active word highlights"},
-    {"id": "phrase_block",   "label": "Editorial Phrase (4-6 words)",  "desc": "Clean balanced line chunks for explainers & docs"},
-    {"id": "line_subtitle",  "label": "Classic Subtitle Line",         "desc": "Full readable sentence line (cinema / accessibility)"},
-    {"id": "kinetic_stack",  "label": "Kinetic Stacked Burst",         "desc": "Multi-line vertical word build for hooks & stats"},
-    {"id": "dual_highlight", "label": "Dual-Color Keyword Emphasis",   "desc": "Neutral base text with accent-colored power words"},
+    {"id": "auto",            "label": "Auto (From Video Tone)",        "desc": "Matches caption cadence to speaking pace & style"},
+    {"id": "word_pop",        "label": "Word-by-Word Pop (1-3 words)",  "desc": "High-retention short bursts with active keyword pop"},
+    {"id": "karaoke_sweep",   "label": "Karaoke Active Sweep",          "desc": "Phrase stays visible while active word highlights"},
+    {"id": "phrase_block",    "label": "Editorial Phrase (4-6 words)",  "desc": "Clean balanced line chunks for explainers & docs"},
+    {"id": "line_subtitle",   "label": "Classic Subtitle Line",         "desc": "Full readable sentence line (cinema / accessibility)"},
+    {"id": "kinetic_stack",   "label": "Kinetic Stacked Burst",         "desc": "Multi-line vertical word build for hooks & stats"},
+    {"id": "dual_highlight",  "label": "Dual-Color Keyword Emphasis",   "desc": "Neutral base text with accent-colored power words"},
+    {"id": "bilingual_pair",  "label": "Bilingual Dual-Line Pair",      "desc": "Primary Hinglish/regional line + English translation"},
+    {"id": "speaker_tag",     "label": "Speaker Name + Role Tag",       "desc": "Lower-third speaker identification on first appearance"},
+    {"id": "chapter_callout", "label": "Beat / Chapter Pill",           "desc": "Compact topic badge marking structural transitions"},
+    {"id": "stat_callout",    "label": "Verified Number Callout",       "desc": "Bold figure + unit lockup strictly from brief/script"},
+    {"id": "whisper_caption", "label": "Restrained Cinema Caption",     "desc": "Low-profile small-caps subtitle for calm storytelling"},
 ]
 
 FOCUS_MODES: list[dict[str, str]] = [
-    {"id": "auto",                 "label": "Auto (Face / Badge Aware)",   "desc": "Locks eyes via YuNet, protects burned-in top badges"},
+    {"id": "auto",                 "label": "Auto (Face / Depth Aware)",   "desc": "Locks eyes via YuNet, protects burned-in top badges"},
     {"id": "face_eyes",            "label": "Lock Speaker Eyes (YuNet)",   "desc": "Zoom & pan centered cleanly on speaker eye line"},
     {"id": "top_badge_locked",     "label": "Protect Top Logo / Badge",    "desc": "Anchors zoom at y=0% so top header NEVER crops"},
     {"id": "product_center",       "label": "Product / Center Hero",       "desc": "Centered focal framing for demos & unboxings"},
     {"id": "rule_of_thirds_left",  "label": "Rule of Thirds (Left)",       "desc": "Frames subject left to open right-side callout lane"},
     {"id": "rule_of_thirds_right", "label": "Rule of Thirds (Right)",      "desc": "Frames subject right to open left-side callout lane"},
     {"id": "wide_full_frame",      "label": "Full Frame (Zero Reframe)",   "desc": "Native framing preserved with zero focal crop"},
+    {"id": "subject_bokeh",        "label": "Subject Bokeh (Depth Blur)",  "desc": "Separates foreground speaker/product with soft BG blur"},
+    {"id": "rack_focus_in",        "label": "Rack Focus (BG → Subject)",   "desc": "Smooth optical focus pull landing sharply on subject"},
+    {"id": "rack_focus_out",       "label": "Rack Focus (Subject → BG)",   "desc": "Pulls focus to background reveal / context shot"},
+    {"id": "tilt_shift_mini",      "label": "Tilt-Shift Selective Plane",  "desc": "Crisp horizontal focal band with soft top/bottom falloff"},
+    {"id": "eye_sharp_pop",        "label": "Eye & Face Micro-Clarity",    "desc": "Subtle localized contrast/sharpness lift on face region"},
 ]
 
 ANIMATION_PRESETS: list[dict[str, str]] = [
@@ -109,6 +163,30 @@ ANIMATION_PRESETS: list[dict[str, str]] = [
     {"id": "type_reveal",      "label": "Type / Stagger Reveal",      "ease": "power1.out",     "desc": "Sequential word/line reveal for storytelling"},
     {"id": "scale_punch",      "label": "Scale Punch Impact",         "ease": "back.out(1.5)",  "desc": "Bold scale hit for numbers, stats & offers"},
     {"id": "minimal_fade",     "label": "Minimal Subtle Fade",        "ease": "sine.inOut",     "desc": "Calm understated opacity blend"},
+    {"id": "stamp_shockwave",  "label": "Rubber-Stamp + Shockwave",   "ease": "back.out(1.7)",  "desc": "Seal slam with expanding concentric ring ripple"},
+    {"id": "magnifier_sweep",  "label": "Magnifier Evidence Sweep",   "ease": "sine.inOut",     "desc": "Smooth vector lens scanning below key proof line"},
+    {"id": "kinetic_icon",     "label": "Shield / Gavel Kinetic Icon","ease": "power2.out",     "desc": "Animated SVG stroke-draw & micro-tap badge"},
+    {"id": "card_flip_3d",     "label": "3D Perspective Card Flip",   "ease": "power3.out",     "desc": "Perspective rotateY entrance for proof/land cards"},
+    {"id": "blueprint_draw",   "label": "SVG Blueprint Line-Draw",    "ease": "power2.out",     "desc": "Sequential stroke-dashoffset schematic reveal"},
+    {"id": "before_after_wipe","label": "Before / After Split Wipe",  "ease": "power2.inOut",   "desc": "Vertical comparison divider revealing upgrade"},
+    {"id": "radar_pulse",      "label": "Location Pin Radar Pulse",   "ease": "power1.out",     "desc": "Bouncing map pin with expanding ground ring"},
+    {"id": "sheen_sweep",      "label": "Metallic Diagonal Sheen",    "ease": "power2.inOut",   "desc": "Single restrained light sweep across hero badge/card"},
+]
+
+LIGHTING_PRESETS: list[dict[str, str]] = [
+    {"id": "auto",               "label": "Auto (From Exposure/Mood)", "desc": "Fixes backlit/flat/cool/warm issues automatically"},
+    {"id": "studio_key_lift",    "label": "Soft Studio Key Lift",      "desc": "Gently lifts midtones & shadows for clean skin"},
+    {"id": "golden_rim",         "label": "Golden Hour Rim Warmth",    "desc": "Warm amber highlight roll-off + rich contrast"},
+    {"id": "moody_chiaroscuro",  "label": "Moody Chiaroscuro",         "desc": "Deep blacks, sculpted midtones & edge vignette"},
+    {"id": "daylight_commercial","label": "Clean Daylight Commercial", "desc": "Crisp neutral whites & lively commercial pop"},
+    {"id": "backlit_recovery",   "label": "Backlit Face Recovery",     "desc": "Recovers dark foreground subjects against bright BG"},
+    {"id": "night_neon",         "label": "Night Neon Contrast",       "desc": "Clean shadow floor with vibrant cyan/magenta highlights"},
+    {"id": "soft_halation",      "label": "Soft Film Halation Glow",   "desc": "Gentle highlight bloom for organic cinema feel"},
+    {"id": "crisp_tech_desk",    "label": "Crisp Tech Desk",           "desc": "Cool-neutral clarity for UI, gadgets & workspaces"},
+    {"id": "doc_matte",          "label": "Documentary Matte",         "desc": "Lifted blacks & natural restrained saturation"},
+    {"id": "high_key_beauty",    "label": "High-Key Bright Studio",    "desc": "Airy bright exposure with gentle highlight roll-off"},
+    {"id": "warm_tungsten",      "label": "Warm Tungsten Interior",    "desc": "Cozy indoor amber balance without muddy skin"},
+    {"id": "cool_steel",         "label": "Cool Industrial Steel",     "desc": "Crisp desaturated blues & metallic midtone bite"},
 ]
 
 BROLL_LAYOUTS: list[dict[str, str]] = [
@@ -359,6 +437,62 @@ def build_dynamic_auto_mix(
     return out
 
 
+def detect_lighting_preset_from_prompt(prompt: str, requested: str = "auto", mood: str = "") -> str:
+    req = (requested or "auto").strip().lower()
+    valid = {x["id"] for x in LIGHTING_PRESETS if x["id"] != "auto"}
+    if req in valid:
+        return req
+    pl = (prompt or "").lower()
+    rules = [
+        (("golden hour", "sunset", "warm rim", "golden rim"), "golden_rim"),
+        (("backlit", "silhouette", "shadow lift", "face recovery"), "backlit_recovery"),
+        (("chiaroscuro", "moody", "dramatic", "dark studio", "netflix"), "moody_chiaroscuro"),
+        (("halation", "film glow", "bloom", "kodak"), "soft_halation"),
+        (("night neon", "cyber", "neon"), "night_neon"),
+        (("high key", "bright studio", "beauty", "airy"), "high_key_beauty"),
+        (("tungsten", "cozy", "indoor warm"), "warm_tungsten"),
+        (("industrial", "steel", "cool blue"), "cool_steel"),
+        (("tech desk", "saas", "screen", "tutorial"), "crisp_tech_desk"),
+        (("documentary", "matte"), "doc_matte"),
+        (("commercial", "daylight", "clean"), "daylight_commercial"),
+    ]
+    for kws, lid in rules:
+        if any(k in pl for k in kws):
+            return lid
+    ml = (mood or "").lower()
+    if "backlit" in ml or "underexposed" in ml or "dark_moody" in ml:
+        return "backlit_recovery" if "backlit" in ml else "studio_key_lift"
+    if "warm" in ml:
+        return "golden_rim"
+    if "cool" in ml:
+        return "crisp_tech_desk"
+    return "daylight_commercial"
+
+
+def detect_focus_mode_from_prompt(prompt: str, requested: str = "auto") -> str:
+    req = (requested or "auto").strip().lower()
+    valid = {x["id"] for x in FOCUS_MODES if x["id"] != "auto"}
+    if req in valid:
+        return req
+    pl = (prompt or "").lower()
+    rules = [
+        (("rack focus out", "focus to background", "pull out focus"), "rack_focus_out"),
+        (("rack focus", "focus pull"), "rack_focus_in"),
+        (("bokeh", "shallow depth", "blur background", "portrait mode"), "subject_bokeh"),
+        (("tilt shift", "miniature"), "tilt_shift_mini"),
+        (("eye clarity", "sharp eyes", "eye pop"), "eye_sharp_pop"),
+        (("rule of thirds left", "thirds left"), "rule_of_thirds_left"),
+        (("rule of thirds right", "thirds right"), "rule_of_thirds_right"),
+        (("protect top", "top badge"), "top_badge_locked"),
+        (("product center", "unboxing"), "product_center"),
+        (("full frame", "no reframe"), "wide_full_frame"),
+    ]
+    for kws, fid in rules:
+        if any(k in pl for k in kws):
+            return fid
+    return "auto"
+
+
 def get_public_presets() -> dict[str, Any]:
     return {
         "caption_styles": CAPTION_STYLES,
@@ -368,6 +502,7 @@ def get_public_presets() -> dict[str, Any]:
         "focus_modes": FOCUS_MODES,
         "transition_styles": TRANSITION_STYLES,
         "animation_presets": ANIMATION_PRESETS,
+        "lighting_presets": LIGHTING_PRESETS,
         "broll_layouts": BROLL_LAYOUTS,
         "blueprints": REEL_BLUEPRINTS,
     }
